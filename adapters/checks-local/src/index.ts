@@ -1,0 +1,95 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Checks } from "@maket/contracts";
+import { parseJUnit } from "./junit.ts";
+
+export { parseJUnit } from "./junit.ts";
+
+const MAX_OUTPUT = 20_000;
+const PASSED_ON = ["PATH", "HOME", "TMPDIR", "LANG"];
+
+type Input = Parameters<Checks["run"]>[0];
+type Ended = { exitCode: number | null; stopped: boolean; output: string };
+
+/** Stops every process of the group. Gives false when none is left. */
+const killGroup = (group: number): boolean => {
+  try {
+    return process.kill(-group, "SIGKILL");
+  } catch (e) {
+    // macOS answers EPERM when only processes that have ended, but are not removed yet, are left.
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+const groupIsGone = async (group: number): Promise<void> => {
+  for (let i = 0; i < 100 && killGroup(group); i += 1) await sleep(10);
+};
+
+const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, string>): Promise<Ended> =>
+  new Promise((resolve) => {
+    let output = "";
+    let stopped = false;
+    // `detached` gives the command its own process group, so that its children can be stopped with it.
+    const child = spawn("/bin/sh", ["-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const collect = (text: string): void => { output = (output + text).slice(-MAX_OUTPUT); };
+    child.stdout.setEncoding("utf8").on("data", collect);
+    child.stderr.setEncoding("utf8").on("data", collect);
+
+    const timer = setTimeout(() => {
+      stopped = true;
+      killGroup(child.pid!);
+    }, timeLimitMs);
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ exitCode: null, stopped: false, output: `The command can't be started in ${dir}: ${e.message}` });
+    });
+    // Not "close", because a process that is left behind keeps the output open.
+    child.on("exit", (exitCode) => {
+      clearTimeout(timer);
+      const closed = new Promise((done) => child.on("close", done));
+      void groupIsGone(child.pid!)
+        // A process that left the group can still hold the output, so the wait for it is short.
+        .then(() => Promise.race([closed, sleep(1000, undefined, { ref: false })]))
+        .then(() => {
+          child.stdout.destroy();
+          child.stderr.destroy();
+          const note = stopped ? `${output.endsWith("\n") || output === "" ? "" : "\n"}The command was stopped after ${timeLimitMs / 1000} seconds.\n` : "";
+          resolve({ exitCode, stopped, output: output + note });
+        });
+    });
+  });
+
+/** Runs commands on this computer. A command sees only the variables in PASSED_ON, MAKET_REPORT and `env`. */
+export const createLocalChecks = (o: { env?: Record<string, string> } = {}): Checks => {
+  /** Runs the command, and reads the report that it wrote to MAKET_REPORT. */
+  const withReport = async (input: Input): Promise<Ended & { report: string }> => {
+    const known = Object.fromEntries(PASSED_ON.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
+    const folder = await mkdtemp(join(tmpdir(), "maket-report-"));
+    const file = join(folder, "report.xml");
+    try {
+      await stat(input.dir);
+      const ended = await execute(input, { ...known, ...o.env, MAKET_REPORT: file });
+      return { ...ended, report: await readFile(file, "utf8").catch(() => "") };
+    } catch (e) {
+      return { exitCode: null, stopped: false, output: (e as Error).message, report: "" };
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  };
+
+  return {
+    run: async (input) => {
+      const { exitCode, stopped, output } = await withReport(input);
+      return { ok: exitCode === 0 && !stopped, output };
+    },
+    tests: async (input) => {
+      const { exitCode, stopped, output, report } = await withReport(input);
+      const tests = parseJUnit(report);
+      // A command that fails although no test failed has another problem, such as a file that can't be read.
+      return { finished: !stopped && report.trim() !== "" && (exitCode === 0 || tests.some((t) => !t.passed)), tests, output };
+    },
+  };
+};
