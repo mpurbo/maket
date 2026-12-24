@@ -7,7 +7,6 @@ import { checkProject } from "./check.ts";
 import { clientFor, NotRunning, overviewText, traceText } from "./client.ts";
 import type { Answer } from "./client.ts";
 import { projectData } from "./config.ts";
-import { serve } from "./serve.ts";
 
 const USAGE = `Maket builds software from a request with coding agents, and shows you its structure.
 
@@ -42,6 +41,8 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
       io.err("This version of Maket has no real agent yet. Start it with a script in place of one: --fake <script>");
       return 2;
     }
+    // Loaded only here, so that `check` works on a project whose code can't be loaded, such as Maket itself with a wrong import.
+    const { serve } = await import("./serve.ts");
     await serve({ project: resolve(positionals[0]!), port, fake: values.fake, env: io.env, print: io.out });
     return 0;
   },

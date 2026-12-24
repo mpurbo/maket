@@ -87,6 +87,7 @@ button.recommended { border-color: var(--accent); color: var(--accent); font-wei
 
 .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem; }
 .part li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; border-top: 1px solid var(--line); }
+.feature { flex: none; }
 .status { text-align: right; font-weight: 600; }
 .status.planned { color: var(--planned); font-weight: 400; }
 .status.building { color: var(--building); }

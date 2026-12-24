@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { dataHome, ensureToken, projectData } from "./config.ts";
-import { emptyProject, EXAMPLE, finishedProject, folder, maket, root, serve, write } from "./project.ts";
+import { emptyProject, EXAMPLE, finishedProject, folder, MAIN, maket, root, serve, write } from "./project.ts";
 import type { Engine } from "./project.ts";
 
 const engines: Engine[] = [];
@@ -52,6 +55,27 @@ test("`check` says so when the project has no description, or does not exist", a
   const missing = await maket(root, "check", join(root, "not-there"));
   assert.equal(missing.code, 1);
   assert.match(missing.out, /does not exist/);
+});
+
+test("`check` finds no problem in Maket's own description and code", async () => {
+  const { code, out } = await maket(root, "check", join(import.meta.dirname, "../../.."));
+  assert.equal(code, 0, out);
+  assert.doesNotMatch(out, /were not checked/);
+});
+
+test("`check` does not load the server, so that it also works when the code of the engine can't be loaded", async () => {
+  // Maket checks itself. A wrong import in a module of the engine must be reported, and must not stop the check.
+  const program = `
+    import { registerHooks } from "node:module";
+    registerHooks({ resolve: (specifier, context, next) => {
+      if (specifier === "@maket/server" || specifier === "@maket/runner") throw new Error("loaded " + specifier);
+      return next(specifier, context);
+    } });
+    const { main } = await import(${JSON.stringify(pathToFileURL(MAIN).href)});
+    process.exitCode = await main(["check", ${JSON.stringify(finishedProject())}], { out: console.log, err: console.error, env: process.env });
+  `;
+  const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", program]);
+  assert.match(stdout, /No problems/);
 });
 
 // Commands
