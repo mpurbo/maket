@@ -15,6 +15,15 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
 
+  adapters/scanner-typescript:
+    dependencies:
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      es-module-lexer:
+        specifier: ^3.0.6
+        version: 3.0.6
+
   packages/contracts:
     dependencies:
       zod:
@@ -152,6 +161,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  es-module-lexer@3.0.6:
+    resolution: {integrity: sha512-dxejjGGOnn4W1HOwgTTXHJS6aFcjtxe78wgC5RqzukY/OtlU7xkXmWN0EwNfYvMO1obVaWVrghLsyqm8ego/qw==}
+
   typescript@7.1.2:
     resolution: {integrity: sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog==}
     engines: {node: '>=16.20.0'}
@@ -231,6 +243,8 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
+
+  es-module-lexer@3.0.6: {}
 
   typescript@7.1.2:
     optionalDependencies:
