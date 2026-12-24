@@ -425,7 +425,7 @@ Put the marked words and sentences in the feedback. Add a word to the word list 
 
 ## Part 9: Milestone 4, the full build loop
 
-**Before you plan:** decide which programming languages the first real product will use. Maket reads the imports of TypeScript only, and each other language needs its own reader. You have two choices:
+**Before you plan:** decide which programming languages the first real product will use, for all of its parts. Your private notes propose them. Maket reads the imports of TypeScript only, and each other language needs its own reader. You have two choices:
 
 | Choice | Result |
 |---|---|
@@ -457,15 +457,27 @@ Tell the planning session only the names of the languages.
 
 This is test S1 of the design. Nothing is built in Maket's repository here. **Maket works, and you watch.**
 
+**The details of the product are in your private notes, not here,** because this repository is public. They are in the private repository that holds the product's requirements, in the folder `maket`. Its `README.md` uses the same numbers as this part. It holds the texts of the requests, the answers to the questions that you can expect, and the structure that you should see.
+
+**The first user journey is built with two requests:**
+
+| Request | What it builds | Why |
+|---|---|---|
+| 1 | The shortest complete path through all top-level parts | It shows early if the structure is right, and if app builds work without a person |
+| 2 | The rest of the first user journey | Test S1 passes only after this one |
+
+The cost of two requests is that you may have to approve the structure twice.
+
 **10.1 Prepare the Maket account.**
 
 - Update Maket (part 6, step 7).
 - Install what the product needs. For an app: Xcode with a simulator, and Android Studio with an emulator. Accept the Xcode licence from your own account, because it needs an administrator.
+- Set the name and email for commits: `git config --global user.name "<your name>"` and `git config --global user.email <your personal address>`.
 - If the product needs Docker, run it inside the Maket account. Don't use the Docker of your own account, because its containers can read your files.
 
-**10.2 Give it the requirements.** In the Maket account, make an empty git repository for the product. Copy the requirements document into the account through `/Users/Shared`, and delete it there afterwards, because every account on the Mac can read that folder.
+**10.2 Give it the requirements.** In the Maket account, make an empty git repository for the product. Copy the requirements into it through `/Users/Shared`, and commit them. Then delete the copy in `/Users/Shared`, because every account on the Mac can read that folder.
 
-**10.3 Write the request.** Limit it to the first user journey, and say what is not part of it. Leave out one small feature on purpose, and write its name in your private notes. Part 11 uses it.
+**10.3 Send request 1.** Give Maket the whole requirements document, so that the structure also fits what comes later. The request says what to build now. Everything else is deferred.
 
 **10.4 Answer the questions and approve the structure. Take your time here.** This is the one approval that always waits for you, and a mistake here is the most expensive one. Before you approve, check:
 
@@ -476,14 +488,7 @@ This is test S1 of the design. Nothing is built in Maket's repository here. **Ma
 
 If one answer is not clear, ask in the conversation. Do not approve yet.
 
-**10.5 While it runs.** Open the page about once a day and answer the queue. Do each of these once:
-
-| Do this | It must be true |
-|---|---|
-| Restart the Mac, and sign in to the Maket account | The run continues |
-| Turn off the network for 10 minutes. Later, close the lid for 30 minutes | The run continues by itself |
-| Let it reach a usage limit | It waits until the limit ends, then continues by itself |
-| Stay away for a day, then open the first page for five minutes | You can say which parts exist, what passes between them, and what changed. This is test S4 |
+**10.5 While it runs,** open the page about once a day and answer the queue.
 
 **When something goes wrong, repair Maket, not the product.** If you correct the product by hand, the test shows nothing. Write down what happened. Then start a session in your own account, in Maket's repository, and paste:
 
@@ -494,25 +499,45 @@ Use superpowers:systematic-debugging. Repeat the problem with the fake harness i
 
 The rule of part 6, step 7 has one exception here: a fix may be needed while a change is active. In that case ask the session if the fix changes how the log is read, and make a copy of the project and of Maket's log before you update.
 
-**10.6 It is finished when:**
+**10.6 Check request 1 before you send request 2.**
+
+| Do this | It must be true |
+|---|---|
+| Use the app in the simulator | The path of request 1 works from start to finish |
+| Look at the Android build | It succeeded, and no person helped |
+| Read the page of each part and contract | You still agree with the structure. If not, change it now, while the product is small |
+| Read the health page | You can say how many tokens one task costs. Compare this with the limits of your Claude subscription before you start the larger request |
+
+**10.7 Send request 2.** It adds to a system that already exists, and Maket gets its full support for this only in milestone 5. If Maket changes pages or parts that the request does not concern, stop. Build milestone 5 first, then send request 2 again.
+
+While request 2 runs, do each of these once:
+
+| Do this | It must be true |
+|---|---|
+| Restart the Mac, and sign in to the Maket account | The run continues |
+| Turn off the network for 10 minutes. Later, close the lid for 30 minutes | The run continues by itself |
+| Let it reach a usage limit | It waits until the limit ends, then continues by itself |
+| Stay away for a day, then open the first page for five minutes | You can say which parts exist, what passes between them, and what changed. This is test S4 |
+
+**10.8 It is finished when:**
 
 - the first user journey works in the iOS simulator, and the Android build succeeds;
 - the page lists every stand-in that is still in use;
 - you can follow the guide in your own account and run the product;
-- the description has fewer words than the code (test S8). Run this in the product:
+- the description has fewer words than the code (test S8). Run this in the product, with the folder of the requirements in place of `context`:
 
 ```bash
 git ls-files -z -- 'maket/description' | xargs -0 cat | wc -w
-git ls-files -z -- ':!maket' ':!*lock*' ':!*.png' ':!*.jpg' | xargs -0 cat | wc -w
+git ls-files -z -- ':!maket' ':!context' ':!*lock*' ':!*.png' ':!*.jpg' | xargs -0 cat | wc -w
 ```
 
-**10.7 Write feedback** in `docs/feedback/first-product.md`, without names or content of the product. Keep the details in your private notes.
+**10.9 Write feedback** in `docs/feedback/first-product.md`, without names or content of the product. Keep the details in your private notes.
 
 ---
 
 ## Part 11: Milestone 5, intake
 
-**Before you plan:** part 10 is finished. Have two things ready: the small feature that you left out in 10.3, and one real defect of the product.
+**Before you plan:** part 10 is finished. Have two things ready: the text of request 3 from your private notes, which is a small feature that was left out of part 10, and one real defect of the product.
 
 **Plan it** with the text of step 1. **The plan must contain** the way in for a feature and the way in for a bug. Its tests use the example projects. They must show that pages, parts and tests that the request does not concern stay the same.
 
