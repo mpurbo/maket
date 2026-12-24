@@ -1,4 +1,4 @@
-# Runbook: from the plan to the first real run
+# Runbook: from the first plan to the last milestone
 
 Follow the parts in order. Each part says what to do, what you should see, and when to stop.
 
@@ -9,10 +9,18 @@ Follow the parts in order. Each part says what to do, what you should see, and w
 | 3 | Try it and write down what you think | you, about 30 minutes |
 | 4 | Finish milestone 1 | you, about 10 minutes |
 | 5 | Create and test the separate macOS account | you, about 1 hour |
-| 6 | Plan and build milestone 2 | Claude, with your review |
-| 7 | What comes later | |
+| 6 | The steps that every later milestone follows | read once, then use for parts 7 to 12 |
+| 7 | Milestone 2: the real Claude Code | Claude, with your review |
+| 8 | Milestone 3: pages that people can read | Claude, with your review, and one other engineer |
+| 9 | Milestone 4: the full build loop | Claude, with your review |
+| 10 | The first real product | Maket |
+| 11 | Milestone 5: intake | Claude, then Maket |
+| 12 | Milestone 6: adopt | Claude, then Maket |
+| 13 | After milestone 6 | |
 
-**The new macOS account is needed only in part 5.** Milestone 1 uses a scripted fake in place of a real agent, so it runs in your own account.
+Parts 8 to 13 are less exact than parts 1 to 5, because each plan depends on what you learn from the milestone before it. The last task of every milestone corrects this runbook.
+
+**The new macOS account is needed from part 5 on, not earlier.** Milestone 1 uses a scripted fake in place of a real agent, so it runs in your own account.
 
 - Design: `docs/superpowers/specs/2026-12-24-maket-design.md`
 - Plan: `docs/superpowers/plans/2026-12-24-milestone-1.md`
@@ -104,6 +112,7 @@ Use superpowers:executing-plans to finish docs/superpowers/plans/2026-12-24-mile
 Read the progress file and git log to see what is done. Do tasks 12 to 14, then the final review of the whole branch, and fix what it finds.
 Work in this directory on the branch milestone-1. Do not create a worktree. Do not push or merge.
 This repository is public: follow the plan's Global Constraints about private names.
+Before you delete the plan's workspace, copy every open question, known limit and note for a later milestone from the progress file to docs/open-points.md, in plain words, and commit it.
 At the end, tell me the exact commands to run the example project myself, and list the decisions you made in plain words.
 ```
 
@@ -167,6 +176,15 @@ node packages/cli/src/main.ts change ~/tmp/maket-notes examples/notes/request.md
 ---
 
 ## Part 4: Finish milestone 1
+
+**First check that `docs/open-points.md` exists.** Later milestones need it, and the progress file is deleted after the final review. If it is missing, start a session and paste:
+
+```text
+Create docs/open-points.md. Read `git show 9ef1d42:.superpowers/sdd/2026-12-24-milestone-1/progress.md`, and the newer progress file if it still exists.
+Copy every open question, known limit and note for a later milestone, in plain words. Leave out what the code has solved since then. Commit it. Do not push.
+```
+
+Then merge:
 
 ```bash
 cd ~/git/maket
@@ -232,38 +250,326 @@ Stop both commands of test A with Ctrl+C, and delete `/Users/Shared/maket-test.t
 
 ---
 
-## Part 6: Milestone 2, with the real Claude Code
+## Part 6: The steps that every later milestone follows
 
-**6.1 Plan it.** Start a new session with the command of part 2, and paste:
+A milestone has seven steps. Parts 7 to 12 say only what is different for each one.
 
 ```text
-Use superpowers:writing-plans to plan milestone 2 of Maket: Claude Code as a real harness, running in the separate macOS account.
-Read the design, the plan of milestone 1, docs/feedback, and the code as it is now.
-The first task must test the facts that the design lists under "To confirm in the first week", with small experiments, before anything depends on them.
-Include network loss, sleep, usage limits, and one real run of the example project in place of the script.
-This repository is public: never write private names.
-Work on a new branch milestone-2. Do not push. Ask me only what you can't decide.
+1 plan  ->  2 you review the plan  ->  3 build  ->  4 you try it  ->  5 write feedback  ->  6 merge  ->  7 update the Maket account
 ```
 
-**6.2 Review the plan.** Look at three things: does the first task test the open facts, is there a limit on how much a real run may spend, and is anything in it that you did not expect?
+### Step 1: Plan
 
-**6.3 Build it** as in part 2. Ask the planning session to divide the tasks into sessions and to write the text that you paste for each one.
+Start a session with the command of part 2. Paste this, with the right numbers:
 
-**6.4 The first real run happens in the Maket account.** The plan of milestone 2 must contain the steps. Update this runbook in the same milestone.
+```text
+Plan milestone 3 of Maket. Follow part 6, step 1, and part 8 of RUNBOOK.md.
+```
+
+Milestone 2 is part 7, milestone 3 is part 8, milestone 4 is part 9, milestone 5 is part 11, and milestone 6 is part 12.
+
+**Rules for the planning session:**
+
+- Create the branch `milestone-<number>` from `main`. Work in this directory, without a worktree. Do not push.
+- Read the design, the milestone table in the plan of milestone 1, everything in `docs/feedback`, `docs/open-points.md`, `maket/description`, and the code as it is now. When a document and the code differ, say so.
+- If the feedback contradicts the design, propose the change of the design first and wait for the owner. Then plan.
+- Use superpowers:writing-plans. Start the plan with two lists:
+  1. **Every requirement of the design that is not built yet,** with the milestone that will build it. No requirement may be without a milestone.
+  2. **Every open point,** with one of: solved in this milestone, later (which one), or dropped (why).
+- When the plan depends on a fact that nobody has tested, the first task tests it with a small experiment.
+- Automatic tests use only the fake harness. A task that uses a real agent states the most it may spend, in tokens or money.
+- The new version must open a project that the previous version made, or the plan says how to convert it.
+- Divide the tasks into sessions of 3 to 6 tasks. If the plan has more than about 15 tasks, make two milestones, each with something that the owner can try.
+- The last task updates `maket/description`, `README.md`, `docs/open-points.md` and `RUNBOOK.md`.
+- This repository is public: no private names. Ask the owner only what you can't decide.
+
+### Step 2: Review the plan
+
+Read the two lists and the headings of the tasks. You don't need to read the test code. Ask in the same session until you can answer these:
+
+1. What will I be able to do at the end that I can't do now?
+2. Which requirement moved to a later milestone, and do I agree?
+3. Which decisions did the session make for me?
+4. How much may a real run spend?
+5. Does a new part appear in Maket, or does a contract between two parts change? Do I understand why?
+
+### Step 3: Build
+
+For each session of the plan, start a new one with the command of part 2 and paste this, with the right numbers:
+
+```text
+Build session 1 of milestone 3. Follow part 6, step 3 of RUNBOOK.md.
+```
+
+**Rules for the building session:**
+
+- Find the plan of this milestone in `docs/superpowers/plans`. Read the design, the progress file and `git log` to see what is done.
+- Use superpowers:executing-plans. Do only the tasks of this session, then stop. Work in this directory on the branch of the milestone, without a worktree. Do not push or merge.
+- Follow the Global Constraints of the plan, also the one about private names.
+- Only the last session runs the final review of the whole branch and fixes what it finds. Before it deletes the plan's workspace, it copies every open question, known limit and note for a later milestone to `docs/open-points.md`.
+- At the end, list the decisions that the plan did not contain, in plain words.
+
+After each session, run the checks:
+
+```bash
+pnpm test && pnpm types
+node packages/cli/src/main.ts check .
+git push -u origin HEAD       # backup
+```
+
+The table "If a session stops early" in part 2 applies here too.
+
+### Step 4: Try it
+
+Each part below says what to try and what must be true. Do it yourself. A session that says "it works" is not enough.
+
+### Step 5: Write feedback
+
+Write `docs/feedback/milestone-<number>.md` with the four questions of part 3. Then choose:
+
+| What you found | What to do |
+|---|---|
+| A small defect | Ask a session to fix it on the same branch, with a test that fails first |
+| A wish | Write it in `docs/open-points.md`. The next plan must answer it |
+| You are lost, or the structure is wrong | Stop. Start a session and discuss the design before anything else is built |
+
+### Step 6: Merge
+
+Use the commands of part 4 with the new branch name. Then check that the Actions tab on GitHub is green.
+
+### Step 7: Update the Maket account
+
+From milestone 2 on, Maket runs in the separate account, from its own clone. The repository is public, so the clone needs no sign-in: `git clone https://github.com/mpurbo/maket.git`.
+
+**Update only when no change is active in any project.** Stop Maket, run `git pull` and `pnpm install --frozen-lockfile`, and start it again. An update in the middle of a change can stop that change.
+
+### Requirements that no milestone names yet
+
+The milestone table does not mention these parts of the design. The last column is a proposal. The planning sessions confirm it or change it.
+
+| Requirement | Design section | Milestone |
+|---|---|---|
+| Copy the main branch to the shared folder when a change closes | 14 | 2 |
+| No new session when the battery is low | 14 | 2 |
+| Rules for new packages: normal registries, no install scripts, a log | 14 | 2 |
+| The coverage list: every requirement of a source document is kept, deferred or dropped with a reason | 4.1 | 3 |
+| The answers "you didn't need to tell me" and "you should have told me" | 7 | 3 |
+| Import readers for languages other than TypeScript | 6 | 4 |
+| Comparing a change with the owner's earlier answers and rules | 7 | 4 |
+| Queued human checks, with screenshots for visual design | 5, 7 | 4 |
+| Approving an amount before a task may spend money | 7 | 4 |
+| The way in for a bug: a failing test and its fix, with no change of the description | 5 | 5 |
 
 ---
 
-## Part 7: What comes later
+## Part 7: Milestone 2, with the real Claude Code
 
-| Milestone | Content | What you need to prepare |
-|---|---|---|
-| 3 | Pages, diagrams, writing rules, the conversation, the operator guide | An engineer who is not a native English speaker and can read two pages and mark what is unclear |
-| 4 | The full build loop | Nothing |
-| First real product | Test S1 of the design, with your private product | Its requirements document, which stays outside this repository. Xcode and Android Studio in the Maket account. Your answers to the costly choices, such as the app framework and the backend platform |
-| 5 | Intake | A small feature of that product that was left out |
-| 6 | Adopt | A copy of an existing project without its documents |
+**Before you plan:** parts 4 and 5 are finished, and `docs/feedback/account-tests.md` exists.
 
-Each milestone follows the same steps: plan it, review the plan, build it, try it, write down what you think, merge.
+**Plan it** with step 1 of part 6 and this text:
+
+```text
+Plan milestone 2 of Maket. Follow part 6, step 1, and part 7 of RUNBOOK.md.
+```
+
+**The plan must contain:**
+
+- First, experiments for the facts under "To confirm in the first week" in sections 9 and 14 of the design. Use the results in `docs/feedback/account-tests.md`.
+- Claude Code as a real harness. It passes the same conformance suite as the fake one.
+- Lost network, sleep, and usage limits. None of them counts as a failed attempt.
+- The steps to install and start Maket in the separate account, written in this runbook.
+- One real run of the example project `notes`, without the script, and with a limit on spending.
+
+**Try it in the Maket account.** Open the page from your own account.
+
+| Do this | It must be true |
+|---|---|
+| Run the example with the real Claude Code | The change closes, and you only used the browser in your own account |
+| While a task is being built, turn off Wi-Fi for 10 minutes | The page says why it waits. It continues by itself, and no attempt is counted as failed |
+| Close the lid for 10 minutes | The same |
+| Stop Maket with Ctrl+C and start it again | It continues, and no task is merged twice |
+| Compare the code outside the adapter's folder with milestone 1 | Nothing there knows about Claude Code. Ask a session to prove it. This is test S7 |
+
+A usage limit is difficult to cause on purpose, so its first real test comes in part 10.
+
+---
+
+## Part 8: Milestone 3, pages that people can read
+
+**Before you plan:**
+
+- Write in `docs/feedback` which words and pages were unclear in milestones 1 and 2. This is the most important input.
+- Find an engineer who is not a native English speaker and has never seen Maket.
+
+**Plan it** with the text of step 1.
+
+**The plan must contain:**
+
+- Before the tasks: simple mock-ups of the first page, a feature page, a contract page and the queue, with the content of the example. Show them to the owner and wait for the answer.
+- The page templates, the diagrams, the word check and the reader check of design section 4.2.
+- The conversation that turns a request or a source document into a proposed description, with the coverage list.
+- The operator guide, and the check that runs its commands on a clean copy.
+
+**Try it:**
+
+| Do this | It must be true |
+|---|---|
+| Run the example again. Read the first page, one feature and one contract | You can say which parts exist and what passes between them, without reading code |
+| Give the overview and one feature page to the other engineer. Explain nothing | They can explain both. They mark each word or sentence that they read twice. This is test S5 |
+| Follow the guide in your own account, and do only what it says | The example runs. This is test S6 |
+| Give Maket a source document of one or two pages with 10 requirements | All 10 are in the coverage list |
+
+Put the marked words and sentences in the feedback. Add a word to the word list only when it can confuse others too.
+
+---
+
+## Part 9: Milestone 4, the full build loop
+
+**Before you plan:** decide which programming languages the first real product will use. Maket reads the imports of TypeScript only, and each other language needs its own reader. You have two choices:
+
+| Choice | Result |
+|---|---|
+| Decide the app framework now (recommended) | Milestone 4 builds the reader. Maket can find forbidden imports in the first product |
+| Let the first run ask you | The page shows "imports not checked" for those parts until a reader exists |
+
+Tell the planning session only the names of the languages.
+
+**Plan it** with the text of step 1. This milestone is large, so expect two plans. A good division is:
+
+- **4a, changes to the structure:** structural changes during a run, merge groups, contract compatibility, import readers.
+- **4b, quality and endings:** sampled and double reviews, splitting a task, proofs for setup and restructuring tasks, human checks, approval of spending, closing without unfinished tasks, the release check.
+
+**The plan must contain** a second example project with at least three parts, and one scripted case for each new rule. For example: a task that needs a changed contract, a test that was made weaker, a task that fails three times, and a merge that breaks another part.
+
+**Try it:**
+
+| Do this | It must be true |
+|---|---|
+| Start each scripted case and watch the page | You can say what happened and why, from the page only |
+| Run the second example with the real Claude Code, and leave it alone for a night with the lid open | In the morning it is closed, or it waits for something that only you can decide |
+| Read the health page | You can see tokens and time per task, and what the reviews found |
+
+**Do not start part 10 while a run needs you for something that Maket could have decided.** The first product is much larger, and the same questions would come many times.
+
+---
+
+## Part 10: The first real product
+
+This is test S1 of the design. Nothing is built in Maket's repository here. **Maket works, and you watch.**
+
+**10.1 Prepare the Maket account.**
+
+- Update Maket (part 6, step 7).
+- Install what the product needs. For an app: Xcode with a simulator, and Android Studio with an emulator. Accept the Xcode licence from your own account, because it needs an administrator.
+- If the product needs Docker, run it inside the Maket account. Don't use the Docker of your own account, because its containers can read your files.
+
+**10.2 Give it the requirements.** In the Maket account, make an empty git repository for the product. Copy the requirements document into the account through `/Users/Shared`, and delete it there afterwards, because every account on the Mac can read that folder.
+
+**10.3 Write the request.** Limit it to the first user journey, and say what is not part of it. Leave out one small feature on purpose, and write its name in your private notes. Part 11 uses it.
+
+**10.4 Answer the questions and approve the structure. Take your time here.** This is the one approval that always waits for you, and a mistake here is the most expensive one. Before you approve, check:
+
+1. Can I explain each part in one sentence?
+2. For each contract: who produces it, who uses it, and what happens when the other side can't be reached?
+3. Which requirements were deferred or dropped in the coverage list?
+4. Which stand-ins will be used?
+
+If one answer is not clear, ask in the conversation. Do not approve yet.
+
+**10.5 While it runs.** Open the page about once a day and answer the queue. Do each of these once:
+
+| Do this | It must be true |
+|---|---|
+| Restart the Mac, and sign in to the Maket account | The run continues |
+| Turn off the network for 10 minutes. Later, close the lid for 30 minutes | The run continues by itself |
+| Let it reach a usage limit | It waits until the limit ends, then continues by itself |
+| Stay away for a day, then open the first page for five minutes | You can say which parts exist, what passes between them, and what changed. This is test S4 |
+
+**When something goes wrong, repair Maket, not the product.** If you correct the product by hand, the test shows nothing. Write down what happened. Then start a session in your own account, in Maket's repository, and paste:
+
+```text
+Maket did this in a real run: <what happened, in general words, without the product's name>.
+Use superpowers:systematic-debugging. Repeat the problem with the fake harness in a failing test, then fix it on a new branch. Do not push.
+```
+
+The rule of part 6, step 7 has one exception here: a fix may be needed while a change is active. In that case ask the session if the fix changes how the log is read, and make a copy of the project and of Maket's log before you update.
+
+**10.6 It is finished when:**
+
+- the first user journey works in the iOS simulator, and the Android build succeeds;
+- the page lists every stand-in that is still in use;
+- you can follow the guide in your own account and run the product;
+- the description has fewer words than the code (test S8). Run this in the product:
+
+```bash
+git ls-files -z -- 'maket/description' | xargs -0 cat | wc -w
+git ls-files -z -- ':!maket' ':!*lock*' ':!*.png' ':!*.jpg' | xargs -0 cat | wc -w
+```
+
+**10.7 Write feedback** in `docs/feedback/first-product.md`, without names or content of the product. Keep the details in your private notes.
+
+---
+
+## Part 11: Milestone 5, intake
+
+**Before you plan:** part 10 is finished. Have two things ready: the small feature that you left out in 10.3, and one real defect of the product.
+
+**Plan it** with the text of step 1. **The plan must contain** the way in for a feature and the way in for a bug. Its tests use the example projects. They must show that pages, parts and tests that the request does not concern stay the same.
+
+**Try it on the first product:**
+
+| Do this | It must be true |
+|---|---|
+| Bring in the feature as a request | Only the pages and parts that it concerns change. Check with `git diff --stat <commit before> main`. This is test S2 |
+| Report the defect | There is a new test that failed before the fix. The description did not change |
+| Ask for something that contradicts an earlier decision | Maket asks you before it builds |
+
+---
+
+## Part 12: Milestone 6, adopt
+
+**Before you plan:** prepare the test project. It is the meeting-rooms example in the public HSDD repository, in `docs/tutorial/meeting-rooms/execute`, without its documents. This needs a session of its own, because eight files outside the document folders (tests, end-to-end tests and a web test helper) read examples from `hsdd/`. Start it in your own account, in an empty folder outside both repositories, and paste:
+
+```text
+Copy ~/git/hsdd/docs/tutorial/meeting-rooms/execute to ./project, without node_modules, and make it a new git repository.
+Remove every document about how it was designed: hsdd/, hsdd-context/, docs/ and .claude/, and comments that name a phase, an ADR or an RFC.
+Some tests read example files from hsdd/. Move only those examples next to the tests that use them, under names that do not say which contract they belong to. Do not keep the schemas. Remove a test only if it can't work without a schema, and list each one that you remove.
+All remaining tests must pass. Then write ./answer.md, outside the project: the top-level parts and the contracts between them, taken from the original documents.
+```
+
+Keep `answer.md` in your own account. Maket must not see it. The project needs Node 24.2 or later and Docker, so install both in the Maket account.
+
+**Plan it** with the text of step 1. **The plan must contain** the scanner for routes, events and tables, the status "observed" and "guessed" for behaviours, and the list of what Maket could not read.
+
+**Try it:**
+
+| Do this | It must be true |
+|---|---|
+| Adopt the prepared project | Maket finds the same top-level parts and contracts as `answer.md`. It lists and explains each difference, and you judge the list. This is test S3 |
+| Look at the project's code afterwards | Adopt changed no code |
+| Adopt a copy of one of your own projects that has no such documents | You recognise your system in the overview |
+| Bring in one small feature in that copy | The first change adds tests for the behaviours that it touches |
+
+---
+
+## Part 13: After milestone 6
+
+The first project is finished when all eight tests of design section 12 have passed:
+
+| Test | S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8 |
+|---|---|---|---|---|---|---|---|---|
+| Part | 10 | 11 | 12 | 10 | 8 | 8, 10 | 7 | 10 |
+
+After that come the future directions of design section 13. Each one is a project of its own with its own design, so it starts with a conversation and not with a plan. The design proposes to begin with the reviewer from another company, because it is the smallest one and it improves quality where no person checks:
+
+```text
+Use superpowers:brainstorming to design the first future direction of Maket: a reviewer that runs on another harness (design section 13, row 1).
+Read the design, docs/open-points.md, everything in docs/feedback, and the code. Do not build anything yet.
+```
+
+When the design is approved, use the steps of part 6 again.
+
+---
 
 ## Rules to remember
 
