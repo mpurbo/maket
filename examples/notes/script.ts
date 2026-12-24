@@ -1,0 +1,73 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { BuildResult, PlanResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
+import type { FakeStep } from "@maket/harness-fake";
+import { notesFiles } from "../../packages/description/src/fixture.ts";
+
+// What a real agent would do for the request in request.md, written down as steps.
+// The code that the build sessions "write" is in the folder files.
+
+const FILES = join(import.meta.dirname, "files");
+
+/** How long a build or a review takes, so that a person can watch the page change. NOTES_DELAY_MS=0 makes the run fast. */
+const delayMs = Number(process.env["NOTES_DELAY_MS"] ?? 1500);
+
+/** The files below a folder of the finished project: path -> text. */
+const filesOf = (folder: string): Record<string, string> =>
+  Object.fromEntries(readdirSync(join(FILES, folder), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort()
+    .map((path) => [path.slice(FILES.length + 1).replaceAll("\\", "/"), readFileSync(path, "utf8")]));
+
+const shaped: ShapeResult = {
+  files: Object.entries(notesFiles).map(([path, text]) => ({ path, text })),
+  questions: [{
+    id: "storage",
+    text: "Where should notes be stored?",
+    options: ["In memory for now", "In a file"],
+    recommendation: "In memory for now",
+  }],
+};
+
+const task = (id: string, title: string, part: string | null, behaviours: string[], needs: string[] = []): Task =>
+  ({ id, title, part, behaviours, paths: [`${part ?? "e2e"}/**`], needs, steps: 3 });
+
+const planned: PlanResult = {
+  tasks: [
+    task("service-notes", "Save and list notes in the service", "service", ["notes.add/1", "notes.add/2", "notes.list/1"]),
+    task("cli-notes", "Add and list notes from the terminal", "cli", ["notes.add/3", "notes.list/2"]),
+    task("e2e-notes", "Check notes from the terminal to the service", null, ["notes.add/4"], ["service-notes", "cli-notes"]),
+  ],
+};
+
+const built = (summary: string, more: Partial<BuildResult> = {}): BuildResult => ({ summary, decisions: [], standIns: [], ...more });
+
+const service = built("The service saves and lists notes. Its tests replay the examples of the notes API.", {
+  decisions: [{ what: "The ids of notes are 1, 2, 3 and so on.", why: "The examples of the contract use these ids." }],
+  standIns: [{
+    id: "memory-store",
+    behaviours: ["notes.add/1", "notes.list/1"],
+    insteadOf: "a file store",
+    todo: "Request a change that stores the notes in a file, so that they are still there after the service stops.",
+  }],
+});
+
+const approved: ReviewResult = { approved: true, findings: [] };
+
+const cli = filesOf("cli");
+const LIST = `.join("\\n")`;
+if (!cli["cli/src/notes.ts"]?.includes(LIST)) throw new Error("The script can't find the line of cli/src/notes.ts that its first attempt gets wrong.");
+/** The first attempt prints all notes on one line. */
+const cliWithMistake = { ...cli, "cli/src/notes.ts": cli["cli/src/notes.ts"].replace(LIST, `.join(", ")`) };
+
+export const script: FakeStep[] = [
+  { role: "shape", task: null, attempt: 1, result: shaped, tokens: 5200 },
+  { role: "plan", task: null, attempt: 1, result: planned, tokens: 1800 },
+  { role: "build", task: "service-notes", attempt: 1, files: filesOf("service"), result: service, tokens: 9400, delayMs },
+  // Both reviews of the task get this step.
+  { role: "review", task: "service-notes", attempt: 1, result: approved, tokens: 2100, delayMs },
+  { role: "build", task: "cli-notes", attempt: 1, files: cliWithMistake, result: built("The tool adds and lists notes."), tokens: 7300, delayMs },
+  { role: "build", task: "cli-notes", attempt: 2, files: cli, result: built("`notes list` now prints one note per line."), tokens: 3900, delayMs },
+  { role: "build", task: "e2e-notes", attempt: 1, files: filesOf("e2e"), result: built("A test adds notes with the tool and finds them in the list."), tokens: 2600, delayMs },
+];

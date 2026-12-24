@@ -1,0 +1,19 @@
+{
+  "name": "@maket/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "maket": "./src/main.ts" },
+  "dependencies": {
+    "@maket/checks-local": "workspace:*",
+    "@maket/contracts": "workspace:*",
+    "@maket/description": "workspace:*",
+    "@maket/engine": "workspace:*",
+    "@maket/harness-fake": "workspace:*",
+    "@maket/runner": "workspace:*",
+    "@maket/scanner-typescript": "workspace:*",
+    "@maket/server": "workspace:*",
+    "@maket/store-file": "workspace:*",
+    "@maket/workspace-git": "workspace:*"
+  }
+}

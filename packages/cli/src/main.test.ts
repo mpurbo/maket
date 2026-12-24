@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { dataHome, ensureToken, projectData } from "./config.ts";
+import { emptyProject, EXAMPLE, finishedProject, folder, maket, root, serve, write } from "./project.ts";
+import type { Engine } from "./project.ts";
+
+const engines: Engine[] = [];
+after(async () => {
+  for (const engine of engines) await engine.stop();
+});
+
+/** Asks again until `isDone` accepts the answer. */
+const until = async <T>(ask: () => Promise<T>, isDone: (value: T) => boolean, what: string): Promise<T> => {
+  for (let i = 0; i < 600; i += 1) {
+    const value = await ask();
+    if (isDone(value)) return value;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`Waited too long for: ${what}`);
+};
+
+// check
+
+test("`check` on the finished example finds no problem and exits with 0", async () => {
+  const { code, out } = await maket(root, "check", finishedProject());
+  assert.equal(code, 0, out);
+  assert.match(out, /No problems/);
+});
+
+test("`check` exits with 1 and names the file, when the command line tool imports from the service", async () => {
+  const project = finishedProject();
+  appendFileSync(join(project, "cli/src/main.ts"), `import { createMemoryStore } from "../../service/src/store.ts";\nvoid createMemoryStore;\n`);
+  const { code, out } = await maket(root, "check", project);
+  assert.equal(code, 1, out);
+  assert.match(out, /cli\/src\/main\.ts: cli imports from service/);
+});
+
+test("`check` names the page whose header can't be read", async () => {
+  const project = finishedProject();
+  write(project, "maket/description/parts/cli/part.md", "---\ntitle: [Command line tool\n---\n");
+  const { code, out } = await maket(root, "check", project);
+  assert.equal(code, 1, out);
+  assert.match(out, /parts\/cli\/part\.md: The YAML header can't be read/);
+});
+
+test("`check` says so when the project has no description, or does not exist", async () => {
+  const empty = await maket(root, "check", folder("empty"));
+  assert.equal(empty.code, 1);
+  assert.match(empty.out, /has no description/);
+  const missing = await maket(root, "check", join(root, "not-there"));
+  assert.equal(missing.code, 1);
+  assert.match(missing.out, /does not exist/);
+});
+
+// Commands
+
+test("an unknown command, or none, prints the list of commands and exits with 2", async () => {
+  for (const args of [["fly"], [], ["check"], ["answer", "."]]) {
+    const { code, out } = await maket(root, ...args);
+    assert.equal(code, 2, args.join(" "));
+    for (const command of ["maket serve", "maket change", "maket status", "maket answer", "maket trace", "maket check"]) assert.ok(out.includes(command), `${args.join(" ")}: ${command}`);
+  }
+});
+
+test("`serve` without a script says that this version needs one", async () => {
+  const { repo, home } = emptyProject();
+  const { code, out } = await maket(home, "serve", repo);
+  assert.equal(code, 2);
+  assert.match(out, /--fake <script>/);
+});
+
+test("`serve` refuses a folder that is not a git repository with a branch main", async () => {
+  const { code, out } = await maket(folder("home"), "serve", folder("plain"), "--fake", join(EXAMPLE, "script.ts"));
+  assert.equal(code, 1);
+  assert.match(out, /git repository/);
+});
+
+test("a command that needs the engine says how to start it, when it does not run", async () => {
+  const { repo, home } = emptyProject();
+  const { code, out } = await maket(home, "status", repo);
+  assert.equal(code, 1);
+  assert.match(out, /Maket does not run for this project\. Start it with: maket serve/);
+});
+
+test("`change`, `status`, `answer` and `trace` use the engine that `serve` started", async () => {
+  const { repo, home } = emptyProject();
+  const engine = await serve(repo, home);
+  engines.push(engine);
+
+  const before = await maket(home, "status", repo);
+  assert.equal(before.code, 0, before.out);
+  assert.match(before.out, /No change has been requested yet/);
+
+  const sent = await maket(home, "change", repo, join(EXAMPLE, "request.md"));
+  assert.equal(sent.code, 0, sent.out);
+  const again = await maket(home, "change", repo, join(EXAMPLE, "request.md"));
+  assert.equal(again.code, 1);
+  assert.match(again.out, /Another change is active/);
+
+  const waiting = await until(() => maket(home, "status", repo), (s) => s.out.includes("approval:structure"), "the two items");
+  assert.match(waiting.out, /question:storage: Where should notes be stored\?/);
+  assert.match(waiting.out, /In memory for now \(recommended\), In a file/);
+  assert.match(waiting.out, /Notes service \(service\)/);
+  assert.match(waiting.out, /Add a note: planned/);
+  assert.match(waiting.out, /Command line tool uses Notes API, which Notes service provides/);
+  assert.match(waiting.out, /New part: cli/);
+
+  assert.equal((await maket(home, "answer", repo, "question:storage", "In memory for now")).code, 0);
+  const twice = await maket(home, "answer", repo, "question:storage", "In a file");
+  assert.equal(twice.code, 1);
+  assert.match(twice.out, /already has an answer/);
+  assert.equal((await maket(home, "answer", repo, "approval:structure", "approve")).code, 0);
+
+  const trace = await until(() => maket(home, "trace", repo, "service-notes"), (t) => t.out.includes("Start the build session"), "the build of the service");
+  assert.match(trace.out, /^Attempt 1: prepare a clean folder\n {2}The folder is ready\n {4}Start the build session/);
+  assert.match((await maket(home, "trace", repo, "no-such-task")).out, /Nothing has happened to the task no-such-task/);
+
+  await engine.stop();
+  assert.equal(engine.child.exitCode, 0);
+  assert.equal((await maket(home, "status", repo)).code, 1);
+});
+
+// Where the data is
+
+test("the data is in MAKET_HOME, and otherwise in the usual folder of the system", () => {
+  assert.equal(dataHome({ MAKET_HOME: "/data/maket" }, "darwin", "/Users/ana"), "/data/maket");
+  assert.equal(dataHome({}, "darwin", "/Users/ana"), "/Users/ana/Library/Application Support/Maket");
+  assert.equal(dataHome({}, "linux", "/home/ana"), "/home/ana/.local/share/maket");
+  assert.equal(dataHome({ XDG_DATA_HOME: "/home/ana/data" }, "linux", "/home/ana"), "/home/ana/data/maket");
+});
+
+test("each project has its own folder, named after the project and a short hash of its path", async () => {
+  const [one, two] = [folder("notes"), folder("notes")];
+  const home = folder("home");
+  const [a, b] = [await projectData(one, { MAKET_HOME: home }), await projectData(two, { MAKET_HOME: home })];
+  assert.match(a.dir.slice(home.length + 1), /^notes-\w+-[0-9a-f]{8}$/);
+  assert.notEqual(a.dir, b.dir);
+  assert.deepEqual(await projectData(join(one, "."), { MAKET_HOME: home }), a);
+});
+
+test("the token is made once, and only the owner can read its file", async () => {
+  const { tokenFile } = await projectData(folder("notes"), { MAKET_HOME: folder("home") });
+  assert.ok(!existsSync(tokenFile));
+  const token = await ensureToken(tokenFile);
+  assert.ok(token.length >= 32);
+  assert.equal(await ensureToken(tokenFile), token);
+  assert.equal(readFileSync(tokenFile, "utf8").trim(), token);
+  assert.equal(statSync(tokenFile).mode & 0o777, 0o600);
+});

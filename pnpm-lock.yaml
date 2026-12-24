@@ -63,11 +63,53 @@ importers:
         specifier: workspace:*
         version: link:../../packages/conformance
 
+  examples/notes:
+    dependencies:
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@maket/harness-fake':
+        specifier: workspace:*
+        version: link:../../adapters/harness-fake
+
   packages/attention:
     dependencies:
       '@maket/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/cli:
+    dependencies:
+      '@maket/checks-local':
+        specifier: workspace:*
+        version: link:../../adapters/checks-local
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@maket/description':
+        specifier: workspace:*
+        version: link:../description
+      '@maket/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@maket/harness-fake':
+        specifier: workspace:*
+        version: link:../../adapters/harness-fake
+      '@maket/runner':
+        specifier: workspace:*
+        version: link:../runner
+      '@maket/scanner-typescript':
+        specifier: workspace:*
+        version: link:../../adapters/scanner-typescript
+      '@maket/server':
+        specifier: workspace:*
+        version: link:../server
+      '@maket/store-file':
+        specifier: workspace:*
+        version: link:../../adapters/store-file
+      '@maket/workspace-git':
+        specifier: workspace:*
+        version: link:../../adapters/workspace-git
 
   packages/conformance:
     dependencies:
