@@ -50,20 +50,23 @@ export interface Store {
 
 export interface Workspace {
   description(from: "main" | "change"): Promise<Files>;
-  /** Creates the branch maket/<change> from main. */
+  /** Creates the branch maket/<change> from main. A branch that exists already is kept. */
   openChange(change: string): Promise<void>;
-  /** Returns the commit. */
+  /** Makes the description of the change equal to `files`, commits everything in the folder of the change and returns the commit. */
   commitDescription(files: Files, message: string): Promise<string>;
   /** Gives a clean worktree at the head of the change. */
   prepareTask(task: string): Promise<{ dir: string }>;
+  /** The folder of a prepared task, with everything written there since. */
+  taskDir(task: string): Promise<string>;
   /** Commits everything, and returns the paths changed since the base. */
   commitTask(task: string, message: string): Promise<{ changed: string[] }>;
   /** Gives the base commit plus these files of the task. */
   baseOf(task: string, withPaths: string[]): Promise<{ dir: string }>;
+  /** Runs `check` on the merged files. Its problems leave the change as it was. A task that is merged already is not merged again. */
   mergeTask(task: string, check: (dir: string) => Promise<Problem[]>): Promise<{ commit: string } | { problems: Problem[] }>;
   /** Fast-forwards main to the head of the change. */
   closeChange(): Promise<{ commit: string } | { problems: Problem[] }>;
-  /** The worktree of the change's branch. */
+  /** The folder that holds the head of the change. */
   changeDir(): Promise<string>;
 }
 

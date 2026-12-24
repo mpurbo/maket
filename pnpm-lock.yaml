@@ -24,7 +24,33 @@ importers:
         specifier: ^3.0.6
         version: 3.0.6
 
+  adapters/store-file:
+    dependencies:
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+    devDependencies:
+      '@maket/conformance':
+        specifier: workspace:*
+        version: link:../../packages/conformance
+
+  adapters/workspace-git:
+    dependencies:
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+    devDependencies:
+      '@maket/conformance':
+        specifier: workspace:*
+        version: link:../../packages/conformance
+
   packages/attention:
+    dependencies:
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  packages/conformance:
     dependencies:
       '@maket/contracts':
         specifier: workspace:*
