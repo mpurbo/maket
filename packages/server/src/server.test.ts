@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import type { IncomingHttpHeaders } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { HealthSchema, OverviewSchema, TraceLineSchema } from "@maket/contracts";
+import type { Runner } from "@maket/runner";
+import { createRunner } from "@maket/runner";
+import { memory } from "../../runner/src/memory.ts";
+import { createEventNotifier, startServer } from "./index.ts";
+
+const TOKEN = "a-secret-token";
+
+const publicDir = mkdtempSync(join(tmpdir(), "maket-web-"));
+writeFileSync(join(publicDir, "index.html"), "<!doctype html><title>Maket</title>");
+writeFileSync(join(publicDir, "app.js"), "// the page");
+after(() => rmSync(publicDir, { recursive: true, force: true }));
+
+type Started = { runner: Runner; port: number; url: string; notifications: ReturnType<typeof createEventNotifier> };
+type Answer = { status: number; headers: IncomingHttpHeaders; text: string };
+type Call = { method?: string; headers?: Record<string, string>; body?: string };
+
+const closers: (() => Promise<void>)[] = [];
+after(async () => {
+  for (const close of closers) await close();
+});
+
+const start = async (): Promise<Started> => {
+  const notifications = createEventNotifier();
+  const m = memory({ ports: () => ({ notifier: notifications }) });
+  let clock = Date.parse("2026-12-24T10:00:00.000Z");
+  const runner = createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)) });
+  await runner.start();
+  const server = await startServer({ runner, port: 0, token: TOKEN, publicDir, notifications });
+  closers.push(async () => {
+    await server.close();
+    await runner.stop();
+  });
+  return { runner, port: Number(new URL(server.url).port), url: server.url, notifications };
+};
+
+/** One request with exactly these headers. `fetch` can't set Host or Origin. */
+const call = (port: number, path: string, o: Call = {}): Promise<Answer> =>
+  new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, method: o.method ?? "GET", headers: { host: `127.0.0.1:${port}`, ...o.headers } }, (res) => {
+      let text = "";
+      res.setEncoding("utf8").on("data", (d: string) => { text += d; }).on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text }));
+    });
+    req.on("error", reject);
+    req.end(o.body);
+  });
+
+const bearer = { authorization: `Bearer ${TOKEN}` };
+const post = (port: number, path: string, body: unknown, headers: Record<string, string> = bearer): Promise<Answer> =>
+  call(port, path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+/** The cookie that the first route gives. */
+const signIn = async (port: number): Promise<string> => {
+  const answer = await call(port, `/?token=${TOKEN}`);
+  return String(answer.headers["set-cookie"]?.[0]).split(";")[0]!;
+};
+
+/** Sends a request and waits until the run waits for the approval of the structure. */
+const requestChange = async (s: Started): Promise<void> => {
+  assert.equal((await post(s.port, "/api/changes", { text: "Save notes" })).status, 200);
+  await s.runner.idle();
+};
+
+test("a request without the token gets 401", async () => {
+  const { port } = await start();
+  for (const path of ["/", "/app.js", "/api/overview", "/api/health", "/api/stream"]) {
+    assert.equal((await call(port, path)).status, 401, path);
+  }
+  assert.equal((await call(port, "/api/overview", { headers: { authorization: "Bearer wrong" } })).status, 401);
+  assert.equal((await call(port, "/?token=wrong")).status, 401);
+  assert.equal((await post(port, "/api/changes", { text: "Save notes" }, {})).status, 401);
+});
+
+test("the address with the token sets a cookie that scripts and other sites can't use, and leads to the page", async () => {
+  const { port } = await start();
+  const answer = await call(port, `/?token=${TOKEN}`);
+  assert.equal(answer.status, 302);
+  assert.equal(answer.headers.location, "/");
+  const cookie = String(answer.headers["set-cookie"]?.[0]);
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Strict/);
+  assert.ok(!answer.text.includes(TOKEN));
+
+  const page = await call(port, "/", { headers: { cookie: cookie.split(";")[0]! } });
+  assert.equal(page.status, 200);
+  assert.match(String(page.headers["content-type"]), /text\/html/);
+  assert.match(page.text, /<title>Maket<\/title>/);
+});
+
+test("a request with a wrong Host gets 403", async () => {
+  const { port } = await start();
+  for (const host of ["example.com", `example.com:${port}`, "127.0.0.1:1", `localhost.example.com:${port}`]) {
+    assert.equal((await call(port, "/api/overview", { headers: { ...bearer, host } })).status, 403, host);
+  }
+  assert.equal((await call(port, "/api/overview", { headers: { ...bearer, host: `localhost:${port}` } })).status, 200);
+});
+
+test("a POST from another website gets 403 and sends no command, also with a valid cookie", async () => {
+  const s = await start();
+  const cookie = await signIn(s.port);
+  const before = s.runner.events(0).length;
+  const answer = await post(s.port, "/api/changes", { text: "Save notes" }, { cookie, origin: "https://example.com" });
+  assert.equal(answer.status, 403);
+  await s.runner.idle();
+  assert.equal(s.runner.events(0).length, before);
+  assert.equal(s.runner.snapshot().change, null);
+
+  const own = await post(s.port, "/api/changes", { text: "Save notes" }, { cookie, origin: `http://127.0.0.1:${s.port}` });
+  assert.equal(own.status, 200);
+});
+
+test("the overview answers 200 and matches its schema, before and after a request", async () => {
+  const s = await start();
+  const empty = await call(s.port, "/api/overview", { headers: bearer });
+  assert.equal(empty.status, 200);
+  assert.deepEqual(OverviewSchema.parse(JSON.parse(empty.text)).parts, []);
+
+  await requestChange(s);
+  const answer = await call(s.port, "/api/overview", { headers: bearer });
+  assert.equal(answer.status, 200);
+  assert.match(String(answer.headers["content-type"]), /application\/json/);
+  const overview = OverviewSchema.parse(JSON.parse(answer.text));
+  assert.equal(overview.title, "Notes");
+  assert.deepEqual(overview.parts.map((p) => p.id), ["cli", "service"]);
+  assert.deepEqual(overview.needsYou.map((i) => i.id), ["approval:structure"]);
+});
+
+test("the trace of a task and the health of the run match their schemas", async () => {
+  const s = await start();
+  await requestChange(s);
+  await post(s.port, "/api/items/approval%3Astructure", { answer: "approve" });
+  await s.runner.idle();
+
+  const trace = await call(s.port, "/api/trace/cli-notes", { headers: bearer });
+  assert.equal(trace.status, 200);
+  const lines = TraceLineSchema.array().parse(JSON.parse(trace.text));
+  assert.equal(lines[0]?.text, "Attempt 1: prepare a clean folder");
+
+  const health = await call(s.port, "/api/health", { headers: bearer });
+  assert.equal(health.status, 200);
+  assert.equal(HealthSchema.parse(JSON.parse(health.text)).mergedTasks, 3);
+});
+
+test("answering an item twice gives 200, then 409 with the reason", async () => {
+  const s = await start();
+  await requestChange(s);
+  const first = await post(s.port, "/api/items/approval%3Astructure", { answer: "approve" });
+  assert.equal(first.status, 200);
+  const second = await post(s.port, "/api/items/approval%3Astructure", { answer: "approve" });
+  assert.equal(second.status, 409);
+  assert.match(JSON.parse(second.text).reason, /already has an answer/);
+  const event = s.runner.events(0).find((e) => e.data.kind === "item-answered");
+  assert.equal(event?.data.kind === "item-answered" && event.data.by, "cli");
+});
+
+test("a second request while a change is active gives 409", async () => {
+  const s = await start();
+  await requestChange(s);
+  const second = await post(s.port, "/api/changes", { text: "Something else" });
+  assert.equal(second.status, 409);
+  assert.equal(JSON.parse(second.text).reason, "Another change is active.");
+});
+
+test("a body that is not the expected JSON gives 400 and sends no command", async () => {
+  const s = await start();
+  const wrong = [
+    await call(s.port, "/api/changes", { method: "POST", headers: bearer, body: "{" }),
+    await post(s.port, "/api/changes", { text: "  " }),
+    await post(s.port, "/api/changes", { words: "Save notes" }),
+    await post(s.port, "/api/items/x", { answer: 1 }),
+  ];
+  assert.deepEqual(wrong.map((a) => a.status), [400, 400, 400, 400]);
+  assert.equal(s.runner.events(0).length, 0);
+});
+
+test("looking at the changes empties the list of changes", async () => {
+  const s = await start();
+  await requestChange(s);
+  await post(s.port, "/api/items/approval%3Astructure", { answer: "approve" });
+  await s.runner.idle();
+  const changed = async (): Promise<number> => OverviewSchema.parse(JSON.parse((await call(s.port, "/api/overview", { headers: bearer })).text)).changed.length;
+  assert.ok((await changed()) > 0);
+  assert.equal((await post(s.port, "/api/looked", {})).status, 200);
+  assert.equal(await changed(), 0);
+});
+
+test("the stream delivers `changed` after a command, and `notify` with the text of a notification", async () => {
+  const s = await start();
+  const controller = new AbortController();
+  const response = await fetch(`${s.url}/api/stream`, { headers: bearer, signal: controller.signal });
+  assert.equal(response.status, 200);
+  assert.match(String(response.headers.get("content-type")), /text\/event-stream/);
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let seen = "";
+  const until = async (pattern: RegExp): Promise<void> => {
+    while (!pattern.test(seen)) {
+      const { done, value } = await reader.read();
+      if (done) throw new Error(`The stream ended. It held: ${seen}`);
+      seen += value;
+    }
+  };
+  try {
+    await requestChange(s);
+    await until(/event: changed\ndata: \d+\n\n/);
+    // The run now waits for the approval, and says so.
+    await until(/event: notify\ndata: "The run waits for your answers before it starts\."\n\n/);
+  } finally {
+    controller.abort();
+  }
+});
+
+test("a path that leaves the folder of the page gives 404", async () => {
+  const { port } = await start();
+  for (const path of ["/..%2f..%2fpackage.json", "/../../package.json", "/%2e%2e/package.json", "/missing.js", "/api/unknown", "/sub/app.js", "/%E0%A4%A"]) {
+    assert.equal((await call(port, path, { headers: bearer })).status, 404, path);
+  }
+  assert.equal((await call(port, "/app.js", { headers: bearer })).status, 200);
+});
+
+test("a method that a route does not know gives 405", async () => {
+  const { port } = await start();
+  assert.equal((await call(port, "/api/overview", { method: "POST", headers: bearer })).status, 405);
+  assert.equal((await call(port, "/api/changes", { headers: bearer })).status, 405);
+});

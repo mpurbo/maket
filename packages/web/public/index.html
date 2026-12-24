@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maket</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <p class="product">Maket</p>
+    <h1 id="title">Loading</h1>
+    <p id="purpose"></p>
+    <p id="phase" class="phase"></p>
+    <p id="problem" class="problem" hidden></p>
+  </header>
+  <main>
+    <section aria-labelledby="needs-heading">
+      <h2 id="needs-heading">What needs you</h2>
+      <div id="needs"></div>
+    </section>
+    <section aria-labelledby="parts-heading">
+      <h2 id="parts-heading">Parts</h2>
+      <div id="parts" class="parts"></div>
+    </section>
+    <section aria-labelledby="links-heading">
+      <h2 id="links-heading">Links between parts</h2>
+      <div id="links"></div>
+    </section>
+    <section aria-labelledby="changed-heading">
+      <h2 id="changed-heading">Changed since you last looked</h2>
+      <div id="changed"></div>
+      <button id="looked" type="button" hidden>I have seen this</button>
+    </section>
+  </main>
+  <footer>
+    <button id="notifications" type="button" hidden>Turn on notifications</button>
+  </footer>
+  <script src="/app.js"></script>
+</body>
+</html>
