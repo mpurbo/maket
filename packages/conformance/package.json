@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
-  "dependencies": { "@maket/contracts": "workspace:*" }
+  "dependencies": { "@maket/contracts": "workspace:*", "ajv": "^8.20.0" }
 }

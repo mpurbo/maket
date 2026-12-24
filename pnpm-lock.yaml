@@ -15,6 +15,16 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
 
+  adapters/harness-fake:
+    dependencies:
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+    devDependencies:
+      '@maket/conformance':
+        specifier: workspace:*
+        version: link:../../packages/conformance
+
   adapters/scanner-typescript:
     dependencies:
       '@maket/contracts':
@@ -55,6 +65,9 @@ importers:
       '@maket/contracts':
         specifier: workspace:*
         version: link:../contracts
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
 
   packages/contracts:
     dependencies:

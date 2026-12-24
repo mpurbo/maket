@@ -1,0 +1,9 @@
+{
+  "name": "@maket/harness-fake",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": { "@maket/contracts": "workspace:*" },
+  "devDependencies": { "@maket/conformance": "workspace:*" }
+}

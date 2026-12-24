@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { harnessConformance } from "@maket/conformance";
+import { resultSchemas } from "@maket/contracts";
+import type { BuildResult, Harness, SessionEvent, SessionRequest } from "@maket/contracts";
+import { createFakeHarness } from "./index.ts";
+import type { FakeStep } from "./index.ts";
+
+const root = mkdtempSync(join(tmpdir(), "maket-fake-"));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+const result: BuildResult = { summary: "Done", decisions: [], standIns: [] };
+const step: FakeStep = { role: "build", task: "a", attempt: 1, files: { "src/a.ts": "1" }, result, tokens: 500 };
+const request = (o: Partial<SessionRequest> = {}): SessionRequest => ({
+  id: "build:a:1", role: "build", task: "a", attempt: 1, cwd: mkdtempSync(join(root, "cwd-")), prompt: "Build a",
+  resultSchema: resultSchemas.build, canWrite: true, timeLimitMs: 10_000, ...o,
+});
+const play = async (events: AsyncIterable<SessionEvent>): Promise<SessionEvent[]> => {
+  const seen: SessionEvent[] = [];
+  for await (const e of events) seen.push(e);
+  return seen;
+};
+
+harnessConformance("fake", async (scenario): Promise<{ harness: Harness; request: SessionRequest }> => {
+  switch (scenario) {
+    case "finishes": return { harness: createFakeHarness([step]), request: request() };
+    case "fails": return { harness: createFakeHarness([{ ...step, outcome: "failed", reason: "The model gave up." }]), request: request() };
+    case "is slow": return { harness: createFakeHarness([{ ...step, delayMs: 60_000 }]), request: request() };
+    case "cannot write": return { harness: createFakeHarness([step]), request: request({ canWrite: false }) };
+  }
+});
+
+test("files are written below the folder of the session", async () => {
+  const r = request();
+  const events = await play(createFakeHarness([step]).run(r));
+  assert.equal(readFileSync(join(r.cwd, "src/a.ts"), "utf8"), "1");
+  assert.deepEqual(events.at(-1), { kind: "ended", outcome: "finished", result });
+  assert.ok(events.some((e) => e.kind === "usage" && e.tokens === 500));
+});
+
+test("a path outside the folder is refused, and no file is written", async () => {
+  const r = request();
+  const events = await play(createFakeHarness([{ ...step, files: { "b.ts": "1", "../x": "1" } }]).run(r));
+  const end = events.at(-1);
+  assert.ok(end?.kind === "ended" && end.outcome === "failed");
+  assert.match(end.reason!, /\.\.\/x/);
+  assert.deepEqual([existsSync(join(r.cwd, "../x")), existsSync(join(r.cwd, "b.ts"))], [false, false]);
+});
+
+test("a request with no step ends as failed, and the reason names the role, the task and the attempt", async () => {
+  const end = (await play(createFakeHarness([step]).run(request({ attempt: 2 })))).at(-1);
+  assert.ok(end?.kind === "ended" && end.outcome === "failed");
+  assert.match(end.reason!, /build.*\ba\b.*2/);
+});
+
+test("two review sessions with the same task and attempt use the same step", async () => {
+  const review = { approved: true, findings: [] };
+  const harness = createFakeHarness([{ role: "review", task: "a", attempt: 1, result: review }]);
+  const ends = await Promise.all([1, 2].map(async (n) =>
+    (await play(harness.run(request({ id: `review:a:1:${n}`, role: "review", canWrite: false })))).at(-1)));
+  assert.deepEqual(ends, [1, 2].map(() => ({ kind: "ended", outcome: "finished", result: review })));
+});
+
+test("a session that is resumed gives the same answer again", async () => {
+  const harness = createFakeHarness([step]);
+  const started = (await play(harness.run(request())))[0];
+  assert.ok(started?.kind === "started");
+  assert.deepEqual((await play(harness.resume(started.session, "Repair"))).at(-1), { kind: "ended", outcome: "finished", result });
+});
+
+test("a session that is not known can't be resumed", async () => {
+  const end = (await play(createFakeHarness([step]).resume("nobody", "Repair"))).at(-1);
+  assert.ok(end?.kind === "ended" && end.outcome === "failed");
+});
