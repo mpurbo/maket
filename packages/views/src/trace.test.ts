@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { TraceLineSchema } from "@maket/contracts";
+import type { EventData, TraceLine } from "@maket/contracts";
+import { accepted, build, ended, log, merge, merged, prepare, prepared, verified, verify } from "./fixture.ts";
+import { trace } from "./index.ts";
+
+const events = log(
+  [0, null, accepted("cli-notes", "service-notes")], // 1
+  [0, 1, prepare("cli-notes", 1)], // 2
+  [0, 1, prepare("service-notes", 1)], // 3
+  [1, 2, prepared("cli-notes", 1)], // 4
+  [1, 4, build("cli-notes", 1)], // 5
+  [2, 3, prepared("service-notes", 1)], // 6
+  [3, 5, ended("build:cli-notes:1", 500)], // 7
+  [3, 7, verify("cli-notes", 1)], // 8
+  [4, 8, verified("cli-notes", 1, "The lines are joined")], // 9
+  [4, 9, { kind: "task-changed", task: "cli-notes", status: "preparing", notes: ["The lines are joined"] }], // 10
+  [4, 9, prepare("cli-notes", 2)], // 11
+  [5, 11, prepared("cli-notes", 2)], // 12
+  [5, 12, build("cli-notes", 2)], // 13
+  [6, 13, ended("build:cli-notes:2", 400)], // 14
+  [6, 14, verify("cli-notes", 2)], // 15
+  [7, 15, verified("cli-notes", 2, null)], // 16
+  [7, 16, merge("cli-notes", 2)], // 17
+  [8, 17, merged("cli-notes", 2)], // 18
+  [8, 18, prepare("e2e-notes", 1)], // 19
+);
+const lineOf = (lines: TraceLine[], seq: number): TraceLine => lines.find((l) => l.seq === seq)!;
+
+test("the trace of a task holds its attempts and the problem of the first one", () => {
+  const lines = trace(events, "cli-notes");
+  assert.deepEqual(lines.map((l) => TraceLineSchema.parse(l)), lines);
+  const text = lines.map((l) => l.text).join("\n");
+  assert.match(text, /Attempt 1[\s\S]*The lines are joined[\s\S]*Attempt 2[\s\S]*Merged/);
+  assert.equal(text.match(/^Attempt \d/gm)?.length, 2);
+  assert.equal(lineOf(lines, 9).at, "2026-12-24T10:00:04.000Z");
+});
+
+test("the trace of a task holds nothing of another task", () => {
+  assert.doesNotMatch(JSON.stringify(trace(events, "cli-notes")), /service-notes|e2e-notes/);
+  assert.deepEqual(trace(events, "service-notes").map((l) => l.seq), [3, 6]);
+  assert.deepEqual(trace(events, "unknown"), []);
+});
+
+test("each line is indented below its cause, and each attempt starts at the left", () => {
+  assert.deepEqual(trace(events, "cli-notes").map((l) => [l.seq, l.depth]), [
+    [2, 0], [4, 1], [5, 2], [7, 3], [8, 4], [9, 5],
+    [11, 0], [12, 1], [13, 2], [14, 3], [15, 4], [16, 5], [17, 6], [18, 7],
+  ]);
+});
+
+test("an interruption, the wait for the harness and a task that is set aside are in the trace", () => {
+  const item: EventData = { kind: "item-queued", item: { id: "set-aside:a", kind: "set-aside", text: "The task was set aside.\n- a long list", options: [], recommendation: null, blocks: false } };
+  const lines = trace(log(
+    [0, null, build("a", 3)],
+    [1, 1, { kind: "session-ended", effect: "build:a:3", outcome: "interrupted", result: null, reason: "The network was lost.", tokens: 7 }],
+    [1, 2, { kind: "effect-requested", request: { id: "wait:build:a:3", kind: "wait-for-harness", role: "build" } }],
+    [2, 3, { kind: "harness-ready", effect: "wait:build:a:3" }],
+    [3, 4, { kind: "effect-requested", request: { id: "build:a:3:r1", kind: "run-session", role: "build", task: "a", attempt: 3, notes: [] } }],
+    [4, 5, { kind: "effect-failed", effect: "build:a:3:r1", reason: "The disk is full" }],
+    [4, 6, item],
+  ), "a");
+  assert.deepEqual(lines.map((l) => l.seq), [1, 2, 3, 4, 5, 6, 7]);
+  const text = lines.map((l) => l.text).join("\n");
+  for (const part of ["interrupted", "The network was lost.", "The disk is full", "The task was set aside."]) assert.ok(text.includes(part), part);
+  assert.ok(!text.includes("a long list"));
+});
+
+test("a later change that uses the same task id starts again with attempt 1", () => {
+  const lines = trace(log([0, null, accepted("a")], [0, 1, prepare("a", 1)], [9, null, accepted("a")], [9, 3, prepare("a", 1)]), "a");
+  assert.deepEqual(lines.map((l) => l.text.slice(0, 9)), ["Attempt 1", "Attempt 1"]);
+});
