@@ -1,0 +1,36 @@
+import { posix } from "node:path";
+import { checkDescription, parseDescription } from "@maket/description";
+import type { Description, Files, Problem, Question, Result, ShapeResult } from "@maket/contracts";
+
+/** The description after a proposal. Pages that it does not name stay. An empty text removes a page. */
+export const withProposal = (files: Files, proposal: ShapeResult): Files => {
+  const given = Object.fromEntries(proposal.files.map((f) => [f.path, f.text]));
+  return Object.fromEntries(Object.entries({ ...files, ...given }).filter(([, text]) => text !== ""));
+};
+
+const isOutside = (path: string): boolean => path === "" || posix.isAbsolute(path) || posix.normalize(path) !== path || path.startsWith("..");
+
+const checkQuestions = (questions: Question[]): Problem[] => questions.flatMap((q, i) => {
+  const wrong = [
+    ...(questions.findIndex((other) => other.id === q.id) < i ? ["Two questions have this id"] : []),
+    ...(q.options.length === 0 ? ["The question has no options"] : []),
+    ...(q.options.includes(q.recommendation) ? [] : ["The recommendation is not one of the options"]),
+  ];
+  return wrong.map((what) => ({ where: `question ${q.id}`, what }));
+});
+
+/** Reads and checks the description that a proposal leads to. */
+export const checkProposal = (files: Files, proposal: ShapeResult): Result<Description> => {
+  const outside = proposal.files.filter((f) => isOutside(f.path)).map((f) => ({ where: f.path, what: "The page is not inside the description" }));
+  const parsed = parseDescription(withProposal(files, { ...proposal, files: proposal.files.filter((f) => !isOutside(f.path)) }));
+  const problems = [...outside, ...checkQuestions(proposal.questions), ...(parsed.ok ? checkDescription(parsed.value) : parsed.problems)];
+  return parsed.ok && problems.length === 0 ? parsed : { ok: false, problems };
+};
+
+/** The ids of the behaviours that are new, or whose text or part changed. */
+export const newBehaviours = (before: Description | null, after: Description): string[] => {
+  const known = new Map((before?.features ?? []).flatMap((f) => f.behaviours).map((b) => [b.id, b]));
+  return after.features.flatMap((f) => f.behaviours)
+    .filter((b) => known.get(b.id)?.text !== b.text || known.get(b.id)?.part !== b.part)
+    .map((b) => b.id);
+};

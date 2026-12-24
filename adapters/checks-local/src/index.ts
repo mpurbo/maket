@@ -4,11 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Checks } from "@maket/contracts";
-import { parseJUnit } from "./junit.ts";
+import { failuresIn, parseJUnit } from "./junit.ts";
 
 export { parseJUnit } from "./junit.ts";
 
 const MAX_OUTPUT = 20_000;
+/** How much is kept of the reason of one failed test. */
+const MAX_REASON = 2_000;
 const PASSED_ON = ["PATH", "HOME", "TMPDIR", "LANG"];
 
 type Input = Parameters<Checks["run"]>[0];
@@ -89,7 +91,9 @@ export const createLocalChecks = (o: { env?: Record<string, string> } = {}): Che
       const { exitCode, stopped, output, report } = await withReport(input);
       const tests = parseJUnit(report);
       // A command that fails although no test failed has another problem, such as a file that can't be read.
-      return { finished: !stopped && report.trim() !== "" && (exitCode === 0 || tests.some((t) => !t.passed)), tests, output };
+      // Many test commands write the reason of a failure only to the report.
+      const reasons = failuresIn(report).map((f) => `${f.name}\n${f.reason.slice(0, MAX_REASON)}\n`);
+      return { finished: !stopped && report.trim() !== "" && (exitCode === 0 || tests.some((t) => !t.passed)), tests, output: [output, ...reasons].join("\n").trim().slice(-MAX_OUTPUT) };
     },
   };
 };

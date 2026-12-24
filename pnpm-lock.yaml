@@ -117,9 +117,18 @@ importers:
 
   packages/runner:
     dependencies:
+      '@maket/attention':
+        specifier: workspace:*
+        version: link:../attention
       '@maket/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@maket/description':
+        specifier: workspace:*
+        version: link:../description
+      '@maket/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@maket/planning':
         specifier: workspace:*
         version: link:../planning

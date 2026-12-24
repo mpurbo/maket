@@ -1,0 +1,469 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { itemsBeforeRun, standInItem } from "@maket/attention";
+import type { Command, Event, EventData, Fact, Harness } from "@maket/contracts";
+import { MAX_PARALLEL } from "@maket/engine";
+import { readyTasks } from "@maket/planning";
+import { notesFiles } from "../../description/src/fixture.ts";
+import { answers, built, memory, planned, shaped, tasks } from "./memory.ts";
+import type { Memory } from "./memory.ts";
+import { createRunner } from "./index.ts";
+import type { Options, Runner } from "./index.ts";
+
+const request: Command = { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" };
+const answer = (item: string, text: string): Command => ({ kind: "item-answered", item, answer: text, by: "owner" });
+
+const runnerFor = (m: Memory, limits: Options["limits"] = {}): Runner => {
+  let clock = Date.parse("2026-12-24T10:00:00.000Z");
+  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), limits: { readyDelaysMs: [0], ...limits } });
+};
+
+/** Sends the request, approves the structure and waits until nothing more happens. */
+const complete = async (m: Memory, limits: Options["limits"] = {}): Promise<Runner> => {
+  const runner = runnerFor(m, limits);
+  await runner.start();
+  assert.deepEqual(await runner.send(request), { ok: true });
+  await runner.idle();
+  if (runner.snapshot().items.some((i) => i.id === "approval:structure")) await runner.send(answer("approval:structure", "approve"));
+  await runner.idle();
+  return runner;
+};
+
+const requested = (events: Event[]): string[] => events.flatMap((e) => (e.data.kind === "effect-requested" ? [e.data.request.id] : []));
+const factOf = (events: Event[], effect: string): Fact => {
+  const found = events.map((e) => e.data).find((d): d is Fact => "effect" in d && d.effect === effect);
+  assert.ok(found !== undefined, `No fact for ${effect}. Requested: ${requested(events).join(", ")}`);
+  return found;
+};
+const phase = (runner: Runner): string | undefined => runner.snapshot().change?.phase;
+const isDecision = (d: EventData): boolean =>
+  ["effect-requested", "command-refused", "phase-changed", "item-queued", "tasks-accepted", "task-changed", "structure-changed"].includes(d.kind);
+
+// A complete run
+
+test("a complete run ends closed, and every event has a number and a cause", async () => {
+  const m = memory();
+  const runner = await complete(m);
+  assert.equal(phase(runner), "closed");
+  assert.deepEqual(runner.snapshot().tasks.map((t) => t.status), ["merged", "merged", "merged"]);
+
+  const events = runner.events(0);
+  assert.deepEqual(events.map((e) => e.seq), events.map((_, i) => i + 1));
+  for (const e of events) {
+    if (e.data.kind === "change-requested" || e.data.kind === "item-answered") assert.equal(e.cause, null);
+    else assert.ok(e.cause !== null && e.cause >= 1 && e.cause < e.seq, JSON.stringify(e));
+  }
+  assert.deepEqual(m.log, events);
+  assert.deepEqual(runner.events(events.length - 1), events.slice(-1));
+});
+
+test("the cause of a fact is the request of its effect", async () => {
+  const events = (await complete(memory())).events(0);
+  const merged = events.find((e) => e.data.kind === "task-merged")!;
+  const cause = events[merged.cause! - 1]!.data;
+  assert.ok(cause.kind === "effect-requested" && cause.request.kind === "merge-task");
+});
+
+test("an effect starts only after its request is stored", async () => {
+  const missing: string[] = [];
+  const m = memory({
+    ports: ({ ports, log }) => ({
+      workspace: {
+        ...ports.workspace,
+        prepareTask: async (task) => {
+          if (!requested(log).includes(`prepare:${task}:1`)) missing.push(task);
+          return ports.workspace.prepareTask(task);
+        },
+      },
+      store: {
+        append: async (events) => {
+          await new Promise((done) => setTimeout(done, 5));
+          log.push(...events);
+        },
+        read: async () => log,
+      },
+    }),
+  });
+  assert.equal(phase(await complete(m)), "closed");
+  assert.deepEqual(missing, []);
+});
+
+test("subscribers get every event after it is stored, and one that throws does no harm", async () => {
+  const m = memory();
+  const runner = runnerFor(m);
+  await runner.start();
+  const seen: number[] = [];
+  runner.subscribe(() => { throw new Error("A broken subscriber"); });
+  const leave = runner.subscribe((e) => {
+    assert.equal(m.log.at(e.seq - 1)?.seq, e.seq);
+    seen.push(e.seq);
+  });
+  await runner.send(request);
+  await runner.idle();
+  assert.deepEqual(seen, runner.events(0).map((e) => e.seq));
+  leave();
+  await runner.send(answer("approval:structure", "approve"));
+  assert.ok(runner.events(0).length > seen.length);
+  await runner.idle();
+});
+
+// Commands
+
+test("send returns the reason of a refused command", async () => {
+  const runner = runnerFor(memory());
+  await runner.start();
+  await runner.send(request);
+  assert.deepEqual(await runner.send({ ...request, change: "c2" }), { ok: false, reason: "Another change is active." });
+  await runner.idle();
+  assert.deepEqual(await runner.send(answer("nothing", "yes")), { ok: false, reason: "There is no item nothing." });
+});
+
+test("a viewer who looked is stored", async () => {
+  const runner = await complete(memory());
+  assert.deepEqual(await runner.send({ kind: "viewer-looked", by: "owner" }), { ok: true });
+  assert.equal(runner.snapshot().lookedAt, runner.events(0).length);
+});
+
+// Failures
+
+test("an adapter that throws gives effect-failed with its message, and the run continues with a new attempt", async () => {
+  let first = true;
+  const m = memory({
+    ports: ({ ports }) => ({
+      workspace: {
+        ...ports.workspace,
+        commitTask: async (task, message) => {
+          if (task === "cli-notes" && first) {
+            first = false;
+            throw new Error("The disk is full");
+          }
+          return ports.workspace.commitTask(task, message);
+        },
+      },
+    }),
+  });
+  const runner = await complete(m);
+  assert.deepEqual(factOf(runner.events(0), "verify:cli-notes:1"), { kind: "effect-failed", effect: "verify:cli-notes:1", reason: "The disk is full" });
+  assert.deepEqual([phase(runner), runner.snapshot().tasks.find((t) => t.id === "cli-notes")!.attempts], ["closed", 2]);
+});
+
+test("a log that can't be written stops the run, and nothing happens that is not in the log", async () => {
+  const m = memory({ ports: () => ({ store: { read: async () => [], append: async () => { throw new Error("The disk is full"); } } }) });
+  const runner = runnerFor(m);
+  await runner.start();
+  const sent = await runner.send(request);
+  assert.ok(!sent.ok);
+  assert.match(sent.reason, /The disk is full/);
+  assert.deepEqual([runner.events(0), m.requests], [[], []]);
+  await assert.rejects(runner.idle(), /The disk is full/);
+});
+
+// Sessions
+
+test("a result that does not match the schema is repaired once", async () => {
+  const m = memory({ answer: (r, message) => (r.id === "plan:1" && message === null ? { result: { task: [] } } : answers()(r, message)) });
+  const runner = await complete(m);
+  assert.equal(phase(runner), "closed");
+  assert.equal(m.resumed.length, 1);
+  assert.match(m.resumed[0]!, /tasks/);
+  const fact = factOf(runner.events(0), "plan:1");
+  assert.ok(fact.kind === "session-ended");
+  assert.deepEqual([fact.outcome, fact.result, fact.tokens], ["finished", planned, 200]);
+});
+
+test("a second result that does not match the schema is a failed session", async () => {
+  const m = memory({ answer: answers({ "plan:1": { task: [] } }) });
+  const runner = await complete(m);
+  const fact = factOf(runner.events(0), "plan:1");
+  assert.ok(fact.kind === "session-ended");
+  assert.deepEqual([fact.outcome, fact.result, m.resumed.length], ["failed", null, 1]);
+  assert.match(fact.reason!, /tasks/);
+  assert.ok(requested(runner.events(0)).includes("plan:2"));
+});
+
+test("a session that runs longer than its limit is stopped", async () => {
+  const m = memory({ answer: (r, message) => (r.id === "plan:1" ? "hangs" : answers()(r, message)) });
+  const runner = await complete(m, { sessionMs: 50 });
+  const fact = factOf(runner.events(0), "plan:1");
+  assert.ok(fact.kind === "session-ended");
+  assert.deepEqual([fact.outcome, fact.tokens, phase(runner)], ["stopped", 100, "closed"]);
+  assert.match(fact.reason!, /0\.05 seconds/);
+});
+
+test("an interrupted session starts again when the harness is ready", async () => {
+  let asked = 0;
+  const m = memory({
+    answer: (r, message) => (r.id === "plan:1" ? { kind: "ended", outcome: "interrupted", reason: "The network was lost." } : answers()(r, message)),
+    ports: ({ ports }) => {
+      const harness: Harness = {
+        ...ports.harness.plan,
+        check: async () => {
+          asked += 1;
+          if (asked === 1) throw new Error("No network");
+          return asked < 4 ? { ready: false, reason: "No network", until: null } : { ready: true };
+        },
+      };
+      return { harness: { ...ports.harness, plan: harness } };
+    },
+  });
+  const runner = await complete(m);
+  assert.deepEqual([phase(runner), asked], ["closed", 4]);
+  assert.ok(requested(runner.events(0)).includes("plan:1:r1"));
+});
+
+test("only a build session may write, and each session works in the right folder", async () => {
+  const m = memory({ answer: answers() });
+  m.ports = {
+    ...m.ports,
+    workspace: { ...m.ports.workspace, commitTask: async () => ({ changed: ["service/src/store.ts"] }) },
+  };
+  const runner = runnerFor(m);
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+  await runner.idle();
+  const request1 = (id: string) => {
+    const r = m.requests.find((x) => x.id === id)!;
+    return [r.canWrite, r.cwd];
+  };
+  assert.deepEqual(request1("shape:1:1"), [false, m.repo]);
+  assert.deepEqual(request1("plan:1"), [false, m.changeDir]);
+  assert.deepEqual(request1("build:service-notes:1"), [true, await m.ports.workspace.taskDir("service-notes")]);
+  assert.deepEqual(request1("review:service-notes:1:2"), [false, await m.ports.workspace.taskDir("service-notes")]);
+});
+
+test("the prompt of a build session holds the context of the task and the order of work", async () => {
+  const m = memory();
+  await complete(m);
+  const { prompt } = m.requests.find((r) => r.id === "build:service-notes:1")!;
+  assert.match(prompt, /Write the failing test first\./);
+  for (const text of ["[notes.add/1] If the text is not empty", "Notes API", "never reads the service's data", "service/**"]) assert.ok(prompt.includes(text), text);
+  assert.ok(!prompt.includes("notes.add/3"));
+});
+
+test("the prompt of a later attempt holds the problems of the one before", async () => {
+  const m = memory();
+  const tests = m.ports.checks.tests;
+  let runs = 0;
+  m.ports = { ...m.ports, checks: { ...m.ports.checks, tests: async (i) => (i.dir.endsWith("cli-notes") && ++runs === 1 ? { finished: true, tests: [{ name: "[notes.list/2] one per line", passed: false }], output: "" } : tests(i)) } };
+  await complete(m);
+  assert.match(m.requests.find((r) => r.id === "build:cli-notes:2")!.prompt, /\[notes\.list\/2\] one per line/);
+});
+
+test("the prompt of the planning session names every behaviour that has no code yet", async () => {
+  const m = memory();
+  await complete(m);
+  const { prompt } = m.requests.find((r) => r.id === "plan:1")!;
+  for (const id of tasks.flatMap((t) => t.behaviours)) assert.ok(prompt.includes(`[${id}]`), id);
+});
+
+// The description
+
+const shapedFrom = (files: Record<string, string>, questions = shaped.questions) => ({ files: Object.entries(files).map(([path, text]) => ({ path, text })), questions });
+
+test("pages that a proposal does not name stay, and an empty text removes a page", async () => {
+  const add = notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note");
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": shapedFrom({ "features/notes/add.md": add, "contracts/notes-api/examples/list.json": "" }), "plan:1": { tasks: [{ ...tasks[0], behaviours: ["notes.add/1"] }] } }) });
+  const runner = await complete(m);
+  const { "contracts/notes-api/examples/list.json": _removed, ...rest } = notesFiles;
+  assert.deepEqual(m.main, { ...rest, "features/notes/add.md": add });
+  const fact = factOf(runner.events(0), "commit-proposal:1:1");
+  assert.ok(fact.kind === "proposal-committed");
+  assert.deepEqual(fact.behaviours, ["notes.add/1"]);
+});
+
+test("a proposal with a broken page, a page outside the description or a bad question is shaped again with the problems", async () => {
+  const question = { id: "q", text: "Which?", options: ["a", "b"], recommendation: "c" };
+  const m = memory({
+    answer: answers({
+      "shape:1:1": shapedFrom({ ...notesFiles, "../../escape.md": "x" }),
+      "shape:1:2": shapedFrom({ ...notesFiles, "system.md": "no header" }, [question]),
+    }),
+  });
+  const runner = await complete(m);
+  const notes = (id: string): string => m.requests.find((r) => r.id === id)!.prompt;
+  assert.match(notes("shape:1:2"), /escape\.md/);
+  assert.match(notes("shape:1:3"), /question q[\s\S]*system\.md: The page/);
+  assert.equal(phase(runner), "closed");
+});
+
+test("before the approval the description is the proposal, and afterwards it is that of the change", async () => {
+  const m = memory({ answer: (r, message) => (r.id === "plan:1" ? "hangs" : answers()(r, message)) });
+  const runner = runnerFor(m);
+  await runner.start();
+  assert.equal((await runner.description()).ok, false);
+  await runner.send(request);
+  await runner.idle();
+  assert.equal(phase(runner), "waiting-for-owner");
+  assert.deepEqual(m.calls, []);
+  const proposal = await runner.description();
+  assert.ok(proposal.ok);
+  await runner.send(answer("approval:structure", "approve"));
+  while (phase(runner) !== "planning") await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(m.main, {});
+  assert.deepEqual(await runner.description(), proposal);
+  await runner.stop();
+});
+
+test("the build folder is ignored by git, and what .gitignore holds already stays", async () => {
+  const m = memory();
+  writeFileSync(join(m.changeDir, ".gitignore"), "node_modules/");
+  await complete(m);
+  assert.equal(readFileSync(join(m.changeDir, ".gitignore"), "utf8"), "node_modules/\nmaket/build/\n");
+});
+
+test("the build folder holds each prompt, each result and the tasks", async () => {
+  const m = memory();
+  await complete(m);
+  const file = (path: string): string => readFileSync(join(m.repo, "maket/build", path), "utf8");
+  assert.equal(file("context/build:cli-notes:1.md"), m.requests.find((r) => r.id === "build:cli-notes:1")!.prompt);
+  assert.deepEqual(JSON.parse(file("results/build:cli-notes:1.json")).result, built);
+  assert.deepEqual(JSON.parse(file("tasks/tasks.json")).map((t: { id: string; status: string }) => [t.id, t.status]), tasks.map((t) => [t.id, "merged"]));
+});
+
+// Merging and closing
+
+test("a merge is refused when a part imports from a part that its page does not list", async () => {
+  let scans = 0;
+  const m = memory({ ports: () => ({ scanner: { scan: async () => ({ imports: ++scans === 1 ? [{ file: "cli/src/main.ts", from: "cli", to: "service" }] : [], notChecked: [] }) } }) });
+  const runner = await complete(m);
+  const refused = runner.events(0).map((e) => e.data).find((d) => d.kind === "merge-refused");
+  assert.deepEqual(refused?.problems.map((p) => p.where), ["cli/src/main.ts"]);
+  assert.equal(phase(runner), "closed");
+});
+
+test("a merge is refused when the tests of any part fail", async () => {
+  const m = memory();
+  const run = m.ports.checks.tests;
+  let failed = false;
+  m.ports = {
+    ...m.ports,
+    checks: {
+      ...m.ports.checks,
+      tests: async (i) => {
+        if (i.dir !== m.changeDir || failed || !i.command.includes("cli/test")) return run(i);
+        failed = true;
+        return { finished: true, tests: [{ name: "lists", passed: false }], output: "Expected 2 lines" };
+      },
+    },
+  };
+  const runner = await complete(m);
+  const refused = runner.events(0).map((e) => e.data).find((d) => d.kind === "merge-refused");
+  assert.equal(refused?.problems[0]?.where, "cli");
+  assert.match(refused!.problems[0]!.what, /lists[\s\S]*Expected 2 lines/);
+  assert.equal(phase(runner), "closed");
+});
+
+test("the change is not closed when the end-to-end tests fail", async () => {
+  const m = memory();
+  const run = m.ports.checks.tests;
+  m.ports = {
+    ...m.ports,
+    checks: { ...m.ports.checks, tests: async (i) => (i.dir === m.changeDir && i.command.includes("e2e/") ? { finished: true, tests: [{ name: "adds", passed: false }], output: "" } : run(i)) },
+  };
+  const runner = await complete(m);
+  assert.equal(phase(runner), "waiting-for-owner");
+  assert.ok(!m.calls.includes("closeChange"));
+  assert.match(runner.snapshot().items.at(-1)!.text, /adds/);
+});
+
+test("a stand-in for a behaviour that does not exist is a problem of the task", async () => {
+  const standIn = { id: "store", behaviours: ["notes.add/9"], insteadOf: "a file", todo: "Write the file" };
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [standIn] } }) });
+  const fact = factOf((await complete(m)).events(0), "verify:service-notes:1");
+  assert.ok(fact.kind === "task-verified" && !fact.report.ok);
+  assert.match(fact.report.problems[0]!.what, /notes\.add\/9/);
+});
+
+// Rules that the engine keeps a second time
+
+test("the engine's stand-in item and choice of tasks are those of attention and planning", async () => {
+  const standIn = { id: "store", behaviours: ["notes.add/1"], insteadOf: "a file", todo: "Write the file" };
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [standIn] } }) });
+  const runner = await complete(m);
+  const queued = runner.events(0).flatMap((e) => (e.data.kind === "item-queued" ? [e.data.item] : []));
+  assert.deepEqual(queued.find((i) => i.kind === "stand-in"), standInItem(standIn));
+  assert.equal(itemsBeforeRun([], [{ kind: "part-added", id: "cli", breaks: false }])[0]!.id, "approval:structure");
+  const prepared = requested(runner.events(0)).filter((id) => id.startsWith("prepare:")).slice(0, MAX_PARALLEL);
+  assert.deepEqual(prepared, readyTasks(tasks.map((t) => ({ ...t, status: "waiting" })), MAX_PARALLEL).map((id) => `prepare:${id}:1`));
+});
+
+// Restarts
+
+/** The log of a complete run, cut off after the event that `last` finds. */
+const logUntil = async (last: (e: Event) => boolean): Promise<Event[]> => {
+  const events = (await complete(memory())).events(0);
+  return events.slice(0, events.findIndex(last) + 1);
+};
+const isRequest = (id: string) => (e: Event): boolean => e.data.kind === "effect-requested" && e.data.request.id === id;
+
+const restart = async (log: Event[]): Promise<{ m: Memory; runner: Runner }> => {
+  const m = memory({ log });
+  // The workspace of the earlier process is on the disk. Here it is filled again.
+  if (log.some((e) => e.data.kind === "proposal-committed")) await m.ports.workspace.commitDescription(notesFiles, "Describe");
+  m.calls.length = 0;
+  const runner = runnerFor(m);
+  await runner.start();
+  await runner.idle();
+  return { m, runner };
+};
+
+test("after a restart a pending session ends as interrupted and starts again, without using an attempt", async () => {
+  const { m, runner } = await restart(await logUntil(isRequest("plan:1")));
+  assert.deepEqual(factOf(runner.events(0), "plan:1"), {
+    kind: "session-ended", effect: "plan:1", outcome: "interrupted", result: null, reason: "The engine was restarted.", tokens: 0,
+  });
+  assert.deepEqual([m.requests[0]!.id, phase(runner)], ["plan:1:r1", "closed"]);
+});
+
+test("after a restart a pending merge is carried out again", async () => {
+  const log = await logUntil((e) => e.data.kind === "effect-requested" && e.data.request.kind === "merge-task");
+  const task = log.at(-1)!.data;
+  assert.ok(task.kind === "effect-requested" && task.request.kind === "merge-task");
+  const { m, runner } = await restart(log);
+  assert.ok(m.calls.includes(`mergeTask ${task.request.task}`));
+  assert.equal(phase(runner), "closed");
+});
+
+test("a run continues to its end, whichever event was the last one stored", async () => {
+  const events = (await complete(memory())).events(0);
+  const approval = events.findIndex((e) => e.data.kind === "item-answered");
+  for (let length = approval + 1; length <= events.length; length += 1) {
+    const { runner } = await restart(events.slice(0, length));
+    const after = runner.events(0);
+    assert.equal(phase(runner), "closed", `After ${length} events: ${JSON.stringify(events[length - 1]!.data).slice(0, 200)}`);
+    assert.deepEqual(after.map((e) => e.seq), after.map((_, i) => i + 1));
+    assert.ok(after.every((e) => e.cause === null || !isDecision(e.data) || !isDecision(after[e.cause - 1]!.data)));
+  }
+});
+
+test("a log with a missing event is refused", async () => {
+  const events = (await complete(memory())).events(0);
+  const runner = runnerFor(memory({ log: events.filter((e) => e.seq !== 5) }));
+  await assert.rejects(runner.start(), /event 5\b/);
+  assert.equal((await runner.send(request)).ok, false);
+});
+
+test("a runner that is stopped records nothing more, and the next one completes the run", async () => {
+  const m = memory({ answer: (r, message) => (r.id === "plan:1" ? "hangs" : answers()(r, message)) });
+  const first = runnerFor(m);
+  await first.start();
+  await first.send(request);
+  await first.idle();
+  await first.send(answer("approval:structure", "approve"));
+  while (m.requests.at(-1)?.id !== "plan:1") await new Promise((done) => setTimeout(done, 5));
+  await first.stop();
+  const stored = m.log.length;
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(m.log.length, stored);
+  assert.equal((await first.send({ kind: "viewer-looked", by: "owner" })).ok, false);
+
+  const second = runnerFor(m);
+  await second.start();
+  await second.idle();
+  assert.equal(phase(second), "closed");
+  assert.ok(existsSync(m.repo));
+});

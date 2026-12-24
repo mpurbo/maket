@@ -1,0 +1,133 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import type { BuildResult, Event, Files, Harness, PlanResult, Problem, Role, SessionEvent, SessionRequest, ShapeResult, Task, TestRun } from "@maket/contracts";
+import { notesFiles } from "../../description/src/fixture.ts";
+import type { Ports } from "./index.ts";
+
+// Test helper: ports in memory. Everything works, unless a test replaces an answer.
+
+const base = mkdtempSync(join(tmpdir(), "maket-runner-"));
+process.once("exit", () => rmSync(base, { recursive: true, force: true }));
+
+const task = (id: string, part: string | null, behaviours: string[], needs: string[] = []): Task =>
+  ({ id, title: `Build ${id}`, part, behaviours, paths: [`${part ?? "e2e"}/**`], needs, steps: 3 });
+
+export const tasks: Task[] = [
+  task("service-notes", "service", ["notes.add/1", "notes.add/2", "notes.list/1"]),
+  task("cli-notes", "cli", ["notes.add/3", "notes.list/2"]),
+  task("e2e-notes", null, ["notes.add/4"], ["service-notes", "cli-notes"]),
+];
+
+export const shaped: ShapeResult = { files: Object.entries(notesFiles).map(([path, text]) => ({ path, text })), questions: [] };
+export const planned: PlanResult = { tasks };
+export const built: BuildResult = { summary: "Done", decisions: [], standIns: [] };
+const results: Record<Role, unknown> = { shape: shaped, plan: planned, build: built, review: { approved: true, findings: [] } };
+
+/** The answer of one session: a result, or how the session ends. `message` is null, except when it is resumed. */
+export type Answer = (r: SessionRequest, message: string | null) => { result: unknown } | Extract<SessionEvent, { kind: "ended" }> | "hangs";
+export const answers = (other: Record<string, unknown> = {}): Answer => (r) => ({ result: r.id in other ? other[r.id] : results[r.role] });
+
+export type Memory = {
+  ports: Ports;
+  repo: string;
+  /** What the store holds. */
+  log: Event[];
+  main: Files;
+  /** What was called, in order, for example "mergeTask cli-notes". */
+  calls: string[];
+  requests: SessionRequest[];
+  resumed: string[];
+  notifications: string[];
+  changeDir: string;
+};
+
+export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?: (m: Memory) => Partial<Ports> } = {}): Memory => {
+  const root = mkdtempSync(join(base, "m-"));
+  const folder = (...names: string[]): string => {
+    const dir = join(root, ...names);
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  };
+  const calls: string[] = [];
+  const requests: SessionRequest[] = [];
+  const resumed: string[] = [];
+  const notifications: string[] = [];
+  const log = [...(o.log ?? [])];
+  const state: { main: Files; change: Files } = { main: o.main ?? {}, change: {} };
+  const answer = o.answer ?? answers();
+  const called = <T>(name: string, value: T): T => {
+    calls.push(name);
+    return value;
+  };
+
+  const stopped = new Map<string, () => void>();
+  const session = async function* (r: SessionRequest, message: string | null): AsyncIterable<SessionEvent> {
+    yield { kind: "started", session: r.id };
+    yield { kind: "usage", tokens: 100 };
+    const given = answer(r, message);
+    if (given === "hangs") {
+      await new Promise<void>((done) => stopped.set(r.id, done));
+      yield { kind: "ended", outcome: "stopped" };
+    } else yield "kind" in given ? given : { kind: "ended", outcome: "finished", result: given.result };
+  };
+  const harness: Harness = {
+    describe: () => ({ schema: false, sandbox: false, limits: false, cost: false, resume: true }),
+    check: async () => ({ ready: true }),
+    run: (r) => {
+      requests.push(r);
+      return session(r, null);
+    },
+    resume: (id, message) => {
+      resumed.push(message);
+      return session(requests.findLast((r) => r.id === id)!, message);
+    },
+    stop: async (id) => stopped.get(id)?.(),
+  };
+
+  const testRun = (passed: boolean, behaviours: string[]): TestRun =>
+    ({ finished: true, tests: behaviours.map((b) => ({ name: `[${b}] works`, passed })), output: "" });
+
+  const m: Memory = {
+    repo: folder("repo"), changeDir: folder("change"), log, calls, requests, resumed, notifications,
+    get main() { return state.main; },
+    ports: {
+      harness: { shape: harness, plan: harness, build: harness, review: harness },
+      store: { append: async (events) => void log.push(...events), read: async () => [...log] },
+      scanner: { scan: async () => ({ imports: [], notChecked: [] }) },
+      notifier: { notify: async (text) => void notifications.push(text) },
+      checks: {
+        run: async () => ({ ok: true, output: "" }),
+        // The folder of a task has its name. Its behaviours work there, fail on the base with its tests, and are not tested on the base.
+        tests: async ({ dir }) => {
+          const name = basename(dir);
+          return testRun(!name.endsWith(".tests"), tasks.find((t) => t.id === name.replace(".tests", ""))?.behaviours ?? []);
+        },
+      },
+      workspace: {
+        description: async (from) => state[from],
+        openChange: async (change) => called(`openChange ${change}`, undefined),
+        commitDescription: async (files) => {
+          state.change = files;
+          return called("commitDescription", "commit-0");
+        },
+        prepareTask: async (id) => called(`prepareTask ${id}`, { dir: folder("tasks", id) }),
+        taskDir: async (id) => folder("tasks", id),
+        commitTask: async (id) => called(`commitTask ${id}`, { changed: ["src/a.ts", "test/a.test.ts"].map((f) => `${tasks.find((t) => t.id === id)?.part ?? "e2e"}/${f}`) }),
+        baseOf: async (id, paths) => ({ dir: folder("tasks", `${id}.${paths.length === 0 ? "base" : "tests"}`) }),
+        mergeTask: async (id, check): Promise<{ commit: string } | { problems: Problem[] }> => {
+          calls.push(`mergeTask ${id}`);
+          const problems = await check(m.changeDir);
+          return problems.length > 0 ? { problems } : { commit: `merge-${id}` };
+        },
+        closeChange: async () => {
+          state.main = state.change;
+          return called("closeChange", { commit: "main-1" });
+        },
+        changeDir: async () => m.changeDir,
+      },
+    },
+  };
+  m.ports = { ...m.ports, ...o.ports?.(m) };
+  return m;
+};

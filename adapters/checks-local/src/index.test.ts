@@ -90,3 +90,8 @@ test("a test command that is stopped, writes no report or fails without a failed
   assert.equal(await finished("true"), false);
   assert.equal(await finished(`${command}; exit 1`), false);
 });
+
+test("the output says why a test failed, also when the command writes that only to the report", async () => {
+  const project = inProject("reasons", `test("a", () => { throw new Error("Expected 2 lines"); });`);
+  assert.match((await checks.tests({ dir: project, command, timeLimitMs })).output, /a[\s\S]*Expected 2 lines/);
+});

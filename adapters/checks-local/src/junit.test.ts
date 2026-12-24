@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseJUnit } from "./junit.ts";
+import { failuresIn, parseJUnit } from "./junit.ts";
 
 const report = (inside: string): string => `<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n${inside}\n</testsuites>\n`;
 
@@ -40,4 +40,9 @@ test("an empty or cut-off report gives no tests", () => {
 test("a long failure text with many entities does not stop the reading", () => {
   const xml = report(`<testcase name="a"><failure>${"&lt;x> &amp; ".repeat(20_000)}</failure></testcase><testcase name="b"/>`);
   assert.deepEqual(parseJUnit(xml), [{ name: "a", passed: false }, { name: "b", passed: true }]);
+});
+
+test("the reason of each failed test is read as text", () => {
+  const xml = report(`<testcase name="a"/><testsuite name="s"><testcase name="b"><failure message="short">\n1 !== 2 &lt;here> &amp;amp;\n</failure></testcase></testsuite><testcase name="c"><error message="gone &quot;x&quot;"/></testcase>`);
+  assert.deepEqual(failuresIn(xml), [{ name: "b", reason: "1 !== 2 <here> &amp;" }, { name: "c", reason: `gone "x"` }]);
 });

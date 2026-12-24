@@ -4,5 +4,11 @@
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
-  "dependencies": { "@maket/contracts": "workspace:*", "@maket/planning": "workspace:*" }
+  "dependencies": {
+    "@maket/attention": "workspace:*",
+    "@maket/contracts": "workspace:*",
+    "@maket/description": "workspace:*",
+    "@maket/engine": "workspace:*",
+    "@maket/planning": "workspace:*"
+  }
 }

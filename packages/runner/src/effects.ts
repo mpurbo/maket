@@ -1,0 +1,213 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { itemsBeforeRun, riskAreas } from "@maket/attention";
+import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
+import type { Checks, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Role, Scanner, StandIn, Store, Task, Workspace } from "@maket/contracts";
+import type { State } from "@maket/engine";
+import { checkTasks, matches } from "@maket/planning";
+import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
+import { checkProposal, newBehaviours, withProposal } from "./pages.ts";
+import { buildPrompt, planPrompt, reviewPrompt, shapePrompt } from "./prompts.ts";
+import { runSession } from "./session.ts";
+import type { Running } from "./session.ts";
+import { failureOf, verifyTask } from "./verify.ts";
+
+/** `harness` is set per role, so that another harness can review. */
+export type Ports = { harness: Record<Role, Harness>; workspace: Workspace; checks: Checks; store: Store; scanner: Scanner; notifier: Notifier };
+export type Limits = { sessionMs: number; commandMs: number; readyDelaysMs: number[] };
+
+/** What an effect may use. The functions give the state at the moment of the call. */
+export type Shell = {
+  ports: Ports;
+  repo: string;
+  limits: Limits;
+  running: Running;
+  /** Aborted when the runner stops. */
+  signal: AbortSignal;
+  state(): State;
+  /** The behaviours that the current change must build. */
+  required(): string[];
+  /** Whether the current change has a branch. */
+  isOpen(): boolean;
+};
+
+type EffectOf<K extends Effect["kind"]> = Extract<Effect, { kind: K }>;
+
+const firstLine = (text: string): string => {
+  const line = text.trim().split(/\r?\n/)[0] ?? "";
+  return line.length > 72 ? `${line.slice(0, 69)}...` : line;
+};
+
+const describe = (problems: Problem[]): string => problems.map((p) => `${p.where}: ${p.what}`).join("\n");
+
+const descriptionOfChange = async (s: Shell): Promise<Description> => {
+  const parsed = parseDescription(await s.ports.workspace.description("change"));
+  if (!parsed.ok) throw new Error(`The description of the change can't be read.\n${describe(parsed.problems)}`);
+  return parsed.value;
+};
+
+const descriptionOfMain = async (s: Shell): Promise<Description | null> => {
+  const parsed = parseDescription(await s.ports.workspace.description("main"));
+  return parsed.ok ? parsed.value : null;
+};
+
+const taskOf = (s: Shell, id: string): Task => {
+  const task = s.state().tasks.find((t) => t.id === id);
+  if (task === undefined) throw new Error(`There is no task ${id}.`);
+  return task;
+};
+
+/** The page that says how a task is tested. */
+const targetOf = (task: Task, d: Description): Pick<PartPage, "tests" | "commands"> => {
+  const target: PartPage | EndToEnd | null | undefined = task.part === null ? d.system.endToEnd : d.parts.find((p) => p.id === task.part);
+  if (target === null || target === undefined) throw new Error(`The description has no page for the part of the task ${task.id}.`);
+  return target;
+};
+
+// Sessions
+
+const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ cwd: string; prompt: string }> => {
+  const { workspace } = s.ports;
+  const { notes } = e;
+  if (e.role === "shape") {
+    const prompt = shapePrompt({ request: s.state().change?.text ?? "", files: await workspace.description("main"), notes });
+    return { cwd: s.isOpen() ? await workspace.changeDir() : s.repo, prompt };
+  }
+  const description = await descriptionOfChange(s);
+  if (e.role === "plan") return { cwd: await workspace.changeDir(), prompt: planPrompt({ description, behaviours: s.required(), notes }) };
+  if (e.task === null) throw new Error(`The session ${e.id} has no task.`);
+  const input = { task: taskOf(s, e.task), description, notes };
+  // A review needs the code of the task, which is not in the change yet.
+  return { cwd: await workspace.taskDir(e.task), prompt: e.role === "build" ? buildPrompt(input) : reviewPrompt(input) };
+};
+
+const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
+  const { cwd, prompt } = await prepareSession(s, e);
+  const files = buildFolder(s.repo);
+  await files.context(e.id, prompt);
+  const end = await runSession(s.ports.harness[e.role], {
+    id: e.id, role: e.role, task: e.task, attempt: e.attempt, cwd, prompt, canWrite: e.role === "build", timeLimitMs: s.limits.sessionMs,
+  }, s.running);
+  await files.result(e.id, end);
+  return { effect: e.id, kind: "session-ended", ...end };
+};
+
+// Shaping and planning
+
+const proposalChecked = async (s: Shell, e: EffectOf<"check-proposal">): Promise<Fact> => {
+  const checked = checkProposal(await s.ports.workspace.description("main"), e.result);
+  if (!checked.ok) return { effect: e.id, kind: "proposal-checked", problems: checked.problems, changes: [], items: [] };
+  const changes = structuralChanges(await descriptionOfMain(s), checked.value);
+  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes) };
+};
+
+const commitProposal = async (s: Shell, e: EffectOf<"commit-proposal">): Promise<Fact> => {
+  const { workspace } = s.ports;
+  const change = s.state().change;
+  if (change === null) throw new Error("No change is active.");
+  const files = withProposal(await workspace.description("main"), e.result);
+  await workspace.openChange(change.id);
+  await ignoreBuildFolder(await workspace.changeDir());
+  const commit = await workspace.commitDescription(files, `Describe: ${firstLine(change.text)}`);
+  return { effect: e.id, kind: "proposal-committed", commit, behaviours: newBehaviours(await descriptionOfMain(s), await descriptionOfChange(s)) };
+};
+
+const planChecked = async (s: Shell, e: EffectOf<"check-plan">): Promise<Fact> => {
+  const { tasks } = e.result;
+  return { effect: e.id, kind: "plan-checked", problems: checkTasks(tasks, await descriptionOfChange(s), s.required()), tasks };
+};
+
+// Tasks
+
+const checkStandIns = (standIns: StandIn[], d: Description): Problem[] => {
+  const known = new Set(d.features.flatMap((f) => f.behaviours).map((b) => b.id));
+  return standIns.flatMap((i) => i.behaviours.filter((b) => !known.has(b)).map((b) => ({ where: `stand-in ${i.id}`, what: `The behaviour ${b} does not exist` })));
+};
+
+const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
+  const { workspace, checks } = s.ports;
+  const task = taskOf(s, e.task);
+  const description = await descriptionOfChange(s);
+  const target = targetOf(task, description);
+  const { changed } = await workspace.commitTask(task.id, firstLine(task.title));
+  const tests = changed.filter((file) => target.tests.some((pattern) => matches(file, pattern)));
+  const { dir: baseDir } = await workspace.baseOf(task.id, []);
+  const { dir: baseWithTestsDir } = await workspace.baseOf(task.id, tests);
+  const report = await verifyTask({
+    task, target, changed, headDir: await workspace.taskDir(task.id), baseDir, baseWithTestsDir, checks, timeLimitMs: s.limits.commandMs,
+  });
+  const problems = [...checkStandIns(e.result.standIns, description), ...report.problems];
+  return {
+    effect: e.id, kind: "task-verified", standIns: e.result.standIns, risks: riskAreas(description.system.risks, changed),
+    report: { ...report, ok: problems.length === 0, problems },
+  };
+};
+
+const runTests = async (s: Shell, dir: string, command: string, where: string): Promise<Problem[]> => {
+  const what = failureOf(command, await s.ports.checks.tests({ dir, command, timeLimitMs: s.limits.commandMs }));
+  return what === null ? [] : [{ where, what }];
+};
+
+/** Runs the tests of every part, and compares the imports in the code with the description. */
+const checkMerged = async (s: Shell, dir: string): Promise<Problem[]> => {
+  const description = await descriptionOfChange(s);
+  const commands = [...new Set(description.parts.map((p) => p.commands.test))];
+  const problems: Problem[] = [];
+  // One after the other, because two parts may use the same port or file.
+  for (const command of commands) {
+    problems.push(...await runTests(s, dir, command, description.parts.filter((p) => p.commands.test === command).map((p) => p.id).join(", ")));
+  }
+  return [...problems, ...compareWithCode(description, await s.ports.scanner.scan(dir, description.parts))];
+};
+
+const merge = async (s: Shell, e: { id: string; task: string }): Promise<Fact> => {
+  const merged = await s.ports.workspace.mergeTask(e.task, (dir) => checkMerged(s, dir));
+  return "commit" in merged
+    ? { effect: e.id, kind: "task-merged", commit: merged.commit }
+    : { effect: e.id, kind: "merge-refused", problems: merged.problems };
+};
+
+// Closing and waiting
+
+const close = async (s: Shell, e: EffectOf<"close-change">): Promise<Fact> => {
+  const { workspace } = s.ports;
+  const { endToEnd } = (await descriptionOfChange(s)).system;
+  const problems = endToEnd === null ? [] : await runTests(s, await workspace.changeDir(), endToEnd.commands.test, "end to end");
+  if (problems.length > 0) return { effect: e.id, kind: "close-refused", problems };
+  const closed = await workspace.closeChange();
+  return "commit" in closed
+    ? { effect: e.id, kind: "change-closed", commit: closed.commit }
+    : { effect: e.id, kind: "close-refused", problems: closed.problems };
+};
+
+const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promise<Fact> => {
+  const { readyDelaysMs } = s.limits;
+  for (let i = 0; ; i += 1) {
+    await sleep(readyDelaysMs[Math.min(i, readyDelaysMs.length - 1)], undefined, { signal: s.signal });
+    // A check that can't be made means that the harness is not ready.
+    const ready = await s.ports.harness[e.role].check().then((r) => r.ready, () => false);
+    if (ready) return { effect: e.id, kind: "harness-ready" };
+  }
+};
+
+const carry = async (s: Shell, e: Effect): Promise<Fact> => {
+  switch (e.kind) {
+    case "run-session": return session(s, e);
+    case "check-proposal": return proposalChecked(s, e);
+    case "commit-proposal": return commitProposal(s, e);
+    case "check-plan": return planChecked(s, e);
+    case "prepare-task":
+      await s.ports.workspace.prepareTask(e.task);
+      return { effect: e.id, kind: "task-prepared" };
+    case "verify-task": return verify(s, e);
+    case "merge-task": return merge(s, { id: e.id, task: e.task });
+    case "close-change": return close(s, e);
+    case "wait-for-harness": return waitUntilReady(s, e);
+    case "notify":
+      await s.ports.notifier.notify(e.text);
+      return { effect: e.id, kind: "notified" };
+  }
+};
+
+/** Carries out one effect and says what happened. It never throws. */
+export const carryOut = (s: Shell, e: Effect): Promise<Fact> =>
+  carry(s, e).catch((error: unknown): Fact => ({ effect: e.id, kind: "effect-failed", reason: error instanceof Error ? error.message : String(error) }));

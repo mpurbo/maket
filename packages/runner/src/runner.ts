@@ -1,0 +1,217 @@
+import { isDeepStrictEqual } from "node:util";
+import { setTimeout as sleep } from "node:timers/promises";
+import { parseDescription } from "@maket/description";
+import type { Command, Description, Effect, Event, EventData, Fact, Result, Snapshot } from "@maket/contracts";
+import { apply, decide, initial, pending, snapshot } from "@maket/engine";
+import type { State } from "@maket/engine";
+import { buildFolder } from "./build-folder.ts";
+import { carryOut } from "./effects.ts";
+import type { Limits, Ports, Shell } from "./effects.ts";
+import { withProposal } from "./pages.ts";
+
+export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Partial<Limits> };
+
+export interface Runner {
+  /** Reads the log and continues where it ends. */
+  start(): Promise<void>;
+  /** Stops all sessions. Nothing more is recorded, so the next start continues from the last stored event. */
+  stop(): Promise<void>;
+  /** Waits until nothing runs. The run is then complete, or it waits for the owner. */
+  idle(): Promise<void>;
+  send(c: Command | { kind: "viewer-looked"; by: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  snapshot(): Snapshot;
+  /** The events whose `seq` is greater than `after`. */
+  events(after: number): Event[];
+  /** The proposal that waits for approval, otherwise the description of the open change, otherwise that of main. */
+  description(): Promise<Result<Description>>;
+  subscribe(f: (e: Event) => void): () => void;
+}
+
+const defaults: Limits = { sessionMs: 45 * 60_000, commandMs: 10 * 60_000, readyDelaysMs: [5_000, 15_000, 60_000, 300_000] };
+
+/** How long stopping waits for the sessions to end. */
+const STOP_MS = 5_000;
+
+const DECISIONS: readonly EventData["kind"][] = ["effect-requested", "command-refused", "phase-changed", "item-queued", "tasks-accepted", "task-changed", "structure-changed"];
+const isDecision = (e: Event): boolean => DECISIONS.includes(e.data.kind);
+
+const replay = (events: Event[]): State => events.reduce((s, e) => apply(s, e.seq, e.data), initial);
+
+/** What follows from an event, given the state that the event led to. */
+const consequences = (s: State, data: EventData): EventData[] => {
+  const { events, effects } = decide(s, data);
+  return [...events, ...effects.map((request): EventData => ({ kind: "effect-requested", request }))];
+};
+
+/** The effects that these events request. */
+const requestsIn = (events: Event[]): Effect[] => events.flatMap((e) => (e.data.kind === "effect-requested" ? [e.data.request] : []));
+
+/**
+ * A crash can store an event without everything that follows from it. This gives the missing events.
+ * When the stored ones are not what this version of Maket decides, the log is left as it is.
+ */
+const missingAfter = (events: Event[]): { cause: number; data: EventData[] } | null => {
+  const at = events.findLastIndex((e) => !isDecision(e));
+  if (at < 0) return null;
+  const incoming = events[at]!;
+  const expected = consequences(replay(events.slice(0, at + 1)), incoming.data);
+  const stored = events.slice(at + 1).map((e) => e.data);
+  return stored.length < expected.length && isDeepStrictEqual(stored, expected.slice(0, stored.length))
+    ? { cause: incoming.seq, data: expected.slice(stored.length) }
+    : null;
+};
+
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+export const createRunner = (o: Options): Runner => {
+  const { ports, repo } = o;
+  let events: Event[] = [];
+  let state: State = initial;
+  /** Why the runner accepts nothing more. */
+  let halted: string | null = "Maket has not started yet.";
+  let broken: Error | null = null;
+  let queue: Promise<unknown> = Promise.resolve();
+  const active = new Set<Promise<void>>();
+  const subscribers = new Set<(e: Event) => void>();
+  const stopping = new AbortController();
+
+  /** The last event that opened or closed the change, or started a new one. */
+  const lastTurn = (): EventData | undefined => events.findLast(({ data: d }) =>
+    d.kind === "proposal-committed" || (d.kind === "phase-changed" && (d.phase === "shaping" || d.phase === "closed")))?.data;
+
+  const shell: Shell = {
+    ports, repo, limits: { ...defaults, ...o.limits }, running: new Map(), signal: stopping.signal,
+    state: () => state,
+    isOpen: () => lastTurn()?.kind === "proposal-committed",
+    required: () => {
+      const committed = lastTurn();
+      return committed?.kind === "proposal-committed" ? committed.behaviours : [];
+    },
+  };
+
+  /** Runs one job after the other. */
+  const inTurn = <T>(job: () => Promise<T>): Promise<T> => {
+    const done = queue.then(job);
+    queue = done.catch(() => {});
+    return done;
+  };
+
+  const halt = (e: Error): void => {
+    broken = e;
+    halted = e.message;
+  };
+
+  /** Stores the events, and only then lets them count. */
+  const store = async (added: Event[]): Promise<void> => {
+    try {
+      await ports.store.append(added);
+    } catch (e) {
+      halt(new Error(`The log can't be written, so the run has stopped: ${messageOf(e)}`));
+      throw broken;
+    }
+    events = [...events, ...added];
+    state = added.reduce((s, e) => apply(s, e.seq, e.data), state);
+    for (const e of added) {
+      for (const f of subscribers) {
+        try {
+          f(e);
+        } catch {
+          // A client that can't show an event must not stop the run.
+        }
+      }
+    }
+    if (added.some((e) => e.data.kind === "tasks-accepted" || e.data.kind === "task-changed")) {
+      // The file is only for debugging.
+      await buildFolder(repo).tasks(state.tasks).catch(() => {});
+    }
+  };
+
+  const numbered = (data: EventData[], cause: number | null): Event[] => {
+    const at = o.now().toISOString();
+    return data.map((d, i) => ({ seq: events.length + 1 + i, at, cause, data: d }));
+  };
+
+  const causeOf = (data: EventData): number | null =>
+    "effect" in data ? events.findLast((e) => e.data.kind === "effect-requested" && e.data.request.id === data.effect)?.seq ?? null : null;
+
+  /** Handles one incoming event: apply, decide, store, start the effects. */
+  const handle = async (data: EventData): Promise<Event[]> => {
+    const incoming = numbered([data], causeOf(data))[0]!;
+    const next = consequences(apply(state, incoming.seq, data), data);
+    const added = [incoming, ...next.map((d, i): Event => ({ seq: incoming.seq + 1 + i, at: incoming.at, cause: incoming.seq, data: d }))];
+    await store(added);
+    for (const effect of requestsIn(added)) launch(effect);
+    return added;
+  };
+
+  /** Follows a job until it and everything that it leads to have started. `idle` waits for these. */
+  const track = (job: Promise<unknown>): void => {
+    const followed: Promise<void> = job.then(() => {}, (e: unknown) => {
+      if (broken === null) halt(e instanceof Error ? e : new Error(String(e)));
+    }).finally(() => active.delete(followed));
+    active.add(followed);
+  };
+
+  const record = (fact: Fact): Promise<unknown> => inTurn(async () => (halted === null ? handle(fact) : null));
+
+  const launch = (effect: Effect): void => track(carryOut(shell, effect).then(record));
+
+  const start = async (): Promise<void> => {
+    const stored = await ports.store.read();
+    const gap = stored.findIndex((e, i) => e.seq !== i + 1);
+    if (gap >= 0) throw new Error(`The log is damaged: event ${gap + 1} is missing.`);
+    events = stored;
+    state = replay(events);
+    const missing = missingAfter(events);
+    if (missing !== null) await store(numbered(missing.data, missing.cause));
+    halted = null;
+    // The process of a session is gone. Every other effect can be carried out again.
+    for (const effect of pending(state)) {
+      if (effect.kind !== "run-session") launch(effect);
+      else track(record({ effect: effect.id, kind: "session-ended", outcome: "interrupted", result: null, reason: "The engine was restarted.", tokens: 0 }));
+    }
+  };
+
+  const stop = async (): Promise<void> => {
+    halted = "Maket is stopping.";
+    stopping.abort();
+    await queue;
+    await Promise.allSettled([...shell.running].map(([session, harness]) => harness.stop(session)));
+    const ended = async (): Promise<void> => {
+      while (shell.running.size > 0) await sleep(10);
+    };
+    await Promise.race([ended(), sleep(STOP_MS, undefined, { ref: false })]);
+  };
+
+  return {
+    start, stop,
+    idle: async () => {
+      while (active.size > 0) await Promise.all(active);
+      if (broken !== null) throw broken;
+    },
+    send: async (c) => {
+      try {
+        return await inTurn(async () => {
+          if (halted !== null) return { ok: false, reason: halted };
+          const refused = (await handle(c)).map((e) => e.data).find((d) => d.kind === "command-refused");
+          return refused === undefined ? { ok: true } : { ok: false, reason: refused.reason };
+        });
+      } catch (e) {
+        return { ok: false, reason: messageOf(e) };
+      }
+    },
+    snapshot: () => snapshot(state),
+    events: (after) => events.slice(Math.max(0, after)),
+    description: async () => {
+      if (shell.isOpen()) return parseDescription(await ports.workspace.description("change"));
+      const main = await ports.workspace.description("main");
+      return parseDescription(state.proposal === null ? main : withProposal(main, state.proposal.result));
+    },
+    subscribe: (f) => {
+      // Each call gets its own entry, also when the same function subscribes twice.
+      const entry = (e: Event): void => f(e);
+      subscribers.add(entry);
+      return () => void subscribers.delete(entry);
+    },
+  };
+};
