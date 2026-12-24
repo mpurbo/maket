@@ -24,6 +24,12 @@ importers:
         specifier: ^3.0.6
         version: 3.0.6
 
+  packages/attention:
+    dependencies:
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/contracts:
     dependencies:
       zod:
