@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createLocalChecks } from "@maket/checks-local";
@@ -11,7 +11,7 @@ import { createTypeScriptScanner } from "@maket/scanner-typescript";
 import { createEventNotifier, startServer } from "@maket/server";
 import { createFileStore } from "@maket/store-file";
 import { createGitWorkspace } from "@maket/workspace-git";
-import { ensureToken, projectData } from "./config.ts";
+import { ensureToken, lockProject, projectData } from "./config.ts";
 
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
 
@@ -34,35 +34,46 @@ const untilStopped = (): Promise<void> =>
 export const serve = async (o: ServeOptions): Promise<void> => {
   const harness: Harness = createFakeHarness(await stepsOf(o.fake));
   const data = await projectData(o.project, o.env);
-  await mkdir(data.dir, { recursive: true });
-  const store = createFileStore(data.log);
-  // The workspace must know the change that was open when Maket stopped.
-  const change = (await store.read()).reduce((s, e) => apply(s, e.seq, e.data), initial).change?.id;
-  const workspace = createGitWorkspace({ repo: o.project, dataDir: data.dir, ...(change === undefined ? {} : { change }) });
-  // This fails now, and not during the first change, when the folder can't be used.
-  await workspace.description("main");
+  // Before anything reads the log: two engines on one project would damage it.
+  const unlock = await lockProject(data.lockFile);
+  const cleanUps: (() => Promise<unknown>)[] = [unlock];
+  try {
+    const store = createFileStore(data.log);
+    // The workspace must know the change that was open when Maket stopped.
+    const change = (await store.read()).reduce((s, e) => apply(s, e.seq, e.data), initial).change?.id;
+    const workspace = createGitWorkspace({ repo: o.project, dataDir: data.dir, ...(change === undefined ? {} : { change }) });
+    // This fails now, and not during the first change, when the folder can't be used.
+    await workspace.description("main");
 
-  const notifications = createEventNotifier();
-  const runner = createRunner({
-    repo: o.project,
-    now: () => new Date(),
-    ports: {
-      harness: { shape: harness, plan: harness, build: harness, review: harness },
-      workspace, store, checks: createLocalChecks(), scanner: createTypeScriptScanner(), notifier: notifications,
-    },
-  });
-  const token = await ensureToken(data.tokenFile);
-  await runner.start();
-  const server = await startServer({ runner, port: o.port, token, publicDir: PUBLIC, notifications });
-  await writeFile(data.addressFile, `${server.url}\n`);
+    const notifications = createEventNotifier();
+    const runner = createRunner({
+      repo: o.project,
+      now: () => new Date(),
+      ports: {
+        harness: { shape: harness, plan: harness, build: harness, review: harness },
+        workspace, store, checks: createLocalChecks(), scanner: createTypeScriptScanner(), notifier: notifications,
+      },
+    });
+    const token = await ensureToken(data.tokenFile);
+    // The port is taken before the run continues, so that a port in use stops Maket before it does any work.
+    const server = await startServer({ runner, port: o.port, token, publicDir: PUBLIC, notifications }).catch((e: unknown) => {
+      if (e instanceof Error && "code" in e && e.code === "EADDRINUSE") throw new Error(`The port ${o.port} is in use. Choose another one with --port.`);
+      throw e;
+    });
+    cleanUps.push(() => server.close());
+    cleanUps.push(() => runner.stop());
+    await runner.start();
+    await writeFile(data.addressFile, `${server.url}\n`);
+    cleanUps.push(() => rm(data.addressFile, { force: true }));
 
-  o.print(`Maket runs for ${o.project}`);
-  o.print(`Open this address in your browser: ${server.url}/?token=${token}`);
-  o.print("Stop it with Ctrl+C. When you start it again, it continues where it stopped.");
+    o.print(`Maket runs for ${o.project}`);
+    o.print(`Open this address in your browser: ${server.url}/?token=${token}`);
+    o.print("Stop it with Ctrl+C. When you start it again, it continues where it stopped.");
 
-  await untilStopped();
-  o.print("Maket is stopping.");
-  await rm(data.addressFile, { force: true });
-  await server.close();
-  await runner.stop();
+    await untilStopped();
+    o.print("Maket is stopping.");
+  } finally {
+    // The last thing first. Nothing may keep the process alive, or hold the project, after a failure.
+    for (const cleanUp of cleanUps.reverse()) await cleanUp().catch(() => {});
+  }
 };

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
+import { createServer } from "node:net";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -99,6 +102,47 @@ test("`serve` refuses a folder that is not a git repository with a branch main",
   const { code, out } = await maket(folder("home"), "serve", folder("plain"), "--fake", join(EXAMPLE, "script.ts"));
   assert.equal(code, 1);
   assert.match(out, /git repository/);
+});
+
+test("a second `serve` for the same project is refused, and the log of the first stays in order", async () => {
+  const { repo, home } = emptyProject();
+  const engine = await serve(repo, home);
+  engines.push(engine);
+  assert.equal((await maket(home, "change", repo, join(EXAMPLE, "request.md"))).code, 0);
+
+  // Once with another port, and once with the port that is in use.
+  for (const port of ["0", new URL(engine.url).port]) {
+    const second = await maket(home, "serve", repo, "--port", port, "--fake", join(EXAMPLE, "script.ts"));
+    assert.equal(second.code, 1, second.out);
+    assert.match(second.out, /Maket already runs for this project/);
+  }
+  await until(() => maket(home, "status", repo), (s) => s.out.includes("approval:structure"), "the two items");
+  await engine.stop();
+
+  const { log } = await projectData(repo, { MAKET_HOME: home });
+  const numbers = readFileSync(log, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { seq: number }).seq);
+  assert.deepEqual(numbers, numbers.map((_, i) => i + 1));
+  // The first engine has stopped, so the project can be served again.
+  const again = await serve(repo, home);
+  engines.push(again);
+  assert.match((await maket(home, "status", repo)).out, /approval:structure/);
+});
+
+test("`serve` on a port that another program uses says so, ends, and leaves the project free", async () => {
+  const { repo, home } = emptyProject();
+  const other = createServer().listen(0, "127.0.0.1");
+  await once(other, "listening");
+  try {
+    const port = String((other.address() as AddressInfo).port);
+    const refused = await maket(home, "serve", repo, "--port", port, "--fake", join(EXAMPLE, "script.ts"));
+    assert.equal(refused.code, 1, refused.out);
+    assert.match(refused.out, new RegExp(`The port ${port} is in use\\. Choose another one with --port`));
+  } finally {
+    other.close();
+  }
+  const engine = await serve(repo, home);
+  engines.push(engine);
+  assert.equal((await maket(home, "status", repo)).code, 0);
 });
 
 test("a command that needs the engine says how to start it, when it does not run", async () => {

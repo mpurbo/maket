@@ -53,7 +53,9 @@ const refusal = (s: State, c: Command): string | null => {
   if (item === undefined) return `There is no item ${c.item}.`;
   if (item.answer !== null) return `The item ${c.item} already has an answer: ${item.answer}`;
   // A blocking item outside a proposal is a refused close. Another answer would leave the run waiting for ever.
-  return item.blocks && s.proposal === null && c.answer !== TRY_AGAIN ? `The only possible answer is "${TRY_AGAIN}".` : null;
+  if (item.blocks && s.proposal === null && c.answer !== TRY_AGAIN) return `The only possible answer is "${TRY_AGAIN}".`;
+  // A mistyped answer would otherwise count as "the owner wants something else", and start the shaping again.
+  return item.options.length > 0 && !item.options.includes(c.answer) ? `The item ${c.item} can be answered only with one of these: ${item.options.join(", ")}` : null;
 };
 
 const command = (s: State, c: Command): State => {

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -20,6 +20,8 @@ export type ProjectData = {
   tokenFile: string;
   /** Holds the address of the engine while it runs. */
   addressFile: string;
+  /** Holds the process id of the engine while it runs. */
+  lockFile: string;
 };
 
 /** Where the data of one project is: a folder named after the project and a short hash of its path. */
@@ -27,7 +29,7 @@ export const projectData = async (project: string, env: Env): Promise<ProjectDat
   const path = await realpath(project);
   const name = basename(path).replace(/[^A-Za-z0-9._-]/g, "_") || "project";
   const dir = join(dataHome(env), `${name}-${createHash("sha256").update(path).digest("hex").slice(0, 8)}`);
-  return { dir, log: join(dir, "log.jsonl"), tokenFile: join(dir, "token"), addressFile: join(dir, "address") };
+  return { dir, log: join(dir, "log.jsonl"), tokenFile: join(dir, "token"), addressFile: join(dir, "address"), lockFile: join(dir, "lock") };
 };
 
 const isMissing = (e: unknown): boolean => e instanceof Error && "code" in e && e.code === "ENOENT";
@@ -52,4 +54,41 @@ export const ensureToken = async (file: string): Promise<string> => {
   // The mode above counts only for a new file.
   await chmod(file, 0o600);
   return token;
+};
+
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    // EPERM means that the process exists and belongs to another account.
+    return e instanceof Error && "code" in e && e.code === "EPERM";
+  }
+};
+
+export class AlreadyRunning extends Error {}
+
+/**
+ * Makes this process the only engine of a project, because two engines would write the same log and the same git folders.
+ * Gives the function that frees the project again. An engine that was killed leaves its file behind, which is then replaced.
+ */
+export const lockProject = async (file: string): Promise<() => Promise<void>> => {
+  await mkdir(dirname(file), { recursive: true });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      // "wx" fails when the file exists, so only one process can make it.
+      await writeFile(file, `${process.pid}\n`, { flag: "wx" });
+      return async () => {
+        if ((await readText(file)) === String(process.pid)) await rm(file, { force: true });
+      };
+    } catch (e) {
+      if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
+    }
+    const owner = Number(await readText(file));
+    if (Number.isInteger(owner) && owner > 0 && isRunning(owner)) {
+      throw new AlreadyRunning(`Maket already runs for this project, as process ${owner}. Use that one, or stop it first.`);
+    }
+    await rm(file, { force: true });
+  }
+  throw new AlreadyRunning("Maket already runs for this project, or another one is starting now. Try again.");
 };

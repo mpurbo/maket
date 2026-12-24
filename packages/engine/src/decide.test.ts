@@ -265,6 +265,16 @@ test("change-closed: the phase is closed and the owner is told", () => {
   assert.equal(notifications(p).length, 1);
 });
 
+test("item-answered with an answer that is not one of the options is refused, and the item stays open", () => {
+  const p = step(step(play(asks), answer("question:storage", "approve")), answer("approval:structure", "Approve"));
+  assert.equal(refusals(p).length, 2);
+  assert.match(refusals(p)[0]!, /question:storage can be answered only with one of these: /);
+  assert.match(refusals(p)[1]!, /approve, change it/);
+  assert.deepEqual(snapshot(p.state).items.map((i) => i.answer), [null, null]);
+  assert.equal(phase(p), "waiting-for-owner");
+  assert.ok(!requested(p.events).includes("shape:2:1"));
+});
+
 test("close-refused: the owner sees the reasons and can try again", () => {
   const refuses = (e: string): EventData => ({ kind: "close-refused", effect: e, problems: [{ where: "README.md", what: "The file has changes that are not committed" }] });
   const p = play(but({ "close:1": refuses }));
