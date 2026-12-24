@@ -1,0 +1,372 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
+import { apply, decide, pending, snapshot } from "@maket/engine";
+import {
+  alwaysFail, answer, badly, built, but, checked, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, request, requested, start, statesOf, step, tasks, verified,
+} from "./run.ts";
+import type { Facts, Played } from "./run.ts";
+
+const phase = (p: Played) => snapshot(p.state).change?.phase;
+const taskOf = (p: Played, id: string) => snapshot(p.state).tasks.find((t) => t.id === id)!;
+const statusOf = (p: Played) => snapshot(p.state).tasks.map((t) => [t.id, t.status]);
+const notesOf = (p: Played, id: string): string[] => {
+  const e = effect(p.events, id);
+  assert.ok(e.kind === "run-session");
+  return e.notes;
+};
+const notifications = (p: Played): string[] => p.events.flatMap((e) => (e.kind === "effect-requested" && e.request.kind === "notify" ? [e.request.text] : []));
+const refusals = (p: Played): string[] => p.events.flatMap((e) => (e.kind === "command-refused" ? [e.reason] : []));
+const count = (p: Played, kind: EventData["kind"]): number => p.events.filter((e) => e.kind === kind).length;
+
+const question: NewItem = { id: "question:storage", kind: "question", text: "Where should notes be stored?", options: ["In memory", "In a file"], recommendation: "In memory", blocks: true };
+const approval: NewItem = { id: "approval:structure", kind: "approval", text: "New part: service", options: ["approve", "change it"], recommendation: null, blocks: true };
+const changes: StructuralChange[] = [{ kind: "part-added", id: "service", breaks: false }];
+const asks = but({ "check-proposal:1:1": (e) => checked(e, { changes, items: [question, approval] }) });
+
+test("a complete run asks for every effect once, in this order", () => {
+  const p = play(happy);
+  assert.deepEqual(requested(p.events), [
+    "shape:1:1", "check-proposal:1:1", "commit-proposal:1:1", "plan:1", "check-plan:1",
+    "prepare:service-notes:1", "prepare:cli-notes:1", "build:service-notes:1", "build:cli-notes:1",
+    "verify:service-notes:1", "verify:cli-notes:1", "merge:service-notes:1", "merge:cli-notes:1",
+    "prepare:e2e-notes:1", "build:e2e-notes:1", "verify:e2e-notes:1", "merge:e2e-notes:1", "close:1", "notify:closed",
+  ]);
+  assert.equal(phase(p), "closed");
+  assert.deepEqual(pending(p.state), []);
+});
+
+test("change-requested, no change is active: the shape session runs", () => {
+  const p = step(start, request);
+  assert.equal(phase(p), "shaping");
+  assert.deepEqual(pending(p.state), [{ id: "shape:1:1", kind: "run-session", role: "shape", task: null, attempt: 1, notes: [] }]);
+});
+
+test("change-requested, a change is active: the command is refused and the active change stays", () => {
+  const p = step(step(start, request), { ...request, change: "c2" } as EventData);
+  assert.deepEqual(refusals(p), ["Another change is active."]);
+  assert.equal(snapshot(p.state).change?.id, "c1");
+  assert.equal(pending(p.state).length, 1);
+});
+
+test("change-requested after a change has closed: a new change starts, and what was proven stays proven", () => {
+  const p = step(play(happy), { ...request, change: "c2" } as EventData);
+  assert.deepEqual([snapshot(p.state).change?.id, phase(p), snapshot(p.state).tasks], ["c2", "shaping", []]);
+  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1", "notes.add/3", "notes.add/4"]);
+  assert.equal(phase(playOn(p, happy)), "closed");
+});
+
+test("a behaviour that the next change alters is not proven until it is built again", () => {
+  const second = step(play(happy), { ...request, change: "c2" } as EventData);
+  const p = playOn(second, (s, e) => (e.kind === "commit-proposal" ? { kind: "proposal-committed", effect: e.id, commit: "c9", behaviours: ["notes.add/3"] } : e.kind === "run-session" && e.role === "plan" ? null : happy(s, e)));
+  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1", "notes.add/4"]);
+});
+
+test("the shape session finished: its proposal is checked", () => {
+  const p = play(happy);
+  assert.deepEqual(effect(p.events, "check-proposal:1:1"), { id: "check-proposal:1:1", kind: "check-proposal", result: proposal });
+});
+
+test("proposal-checked with problems: shape again with the problems as notes, then stop after 3 attempts", () => {
+  const p = play((s, e) => (e.kind === "check-proposal" ? checked(e.id, { problems: [{ where: "system.md", what: "The page is missing" }] }) : happy(s, e)));
+  assert.deepEqual(requested(p.events).filter((id) => id.startsWith("shape")), ["shape:1:1", "shape:1:2", "shape:1:3"]);
+  assert.deepEqual(notesOf(p, "shape:1:2"), ["system.md: The page is missing"]);
+  assert.equal(phase(p), "stopped");
+  assert.equal(notifications(p).length, 1);
+  assert.match(notifications(p)[0]!, /The page is missing/);
+});
+
+test("proposal-checked, no problems, no items: the structural changes are recorded and the proposal is committed", () => {
+  const p = play(but({ "check-proposal:1:1": (e) => checked(e, { changes }) }));
+  assert.deepEqual(snapshot(p.state).structure.map((s) => s.changes), [changes]);
+  assert.deepEqual(effect(p.events, "commit-proposal:1:1"), { id: "commit-proposal:1:1", kind: "commit-proposal", result: proposal });
+  assert.equal(count(play(happy), "structure-changed"), 0);
+});
+
+test("proposal-checked, no problems, with items: the run waits for the owner and says so once", () => {
+  const p = play(asks);
+  assert.equal(phase(p), "waiting-for-owner");
+  assert.deepEqual(snapshot(p.state).items, [question, approval].map((i) => ({ ...i, answer: null, answeredBy: null })));
+  assert.equal(notifications(p).length, 1);
+  assert.ok(!requested(p.events).includes("commit-proposal:1:1"));
+  assert.equal(count(p, "structure-changed"), 0);
+});
+
+test("item-answered for an unknown or already answered item is refused, and the first answer stays", () => {
+  const p = step(step(step(play(asks), answer("question:other", "yes")), answer("question:storage", "In memory")), answer("question:storage", "In a file"));
+  assert.equal(refusals(p).length, 2);
+  assert.match(refusals(p)[0]!, /question:other/);
+  assert.equal(snapshot(p.state).items[0]!.answer, "In memory");
+  assert.equal(snapshot(p.state).items[0]!.answeredBy, "owner");
+});
+
+test("the last blocking item is answered as recommended or approved: the proposal is committed", () => {
+  const one = step(play(asks), answer("question:storage", "In memory"));
+  assert.deepEqual(pending(one.state), []);
+  const both = step(one, answer("approval:structure", "approve"));
+  assert.deepEqual(pending(both.state).map((e) => e.id), ["commit-proposal:1:1"]);
+  assert.deepEqual(snapshot(both.state).structure.map((s) => s.changes), [changes]);
+  assert.equal(phase(playOn(both, happy)), "closed");
+});
+
+test("the last blocking item is answered and an answer differs: shape again with every answer as a note", () => {
+  const p = step(step(play(asks), answer("question:storage", "In a file")), answer("approval:structure", "approve"));
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["shape:2:1"]);
+  assert.equal(phase(p), "shaping");
+  assert.equal(count(p, "structure-changed"), 0);
+  const notes = notesOf(p, "shape:2:1");
+  assert.equal(notes.length, 2);
+  assert.match(notes[0]!, /Where should notes be stored\?.*In a file/s);
+  assert.match(notes[1]!, /New part: service.*approve/s);
+});
+
+test("an answer of an earlier round is kept for later sessions, and does not decide a later round", () => {
+  const first = step(step(play(asks), answer("question:storage", "In a file")), answer("approval:structure", "approve"));
+  const second = playOn(first, but({
+    "check-proposal:2:1": (e) => checked(e, { problems: badly }),
+    "check-proposal:2:2": (e) => checked(e, { changes, items: [approval] }),
+  }));
+  assert.match(notesOf(second, "shape:2:2").join("\n"), /In a file.*The test failed/s);
+  assert.equal(phase(second), "waiting-for-owner");
+  const approved = step(second, answer("approval:structure", "approve"));
+  assert.deepEqual(pending(approved.state).map((e) => e.id), ["commit-proposal:2:1"]);
+});
+
+test("proposal-committed: the plan session runs", () => {
+  const p = play(but({ "plan:1": null }));
+  assert.equal(phase(p), "planning");
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["plan:1"]);
+});
+
+test("proposal-committed without a new behaviour: the change closes without a plan", () => {
+  const p = play(but({ "commit-proposal:1:1": (e) => ({ kind: "proposal-committed", effect: e, commit: "c0", behaviours: [] }) }));
+  assert.equal(phase(p), "closed");
+  assert.ok(!requested(p.events).includes("plan:1"));
+});
+
+test("the plan session finished: its plan is checked", () => {
+  assert.deepEqual(effect(play(happy).events, "check-plan:1"), { id: "check-plan:1", kind: "check-plan", result: { tasks } });
+});
+
+test("plan-checked with problems: plan again with the problems as notes, then stop after 3 attempts", () => {
+  const p = play((s, e) => (e.kind === "check-plan" ? { kind: "plan-checked", effect: e.id, problems: badly, tasks: [] } : happy(s, e)));
+  assert.deepEqual(requested(p.events).filter((id) => id.startsWith("plan")), ["plan:1", "plan:2", "plan:3"]);
+  assert.deepEqual(notesOf(p, "plan:2"), ["cli-notes: The test failed"]);
+  assert.equal(phase(p), "stopped");
+  assert.equal(notifications(p).length, 1);
+});
+
+test("plan-checked, no problems: every ready task is prepared", () => {
+  const p = play(but({ "prepare:service-notes:1": null, "prepare:cli-notes:1": null }));
+  assert.equal(phase(p), "building");
+  assert.deepEqual(statusOf(p), [["service-notes", "preparing"], ["cli-notes", "preparing"], ["e2e-notes", "waiting"]]);
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["prepare:service-notes:1", "prepare:cli-notes:1"]);
+});
+
+test("task-prepared: the build session of the current attempt runs", () => {
+  const p = play(but({ "build:cli-notes:1": null }));
+  assert.equal(taskOf(p, "cli-notes").status, "building");
+  assert.deepEqual(effect(p.events, "build:cli-notes:1"), { id: "build:cli-notes:1", kind: "run-session", role: "build", task: "cli-notes", attempt: 1, notes: [] });
+});
+
+test("the build session finished: the task is verified", () => {
+  const p = play(but({ "verify:cli-notes:1": null }));
+  assert.equal(taskOf(p, "cli-notes").status, "verifying");
+  assert.deepEqual(effect(p.events, "verify:cli-notes:1"), { id: "verify:cli-notes:1", kind: "verify-task", task: "cli-notes", result: built });
+});
+
+const risky: Facts = but({ "verify:cli-notes:1": (e) => verified(e, { risks: ["personal data"] }) });
+
+test("task-verified, ok, with risks: two reviews run, and the task is merged after both approve", () => {
+  const waits = play((s, e) => (e.id === "review:cli-notes:1:2" ? null : risky(s, e)));
+  assert.equal(taskOf(waits, "cli-notes").status, "reviewing");
+  assert.ok(!requested(waits.events).includes("merge:cli-notes:1"));
+  assert.match(notesOf(waits, "review:cli-notes:1:1").join("\n"), /personal data/);
+  assert.equal(taskOf(playOn(waits, happy), "cli-notes").status, "merged");
+});
+
+test("a review does not approve: the task is prepared again with the findings of both reviews", () => {
+  const rejects = (what: string) => (e: string) => ended(e, "finished", { approved: false, findings: [{ where: "cli/a.ts", what }] });
+  const p = play((s, e) => (e.id === "review:cli-notes:1:1" ? rejects("No test")(e.id) : e.id === "review:cli-notes:1:2" ? rejects("Bad name")(e.id) : risky(s, e)));
+  assert.deepEqual(notesOf(p, "build:cli-notes:2"), ["cli/a.ts: No test", "cli/a.ts: Bad name"]);
+  assert.equal(requested(p.events).filter((id) => id === "prepare:cli-notes:2").length, 1);
+  assert.equal(phase(p), "closed");
+});
+
+test("one review approves and the other does not: the task is built again", () => {
+  const p = play((s, e) => (e.id === "review:cli-notes:1:1" ? ended(e.id, "finished", { approved: false, findings: badly }) : risky(s, e)));
+  assert.equal(taskOf(p, "cli-notes").attempts, 2);
+});
+
+test("verification is not ok, or the merge is refused: a new attempt starts with the problems as notes", () => {
+  for (const other of [
+    { "verify:cli-notes:1": (e: string) => verified(e, { problems: badly }) },
+    { "merge:cli-notes:1": (e: string): EventData => ({ kind: "merge-refused", effect: e, problems: badly }) },
+  ]) {
+    const p = play(but(other));
+    assert.ok(requested(p.events).includes("prepare:cli-notes:2"));
+    assert.deepEqual(notesOf(p, "build:cli-notes:2"), ["cli-notes: The test failed"]);
+    assert.equal(taskOf(p, "cli-notes").attempts, 2);
+    assert.equal(phase(p), "closed");
+  }
+});
+
+test("a task that fails three times is set aside, and the independent task is still merged", () => {
+  const p = play(alwaysFail("cli-notes"));
+  assert.deepEqual(statusOf(p), [["service-notes", "merged"], ["cli-notes", "set-aside"], ["e2e-notes", "waiting"]]);
+  assert.equal(taskOf(p, "cli-notes").attempts, 3);
+  const item = snapshot(p.state).items[0]!;
+  assert.deepEqual([item.id, item.kind, item.blocks], ["set-aside:cli-notes", "set-aside", false]);
+  assert.match(item.text, /The test failed/);
+  assert.equal(notifications(p).length, 1);
+});
+
+test("only one merge is pending at any time, and a task that is ready waits for its turn", () => {
+  for (const s of statesOf(play(happy).events)) assert.ok(pending(s).filter((e) => e.kind === "merge-task").length <= 1);
+  const p = play(but({ "merge:service-notes:1": null }));
+  assert.deepEqual(statusOf(p).slice(0, 2), [["service-notes", "merging"], ["cli-notes", "to-merge"]]);
+});
+
+test("a refused merge lets the next task merge", () => {
+  const p = play(but({ "merge:service-notes:1": (e) => ({ kind: "merge-refused", effect: e, problems: badly }), "build:service-notes:2": null }));
+  assert.equal(taskOf(p, "cli-notes").status, "merged");
+});
+
+test("task-merged: its behaviours are proven, and each new stand-in is queued once", () => {
+  const standIn: StandIn = { id: "memory-store", behaviours: ["notes.add/1"], insteadOf: "a file store", todo: "Write a file store" };
+  const p = play(but({
+    "verify:service-notes:1": (e) => verified(e, { standIns: [standIn] }),
+    "verify:cli-notes:1": (e) => verified(e, { standIns: [{ ...standIn, behaviours: ["notes.add/3"] }] }),
+    "prepare:e2e-notes:1": null,
+  }));
+  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1", "notes.add/3"]);
+  assert.deepEqual(snapshot(p.state).standIns, [{ ...standIn, behaviours: ["notes.add/1", "notes.add/3"] }]);
+  assert.deepEqual(snapshot(p.state).items.map((i) => [i.id, i.kind, i.blocks]), [["stand-in:memory-store", "stand-in", false]]);
+  assert.match(snapshot(p.state).items[0]!.text, /a file store.*Write a file store/s);
+  assert.equal(count(p, "item-queued"), 1);
+  assert.equal(taskOf(p, "e2e-notes").status, "preparing");
+});
+
+test("a stand-in of a task that was not merged is not in use", () => {
+  const standIn: StandIn = { id: "memory-store", behaviours: ["notes.add/1"], insteadOf: "a file store", todo: "Write a file store" };
+  const p = play(but({ "verify:service-notes:1": (e) => verified(e, { standIns: [standIn] }), "merge:service-notes:1": (e) => ({ kind: "merge-refused", effect: e, problems: badly }) }));
+  assert.deepEqual([snapshot(p.state).standIns, snapshot(p.state).items], [[], []]);
+});
+
+test("every task is merged: the change closes", () => {
+  const p = play(but({ "close:1": null }));
+  assert.equal(phase(p), "closing");
+  assert.deepEqual(pending(p.state), [{ id: "close:1", kind: "close-change" }]);
+});
+
+test("change-closed: the phase is closed and the owner is told", () => {
+  const p = play(happy);
+  assert.equal(phase(p), "closed");
+  assert.equal(notifications(p).length, 1);
+});
+
+test("close-refused: the owner sees the reasons and can try again", () => {
+  const refuses = (e: string): EventData => ({ kind: "close-refused", effect: e, problems: [{ where: "README.md", what: "The file has changes that are not committed" }] });
+  const p = play(but({ "close:1": refuses }));
+  assert.equal(phase(p), "waiting-for-owner");
+  const item = snapshot(p.state).items[0]!;
+  assert.deepEqual([item.blocks, item.options], [true, ["try again"]]);
+  assert.match(item.text, /README\.md.*not committed/);
+  assert.equal(notifications(p).length, 1);
+
+  const other = step(p, answer(item.id, "later"));
+  assert.match(refusals(other)[0]!, /try again/);
+  const again = step(other, answer(item.id, "try again"));
+  assert.equal(phase(again), "closing");
+  assert.deepEqual(pending(again.state), [{ id: "close:2", kind: "close-change" }]);
+  assert.equal(phase(playOn(again, happy)), "closed");
+});
+
+test("an interrupted session does not use an attempt", () => {
+  const { events, state } = play(interruptOnce("build:cli-notes:1"));
+  assert.ok(requested(events).includes("build:cli-notes:1:r1"));
+  assert.ok(!requested(events).includes("prepare:cli-notes:2"));
+  assert.equal(snapshot(state).tasks.find((t) => t.id === "cli-notes")!.attempts, 1);
+});
+
+test("a session of every role starts again after an interruption, with the same notes", () => {
+  for (const id of ["shape:1:1", "plan:1", "build:e2e-notes:1", "review:cli-notes:1:2"]) {
+    const p = play((s, e) => (e.id === id || e.id === `${id}:r1` ? ended(e.id, "interrupted") : risky(s, e)));
+    assert.equal(phase(p), "closed");
+    assert.deepEqual({ ...effect(p.events, `${id}:r2`), id }, effect(p.events, id));
+  }
+});
+
+test("a session failed, was stopped or gave no usable result: this counts as a failed attempt", () => {
+  for (const fact of [
+    (e: string) => ended(e, "failed", null, "It crashed"),
+    (e: string) => ended(e, "stopped", null, "It crashed"),
+    (e: string) => failed(e, "It crashed"),
+  ]) {
+    const p = play(but({ "shape:1:1": fact, "plan:1": fact, "build:cli-notes:1": fact }));
+    for (const id of ["shape:1:2", "plan:2", "build:cli-notes:2"]) assert.match(notesOf(p, id).join("\n"), /It crashed/);
+    assert.equal(phase(p), "closed");
+  }
+  const p = play(but({ "build:cli-notes:1": (e) => ended(e, "finished", { summary: 1 }) }));
+  assert.equal(taskOf(p, "cli-notes").attempts, 2);
+});
+
+test("effect-failed counts as a failed attempt of its step", () => {
+  const fails = (e: string) => failed(e, "The disk is full");
+  const cases: [string, string][] = [
+    ["check-proposal:1:1", "shape:1:2"], ["commit-proposal:1:1", "commit-proposal:1:2"], ["check-plan:1", "plan:2"],
+    ["prepare:cli-notes:1", "prepare:cli-notes:2"], ["verify:cli-notes:1", "prepare:cli-notes:2"], ["merge:cli-notes:1", "prepare:cli-notes:2"],
+    ["review:cli-notes:1:1", "prepare:cli-notes:2"],
+  ];
+  for (const [id, next] of cases) {
+    const p = play((s, e) => (e.id === id ? fails(e.id) : risky(s, e)));
+    assert.ok(requested(p.events).includes(next), `${id} -> ${next}`);
+    assert.equal(phase(p), "closed", id);
+  }
+  const close = play(but({ "close:1": fails }));
+  assert.equal(phase(close), "waiting-for-owner");
+  assert.match(snapshot(close.state).items[0]!.text, /The disk is full/);
+});
+
+test("a proposal that can't be committed three times stops the run", () => {
+  const p = play((s, e) => (e.kind === "commit-proposal" ? failed(e.id, "The disk is full") : happy(s, e)));
+  assert.equal(requested(p.events).filter((id) => id.startsWith("commit-proposal")).length, 3);
+  assert.equal(phase(p), "stopped");
+  assert.match(notifications(p)[0]!, /The disk is full/);
+});
+
+test("a harness that can't be waited for counts as a failed attempt of the session", () => {
+  const p = play((s, e) => (e.id === "build:cli-notes:1" ? ended(e.id, "interrupted") : e.kind === "wait-for-harness" ? failed(e.id, "Not installed") : happy(s, e)));
+  assert.match(notesOf(p, "build:cli-notes:2").join("\n"), /Not installed/);
+});
+
+test("a notification that fails changes nothing", () => {
+  const p = play((s, e) => (e.kind === "notify" ? failed(e.id, "No browser") : happy(s, e)));
+  assert.deepEqual([phase(p), pending(p.state)], ["closed", []]);
+});
+
+test("a repeated fact changes nothing", () => {
+  const before = play(but({ "prepare:e2e-notes:1": null }));
+  const merged = before.events.find((e) => e.kind === "task-merged")!;
+  const state = apply(before.state, 999, merged);
+  assert.deepEqual(decide(state, merged), { events: [], effects: [] });
+  assert.deepEqual(snapshot(state), snapshot(before.state));
+});
+
+test("a fact that does not fit its effect is ignored, and the effect stays pending", () => {
+  const p = step(step(start, request), { kind: "task-merged", effect: "shape:1:1", commit: "x" });
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["shape:1:1"]);
+});
+
+test("the snapshot adds up tokens for each role and task", () => {
+  const { tokens } = snapshot(play(interruptOnce("build:cli-notes:1")).state);
+  assert.deepEqual(tokens.find((t) => t.role === "build" && t.task === "cli-notes"), { role: "build", task: "cli-notes", tokens: 200 });
+  assert.deepEqual(tokens.find((t) => t.role === "shape"), { role: "shape", task: null, tokens: 100 });
+});
+
+test("the snapshot remembers when somebody last looked", () => {
+  const p = step(play(but({ "check-proposal:1:1": (e) => checked(e, { changes }) })), { kind: "viewer-looked", by: "owner" });
+  assert.equal(snapshot(p.state).lookedAt, p.events.length);
+  assert.ok(snapshot(p.state).structure[0]!.seq < p.events.length);
+  assert.equal(p.events[snapshot(p.state).structure[0]!.seq - 1]!.kind, "structure-changed");
+});
