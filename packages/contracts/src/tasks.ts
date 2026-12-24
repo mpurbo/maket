@@ -1,0 +1,24 @@
+import { z } from "zod";
+import { ProblemSchema } from "./description.ts";
+
+export const TaskSchema = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  part: z.string().nullable(),
+  behaviours: z.array(z.string()),
+  paths: z.array(z.string()),
+  needs: z.array(z.string()),
+  steps: z.int(),
+});
+export type Task = z.infer<typeof TaskSchema>;
+
+export const StandInSchema = z.strictObject({
+  id: z.string(),
+  behaviours: z.array(z.string()),
+  insteadOf: z.string(),
+  todo: z.string(),
+});
+export type StandIn = z.infer<typeof StandInSchema>;
+
+export const VerifyReportSchema = z.strictObject({ ok: z.boolean(), problems: z.array(ProblemSchema), proven: z.array(z.string()) });
+export type VerifyReport = z.infer<typeof VerifyReportSchema>;

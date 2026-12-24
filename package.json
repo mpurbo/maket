@@ -1,0 +1,16 @@
+{
+  "name": "maket",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@9.14.2",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test \"packages/**/*.test.ts\" \"adapters/**/*.test.ts\"",
+    "types": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^7.1.2"
+  }
+}
