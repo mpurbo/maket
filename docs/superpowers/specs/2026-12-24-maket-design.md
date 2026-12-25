@@ -266,7 +266,7 @@ Code detects the first three. For the last one, an agent that did not make the c
 
 **Risk areas** at the start are sign-in and permissions, money, personal data, data migrations, deletion, contracts, and secrets. A project can edit the list.
 
-**Harm is prevented by missing access, not by instructions to the model.** Sessions run without deployment credentials or payment keys. A task that spends money gets a key only after the owner approves an amount. Section 14 describes the separate account that everything runs in.
+**Harm is prevented by missing access, not by instructions to the model.** Sessions run without deployment credentials or payment keys. A task that spends money gets a key only after the owner approves an amount. Section 14 describes the separate account that Maket should run in, and what is lost without it.
 
 **Stand-ins.** A stand-in is registered with an id, the behaviours it affects and the queue item that will replace it. It is used through the same interface as the real thing. A feature that uses one is shown as "works with a stand-in", never as done, and the release check fails while one is in use.
 
@@ -427,7 +427,7 @@ So the engine relies on none of the optional ones:
 
 - it validates every result against the schema itself, and asks once for a repair;
 - it enforces time and spending limits itself by stopping the session;
-- it accepts a harness without its own sandbox only inside the separate account of section 14;
+- it accepts a harness without its own sandbox, and never counts on a sandbox to protect the owner's files. The separate account of section 14 does that;
 - it treats cost as optional and tokens as the common measure.
 
 **Sign-in.** The adapter uses the sign-in that already exists in the harness. Maket never sees or stores it. A subscription or an API key is a setting, with a spending limit for a key. Today `claude -p` counts against plan limits. Anthropic planned to change that in June 2026 and paused the change, so nothing outside the adapter may assume it.
@@ -480,7 +480,22 @@ Each is its own project, designed separately. The order is a proposal. **[call]*
 
 ## 14. Running on the owner's Mac
 
-**A separate macOS account runs Maket. [owner]** Agents write tests and build scripts, and Maket runs them. Claude Code's sandbox covers only its own shell commands. In a separate account, the owner's passwords, keys and files are out of reach.
+**A separate macOS account is the recommended place for Maket. Whoever installs Maket decides. [owner]** Agents write tests and build scripts, and Maket runs them. Claude Code's sandbox covers only its own shell commands. In a separate account, the owner's passwords, keys and files are out of reach, as long as the owner's home folder is closed to other accounts.
+
+Maket also works in the owner's own account. It does not refuse that, and it does not check it. **The documentation warns instead [owner]:** the README shows both choices and what the second one risks, before the first command that starts an agent.
+
+| | Separate account | The owner's own account |
+|---|---|---|
+| Files, passwords and keys | Out of reach | Within reach of every program that an agent writes |
+| Sign-ins to git and other services | Not there, so nothing can be published | Can be used by those programs |
+| Copy of the main branch in a shared folder | Yes | Not needed. The owner reads the project itself |
+| Switching accounts | For setup, for sign-in and to look at the simulator | Never |
+
+So the shared folder is a setting, and without it there is no copy. Nothing else in Maket depends on the choice. **[call]**
+
+**A sandbox does not replace the separate account.** This was tried on 2026-12-25 with the sandbox of macOS. Shell commands could not read the home folder, and Swift tests on the Mac worked. Tests in the simulator did not finish. A program in the simulator could read and write the home folder, although the command that started it could not, because the simulator does not run inside the sandbox of that command. A virtual machine would protect the files without a second account. This was not tried.
+
+The rest of this section describes the separate account.
 
 ```mermaid
 %%{init:{'theme':'base','themeVariables':{'primaryTextColor':'#1e293b','lineColor':'#475569','edgeLabelBackground':'#ffffff','tertiaryTextColor':'#1e293b'}}}%%
@@ -518,7 +533,7 @@ flowchart LR
 - Restarting the Mac also stops the run. After a restart, signing in to the Maket account once starts the engine again, and the run continues.
 - The owner reads the status, answers the queue and approves structures in a browser in their own account. No switching is needed.
 - Notifications come from that browser page, because notifications of a background account may not appear on the owner's screen.
-- When a change closes, the engine copies the main branch to a shared folder. The owner reads and runs the product from there. Nothing goes from that folder back to Maket.
+- When a change closes, the engine copies the main branch to the shared folder that the owner has set. The owner reads and runs the product from there. Nothing goes from that folder back to Maket.
 - Switching is needed only for the first setup, for signing in to Claude Code again, and for looking at the simulator that Maket itself uses.
 
 **Without a network, or with the lid closed**
@@ -568,6 +583,7 @@ While the lid is open, Maket keeps the Mac from sleeping only when it has power.
 | The scanner misses a connection, or can't read a language | The first page says what is not checked. Contract examples are replayed, and each miss becomes a test case for the scanner |
 | Mobile builds are slow or difficult to run unattended | The engine runs builds outside the agent's session. Phones are a queued human check |
 | The laptop is often closed, so runs take longer than expected | The first page shows how long the run worked and how long it was stopped, and why |
+| A program that an agent wrote damages the owner's files or publishes them | A separate account is recommended, and the README says what the owner's own account risks |
 | Too much design before anything runs | The first milestone runs end to end on a very small project |
 
 ## 18. Left to the builder

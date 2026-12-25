@@ -22,6 +22,34 @@ Maket is at **milestone 1**. Every module exists in its smallest useful form, an
 pnpm install
 ```
 
+## Choose where Maket runs: a separate account or your own
+
+Agents write tests and build scripts, and Maket runs them for hours while nobody watches. You decide in which macOS account that happens. Maket works in the same way in both, and it does not check which one you use.
+
+| | A separate macOS account (recommended) | Your own account |
+|---|---|---|
+| Your files, passwords and keys | Out of reach, when your home folder is closed to other accounts | Every program that an agent writes can read, change and delete them |
+| Your sign-ins, for example to git or a cloud | Not there, so nothing can be published | Every program that an agent writes can use them |
+| A serious mistake, such as a test that deletes the wrong folder | Harms only the work of Maket | Can harm everything that you own |
+| Effort | About an hour to set up. You switch accounts now and then | None |
+
+> **Warning about your own account.** Nothing protects your files there. Instructions to an agent are not protection, and neither is the sandbox of an agent. The sandbox of Claude Code covers its shell commands, but not the tests and builds that Maket starts. Programs in the iOS simulator run outside such a sandbox: in a test, one of them read and wrote files in the home folder, although the command that started it was not allowed to.
+
+**If you use your own account,** do it only on a computer that holds nothing that you must not lose or make public. Before you start:
+
+- make a backup, and disconnect it;
+- remove the keys and sign-ins that the product does not need, first of all those that can publish or spend money.
+
+**If you use a separate account,** make it a standard account and not an administrator, and do not add your keys or sign-ins to it. Close your own home folder once, from your own account. macOS lets other accounts of the same Mac look into it, and only some folders, such as Documents, are closed:
+
+```bash
+chmod 700 ~
+```
+
+Part 5 of [RUNBOOK.md](RUNBOOK.md) describes the setup and four tests. A virtual machine can also protect your files without a second account, but nobody has tried Maket in one.
+
+The example below plays a script and starts no agent, so you can run it in your own account.
+
 ## Run the example
 
 The example project `notes` is a small service that keeps notes, and a command line tool that talks to it. The script in `examples/notes/script.ts` plays the agent.

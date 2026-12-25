@@ -8,7 +8,7 @@ Follow the parts in order. Each part says what to do, what you should see, and w
 | 2 | Build milestone 1 | Claude, in three sessions |
 | 3 | Try it and write down what you think | you, about 30 minutes |
 | 4 | Finish milestone 1 | you, about 10 minutes |
-| 5 | Create and test the separate macOS account | you, about 1 hour |
+| 5 | Create and test the separate macOS account (recommended) | you, about 1 hour |
 | 6 | The steps that every later milestone follows | read once, then use for parts 7 to 12 |
 | 7 | Milestone 2: the real Claude Code | Claude, with your review |
 | 8 | Milestone 3: pages that people can read | Claude, with your review, and one other engineer |
@@ -22,6 +22,8 @@ Parts 8 to 13 are less exact than parts 1 to 5, because each plan depends on wha
 
 **The new macOS account is needed from part 5 on, not earlier.** Milestone 1 uses a scripted fake in place of a real agent, so it runs in your own account.
 
+**This runbook uses two accounts.** Maket also works in one. Read the warning in `README.md`, under "Choose where Maket runs", before you decide. If you use one account, skip part 5 and read "the Maket account" as "your own account" in the later parts.
+
 - Design: `docs/superpowers/specs/2026-12-24-maket-design.md`
 - Plan: `docs/superpowers/plans/2026-12-24-milestone-1.md`
 
@@ -29,7 +31,7 @@ Parts 8 to 13 are less exact than parts 1 to 5, because each plan depends on wha
 
 ## Part 1: Prepare
 
-**1.1 Ask now whether you may add a macOS account.** If an organisation manages this Mac, ask its IT team if you may add a standard (not administrator) account that runs a coding agent for days. The answer can take time, and part 5 needs it. If the answer is no, continue with parts 2 to 4 and tell Claude in part 5. The design then needs another way to protect your files, such as another Mac.
+**1.1 Ask now whether you may add a macOS account.** If an organisation manages this Mac, ask its IT team if you may add a standard (not administrator) account that runs a coding agent for days. The answer can take time, and part 5 needs it. If the answer is no, continue with parts 2 to 4. Then choose: another Mac, a virtual machine, or your own account with the warning in `README.md`. Tell the session that plans milestone 2 what you chose.
 
 **1.2 Check the repository.**
 
@@ -200,6 +202,8 @@ Then open the Actions tab of the repository on GitHub. The check must be green o
 
 ## Part 5: The separate macOS account
 
+**If you use one account, skip this part.**
+
 **When:** after part 4, and with permission from 1.1. Do it before milestone 2 is planned, because the plan needs the results of 5.4.
 
 **5.1 Create it.** In System Settings, open Users & Groups and add a user:
@@ -209,6 +213,13 @@ Then open the Actions tab of the repository on GitHub. The check must be green o
 - A password that you use nowhere else.
 
 In Control Center settings, turn on Fast User Switching. Then you can change accounts without signing out.
+
+**Close your own home folder.** macOS lets the other accounts of a Mac look into it. Only some folders, such as Documents, are closed, and a folder that you made yourself, such as `~/git`, is usually open. In your own account:
+
+```bash
+chmod 700 ~
+ls -ld ~          # expect: a line that starts with drwx------
+```
 
 **5.2 Sign in to it once and set it up.**
 
@@ -242,7 +253,7 @@ curl http://localhost:8123                # expect: Hello from the Maket account
 
 *Test C: do iOS builds work there?* Needed only if your product has an iOS app. In the Maket account, open Xcode, create a new empty app and run it in the simulator. Switch to your own account, wait 5 minutes, switch back, and check that the app still runs.
 
-*Test D: are your files protected?* In the Maket account, run `ls /Users/<your account name>/Documents`. Expect "Permission denied" or "Operation not permitted". Then run `ls -l /Users/<your account name>` and check that no private folder is listed as readable for everyone.
+*Test D: are your files protected?* In the Maket account, run `ls /Users/<your account name>` and `ls /Users/<your account name>/git`. Expect "Permission denied" both times. If you see a list of files, do the `chmod` of 5.1 again. The two accounts still share the network of the Mac, so a database or server without a password in your own account can be reached from the Maket account.
 
 Stop both commands of test A with Ctrl+C, and delete `/Users/Shared/maket-test.txt`.
 
@@ -339,7 +350,7 @@ Use the commands of part 4 with the new branch name. Then check that the Actions
 
 ### Step 7: Update the Maket account
 
-From milestone 2 on, Maket runs in the separate account, from its own clone. The repository is public, so the clone needs no sign-in: `git clone https://github.com/mpurbo/maket.git`.
+From milestone 2 on, Maket runs in the separate account, from its own clone. If you use one account, make a second clone for this, so that a session that changes Maket never changes the Maket that is running. The repository is public, so the clone needs no sign-in: `git clone https://github.com/mpurbo/maket.git`.
 
 **Update only when no change is active in any project.** Stop Maket, run `git pull` and `pnpm install --frozen-lockfile`, and start it again. An update in the middle of a change can stop that change.
 
@@ -349,7 +360,7 @@ The milestone table does not mention these parts of the design. The last column 
 
 | Requirement | Design section | Milestone |
 |---|---|---|
-| Copy the main branch to the shared folder when a change closes | 14 | 2 |
+| Copy the main branch to the shared folder when a change closes, if the owner has set such a folder | 14 | 2 |
 | No new session when the battery is low | 14 | 2 |
 | Rules for new packages: normal registries, no install scripts, a log | 14 | 2 |
 | The coverage list: every requirement of a source document is kept, deferred or dropped with a reason | 4.1 | 3 |
@@ -364,7 +375,7 @@ The milestone table does not mention these parts of the design. The last column 
 
 ## Part 7: Milestone 2, with the real Claude Code
 
-**Before you plan:** parts 4 and 5 are finished, and `docs/feedback/account-tests.md` exists.
+**Before you plan:** parts 4 and 5 are finished, and `docs/feedback/account-tests.md` exists. If you use one account, the file says only that.
 
 **Plan it** with step 1 of part 6 and this text:
 
@@ -377,7 +388,8 @@ Plan milestone 2 of Maket. Follow part 6, step 1, and part 7 of RUNBOOK.md.
 - First, experiments for the facts under "To confirm in the first week" in sections 9 and 14 of the design. Use the results in `docs/feedback/account-tests.md`.
 - Claude Code as a real harness. It passes the same conformance suite as the fake one.
 - Lost network, sleep, and usage limits. None of them counts as a failed attempt.
-- The steps to install and start Maket in the separate account, written in this runbook.
+- The steps to install and start Maket, written in `README.md` for both choices: a separate account, and your own account. The warning stays before the first command that starts an agent.
+- Nothing in Maket that needs a second account. The shared folder is a setting.
 - One real run of the example project `notes`, without the script, and with a limit on spending.
 
 **Try it in the Maket account.** Open the page from your own account.
