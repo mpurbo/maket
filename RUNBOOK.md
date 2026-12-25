@@ -354,7 +354,7 @@ The milestone table does not mention these parts of the design. The last column 
 | Rules for new packages: normal registries, no install scripts, a log | 14 | 2 |
 | The coverage list: every requirement of a source document is kept, deferred or dropped with a reason | 4.1 | 3 |
 | The answers "you didn't need to tell me" and "you should have told me" | 7 | 3 |
-| Import readers for languages other than TypeScript | 6 | 4 |
+| The import check for languages other than TypeScript | 6 | 4 |
 | Comparing a change with the owner's earlier answers and rules | 7 | 4 |
 | Queued human checks, with screenshots for visual design | 5, 7 | 4 |
 | Approving an amount before a task may spend money | 7 | 4 |
@@ -425,18 +425,17 @@ Put the marked words and sentences in the feedback. Add a word to the word list 
 
 ## Part 9: Milestone 4, the full build loop
 
-**Before you plan:** decide which programming languages the first real product will use, for all of its parts. Your private notes propose them. Maket reads the imports of TypeScript only, and each other language needs its own reader. You have two choices:
+**Before you plan:** decide which programming languages the first real product will use, for all of its parts. Your private notes hold the choice. For each language other than TypeScript, the plan must answer three questions:
 
-| Choice | Result |
-|---|---|
-| Decide the app framework now (recommended) | Milestone 4 builds the reader. Maket can find forbidden imports in the first product |
-| Let the first run ask you | The page shows "imports not checked" for those parts until a reader exists |
+1. **Can the test command write a JUnit report in which the name of each test holds the id of the behaviour?** Without this, Maket refuses every task in that language.
+2. **Who refuses a forbidden import, the compiler or Maket?** When the modules of a part are separate packages, some compilers do it already. Then Maket only needs to read which dependencies are declared. Without any check, the page says "imports not checked" and the run continues.
+3. **How long does the test command take when nothing is built yet?** Each task works in its own folder, and the limit for a command is 10 minutes.
 
 Tell the planning session only the names of the languages.
 
 **Plan it** with the text of step 1. This milestone is large, so expect two plans. A good division is:
 
-- **4a, changes to the structure:** structural changes during a run, merge groups, contract compatibility, import readers.
+- **4a, changes to the structure:** structural changes during a run, merge groups, contract compatibility, the import check for each language of the first product, a behaviour that belongs to several parts.
 - **4b, quality and endings:** sampled and double reviews, splitting a task, proofs for setup and restructuring tasks, human checks, approval of spending, closing without unfinished tasks, the release check.
 
 **The plan must contain** a second example project with at least three parts, and one scripted case for each new rule. For example: a task that needs a changed contract, a test that was made weaker, a task that fails three times, and a merge that breaks another part.
@@ -471,7 +470,7 @@ The cost of two requests is that you may have to approve the structure twice.
 **10.1 Prepare the Maket account.**
 
 - Update Maket (part 6, step 7).
-- Install what the product needs. For an app: Xcode with a simulator, and Android Studio with an emulator. Accept the Xcode licence from your own account, because it needs an administrator.
+- Install what the product needs. For an iOS app: Xcode with a simulator. For an Android app: Android Studio with an emulator. Accept the Xcode licence from your own account, because it needs an administrator.
 - Set the name and email for commits: `git config --global user.name "<your name>"` and `git config --global user.email <your personal address>`.
 - If the product needs Docker, run it inside the Maket account. Don't use the Docker of your own account, because its containers can read your files.
 
@@ -504,7 +503,7 @@ The rule of part 6, step 7 has one exception here: a fix may be needed while a c
 | Do this | It must be true |
 |---|---|
 | Use the app in the simulator | The path of request 1 works from start to finish |
-| Look at the Android build | It succeeded, and no person helped |
+| Look at the builds of the app | They succeeded, and no person helped |
 | Read the page of each part and contract | You still agree with the structure. If not, change it now, while the product is small |
 | Read the health page | You can say how many tokens one task costs. Compare this with the limits of your Claude subscription before you start the larger request |
 
@@ -521,7 +520,7 @@ While request 2 runs, do each of these once:
 
 **10.8 It is finished when:**
 
-- the first user journey works in the iOS simulator, and the Android build succeeds;
+- the first user journey works in the simulator of the first platform;
 - the page lists every stand-in that is still in use;
 - you can follow the guide in your own account and run the product;
 - the description has fewer words than the code (test S8). Run this in the product, with the folder of the requirements in place of `context`:
@@ -548,6 +547,7 @@ git ls-files -z -- ':!maket' ':!context' ':!*lock*' ':!*.png' ':!*.jpg' | xargs 
 | Bring in the feature as a request | Only the pages and parts that it concerns change. Check with `git diff --stat <commit before> main`. This is test S2 |
 | Report the defect | There is a new test that failed before the fix. The description did not change |
 | Ask for something that contradicts an earlier decision | Maket asks you before it builds |
+| If the product has a second platform, ask for its app | Maket asks you to approve one new top-level part. The contracts and the other parts stay the same |
 
 ---
 

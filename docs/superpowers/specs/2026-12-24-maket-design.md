@@ -455,7 +455,7 @@ New projects start with the same principles as default rules that can be edited:
 
 | # | Test | Passes when |
 |---|---|---|
-| S1 | The first user journey of a private product with a mobile app, a backend and a content pipeline, all in one repository | It runs unattended after the structure is approved. It continues by itself after a forced restart, a lost network, a closed lid and a usage limit. It ends with the app working in the iOS simulator, a successful Android build, and a list of the stand-ins in use |
+| S1 | The first user journey of a private product with a mobile app, a backend and a content pipeline, all in one repository | It runs unattended after the structure is approved. It continues by itself after a forced restart, a lost network, a closed lid and a usage limit. It ends with the app working in the iOS simulator and a list of the stand-ins in use. The Android app follows later as its own part |
 | S2 | A small feature of the same product, left out of S1 and brought in later as a change | Only the affected pages and parts change |
 | S3 | Adopt the meeting-rooms code with all HSDD documents removed | It finds the same top-level parts and the same contracts between them. Differences are listed and explained, and the owner judges the list |
 | S4 | The owner opens the first page after a day away | In five minutes and without reading code, they can say which parts exist, what passes between them, and what changed. The owner judges this |
