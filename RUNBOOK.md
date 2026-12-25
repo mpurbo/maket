@@ -173,6 +173,8 @@ node packages/cli/src/main.ts change ~/tmp/maket-notes examples/notes/request.md
 3. What did you look for and not find?
 4. Open `maket/description/system.md`. Does it explain Maket to somebody new?
 
+**Who reads this file:** the session that plans the next milestone (part 6, step 1). Until then nobody uses it. That session must say what it does with each remark. If a remark contradicts the design, it proposes a change of the design to you before it plans.
+
 **Stop here if the page confuses you.** Tell Claude before you go on. The later milestones build on this page.
 
 ---
@@ -186,11 +188,24 @@ Create docs/open-points.md. Read `git show 9ef1d42:.superpowers/sdd/2026-12-24-m
 Copy every open question, known limit and note for a later milestone, in plain words. Leave out what the code has solved since then. Commit it. Do not push.
 ```
 
+**Then answer the questions in it.** The file starts with "Questions for the owner". Write your answers yourself, in the file, in a new section directly below the questions. Use the same numbers:
+
+```text
+## Answers of the owner
+
+1. Yes, acceptable until milestone 4.
+2. ...
+```
+
+You need no session for this. If you don't understand a question, or want a recommendation, ask a session first: `Explain question 2 in docs/open-points.md in plain words, and recommend an answer. Do not change any file.` Write "no opinion" when you don't care. The planning session then decides, and tells you what it decided.
+
+**Who reads the answers:** also the session that plans the next milestone (part 6, step 1).
+
 Then merge:
 
 ```bash
 cd ~/git/maket
-git add docs/feedback && git commit -m "docs: feedback on milestone 1"
+git add docs/feedback docs/open-points.md && git commit -m "docs: feedback and answers on milestone 1"
 git switch main && git merge --ff-only milestone-1
 pnpm test
 git push origin main
@@ -263,6 +278,14 @@ Stop both commands of test A with Ctrl+C, and delete `/Users/Shared/maket-test.t
 
 ## Part 6: The steps that every later milestone follows
 
+**You tell the next milestone what you want in two files,** and step 1 reads both:
+
+| File | What you write there | When |
+|---|---|---|
+| `docs/feedback/milestone-<number>.md` | What you saw when you tried the milestone, and what confused you | Step 5 |
+| `docs/open-points.md` | Your answers to "Questions for the owner", and your wishes | Step 5 |
+
+
 A milestone has seven steps. Parts 7 to 12 say only what is different for each one.
 
 ```text
@@ -286,7 +309,8 @@ Milestone 2 is part 7, milestone 3 is part 8, milestone 4 is part 9, milestone 5
 - If the feedback contradicts the design, propose the change of the design first and wait for the owner. Then plan.
 - Use superpowers:writing-plans. Start the plan with two lists:
   1. **Every requirement of the design that is not built yet,** with the milestone that will build it. No requirement may be without a milestone.
-  2. **Every open point,** with one of: solved in this milestone, later (which one), or dropped (why).
+  2. **Every open point, every answer of the owner and every remark in `docs/feedback`,** with one of: solved in this milestone, later (which one), or dropped (why).
+- When a question for the owner has no answer yet, ask it before you plan.
 - When the plan depends on a fact that nobody has tested, the first task tests it with a small experiment.
 - Automatic tests use only the fake harness. A task that uses a real agent states the most it may spend, in tokens or money.
 - The new version must open a project that the previous version made, or the plan says how to convert it.
@@ -336,7 +360,9 @@ Each part below says what to try and what must be true. Do it yourself. A sessio
 
 ### Step 5: Write feedback
 
-Write `docs/feedback/milestone-<number>.md` with the four questions of part 3. Then choose:
+Write `docs/feedback/milestone-<number>.md` with the four questions of part 3. Then answer the new questions in `docs/open-points.md`, as in part 4. The next planning session reads both files.
+
+Then choose:
 
 | What you found | What to do |
 |---|---|
