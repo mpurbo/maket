@@ -467,3 +467,71 @@ test("a runner that is stopped records nothing more, and the next one completes 
   assert.equal(phase(second), "closed");
   assert.ok(existsSync(m.repo));
 });
+
+test("a session that is being prepared when the runner stops does not start", async () => {
+  let prepared = (): void => {};
+  let asked = (): void => {};
+  const waits = new Promise<void>((done) => (prepared = done));
+  const preparing = new Promise<void>((done) => (asked = done));
+  const m = memory({
+    ports: ({ ports, requests }) => ({
+      workspace: {
+        ...ports.workspace,
+        changeDir: async () => {
+          // The planning session asks for this folder last, before its prompt is written.
+          if (requests.length > 0 && phase(runner) === "planning") {
+            asked();
+            await waits;
+          }
+          return ports.workspace.changeDir();
+        },
+      },
+    }),
+  });
+  const runner = runnerFor(m, { sessionMs: 200 });
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+  await preparing;
+  await runner.stop();
+  prepared();
+  await runner.idle();
+  assert.deepEqual(m.requests.map((r) => r.id).filter((id) => id === "plan:1"), []);
+});
+
+test("a session that has not said yet that it started is stopped with the runner", async () => {
+  let begin = (): void => {};
+  let ran = (): void => {};
+  const begins = new Promise<void>((done) => (begin = done));
+  const running = new Promise<void>((done) => (ran = done));
+  const stopped: string[] = [];
+  const m = memory({
+    ports: ({ ports }) => ({
+      harness: {
+        ...ports.harness,
+        plan: {
+          ...ports.harness.plan,
+          run: async function* () {
+            ran();
+            await begins;
+            yield { kind: "started", session: "plan:1" };
+            while (stopped.length === 0) await new Promise((done) => setTimeout(done, 5));
+            yield { kind: "ended", outcome: "stopped" };
+          },
+          stop: async (id) => void stopped.push(id),
+        },
+      },
+    }),
+  });
+  const runner = runnerFor(m, { sessionMs: 200 });
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+  await running;
+  const stopping = runner.stop();
+  begin();
+  await stopping;
+  assert.deepEqual(stopped, ["plan:1"]);
+});

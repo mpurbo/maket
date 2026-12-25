@@ -80,7 +80,7 @@ export const createRunner = (o: Options): Runner => {
     d.kind === "proposal-committed" || (d.kind === "phase-changed" && (d.phase === "shaping" || d.phase === "closed")))?.data;
 
   const shell: Shell = {
-    ports, repo, limits: { ...defaults, ...o.limits }, running: new Map(), signal: stopping.signal,
+    ports, repo, limits: { ...defaults, ...o.limits }, running: new Set(), signal: stopping.signal,
     state: () => state,
     isOpen: () => lastTurn()?.kind === "proposal-committed",
     required: () => {
@@ -176,7 +176,8 @@ export const createRunner = (o: Options): Runner => {
     halted = "Maket is stopping.";
     stopping.abort();
     await queue;
-    await Promise.allSettled([...shell.running].map(([session, harness]) => harness.stop(session)));
+    // A session that has not said yet that it started is stopped when it does.
+    await Promise.allSettled([...shell.running].map(async ({ session, harness }) => (session === null ? undefined : harness.stop(session))));
     const ended = async (): Promise<void> => {
       while (shell.running.size > 0) await sleep(10);
     };
