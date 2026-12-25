@@ -9,7 +9,8 @@ Follow the parts in order. Each part says what to do, what you should see, and w
 | 3 | Try it and write down what you think | you, about 30 minutes |
 | 4 | Finish milestone 1 | you, about 10 minutes |
 | 5 | Create and test the separate macOS account (recommended) | you, about 1 hour |
-| 6 | The steps that every later milestone follows | read once, then use for parts 7 to 12 |
+| 6 | The steps that every later milestone follows | read once, then use for parts 6b to 12 |
+| 6b | Milestone 1b: a page that is clear | Claude, with your review of mock-ups first |
 | 7 | Milestone 2: the real Claude Code | Claude, with your review |
 | 8 | Milestone 3: pages that people can read | Claude, with your review, and one other engineer |
 | 9 | Milestone 4: the full build loop | Claude, with your review |
@@ -286,7 +287,7 @@ Stop both commands of test A with Ctrl+C, and delete `/Users/Shared/maket-test.t
 | `docs/open-points.md` | Your answers to "Questions for the owner", and your wishes | Step 5 |
 
 
-A milestone has seven steps. Parts 7 to 12 say only what is different for each one.
+A milestone has seven steps. Parts 6b to 12 say only what is different for each one.
 
 ```text
 1 plan  ->  2 you review the plan  ->  3 build  ->  4 you try it  ->  5 write feedback  ->  6 merge  ->  7 update the Maket account
@@ -300,7 +301,7 @@ Start a session with the command of part 2. Paste this, with the right numbers:
 Plan milestone 3 of Maket. Follow part 6, step 1, and part 8 of RUNBOOK.md.
 ```
 
-Milestone 2 is part 7, milestone 3 is part 8, milestone 4 is part 9, milestone 5 is part 11, and milestone 6 is part 12.
+Milestone 1b is part 6b, milestone 2 is part 7, milestone 3 is part 8, milestone 4 is part 9, milestone 5 is part 11, and milestone 6 is part 12.
 
 **Rules for the planning session:**
 
@@ -399,9 +400,62 @@ The milestone table does not mention these parts of the design. The last column 
 
 ---
 
+## Part 6b: Milestone 1b, a page that is clear
+
+The owner tried milestone 1 and found the page confusing (`docs/feedback/milestone-1.md`). In milestone 2 you judge the work of a real agent through this page, so it is repaired first. This milestone uses only the fake harness.
+
+**When:** after part 4. It does not need the separate account, so you can do it while you wait for part 5.
+
+**Before you start:** your answers are in `docs/open-points.md`.
+
+**6b.1 Design it.** Start a session with the command of part 2, and paste:
+
+```text
+Design milestone 1b of Maket. Follow part 6b of RUNBOOK.md. Create the branch milestone-1b from main. Do not push.
+Read docs/feedback/milestone-1.md, docs/open-points.md, the design and the code of the page first.
+Use superpowers:brainstorming. Show me mock-ups in the browser, and wait for my approval before you write a plan.
+```
+
+**You must see these mock-ups,** each as a page that you can click:
+
+1. A request that waits for you, with one question and one structure to approve.
+2. The same request while it is built, and when it is complete.
+3. A larger, invented system with eight parts and ten contracts. This shows if the diagram still works when a system is not tiny.
+
+**Approve them only when you can say, without an explanation:** what am I asked, what happens when I press each button, and which parts are connected? The session then changes the design where it is needed, and writes the plan with the rules of part 6, step 1.
+
+**6b.2 The plan must contain:**
+
+- **One table of terms.** Each thing has one name, in formal and plain English. The page, the command line, the messages and the documents use only these names. "Shape", "stand-in", "What needs you" and "Changed since you last looked" are the first ones to replace or explain. Logs of milestone 1 can still be opened.
+- **A diagram** of the parts and the contracts between them, with the status of each part. It replaces the sentences about links.
+- **Clear answers.** A question and an approval look different, and each says which request it belongs to. You can change your answers until you send them all together. The buttons are "Approve" and "Request changes". The second one has a text field, and the text reaches the agent. When Maket writes a new proposal, the page says so, and says why the questions come back.
+- **A list of its own for temporary solutions,** such as notes that are kept only in memory. They are not in the list of things that you must answer.
+- **A command that deletes the run data of a project.** Maket also notices when the folder holds another project than before. It then says so and does not show the old run.
+- **Messages with commands that work** when they are copied.
+- **A new text for `maket/description` and `README.md`.** Each step of a run says who acts, what goes in and what comes out. A new reader, which is a session that sees only the page, must be able to answer questions about it.
+
+**Not in this milestone:** pages for features and contracts, the conversation about a request, the guide, and the real agent. They stay in milestones 2 and 3.
+
+**6b.3 Build it** with part 6, step 3. Write "milestone 1b" in place of the number. One or two sessions should be enough.
+
+**6b.4 Try it:**
+
+| Do this | It must be true |
+|---|---|
+| Run the example of part 3 in a new project | You are never surprised by what a button does |
+| Press "Request changes" and write what you want | The newest file `shape...` in `maket/build/context` of the project holds your text. This is what the agent received |
+| Look at the page for ten seconds, then look away | You can draw the parts and their connections |
+| Delete the run data with the new command, and run the example again in the same folder | It starts clean |
+| Delete only the project folder, make it again, and start Maket | Maket says that this is another project |
+| Read `maket/description/system.md` | You can explain each step of a run to a colleague. You did not read a sentence twice |
+
+Then write `docs/feedback/milestone-1b.md`, and finish with part 6, steps 5 and 6. **If the page still confuses you, repeat this part.** Do not start milestone 2.
+
+---
+
 ## Part 7: Milestone 2, with the real Claude Code
 
-**Before you plan:** parts 4 and 5 are finished, and `docs/feedback/account-tests.md` exists. If you use one account, the file says only that.
+**Before you plan:** parts 4, 5 and 6b are finished, and `docs/feedback/account-tests.md` exists. If you use one account, the file says only that.
 
 **Plan it** with step 1 of part 6 and this text:
 
@@ -436,15 +490,15 @@ A usage limit is difficult to cause on purpose, so its first real test comes in 
 
 **Before you plan:**
 
-- Write in `docs/feedback` which words and pages were unclear in milestones 1 and 2. This is the most important input.
+- Write in `docs/feedback` which words and pages were unclear in milestones 1b and 2. This is the most important input.
 - Find an engineer who is not a native English speaker and has never seen Maket.
 
 **Plan it** with the text of step 1.
 
 **The plan must contain:**
 
-- Before the tasks: simple mock-ups of the first page, a feature page, a contract page and the queue, with the content of the example. Show them to the owner and wait for the answer.
-- The page templates, the diagrams, the word check and the reader check of design section 4.2.
+- Before the tasks: simple mock-ups of a feature page, a contract page and the conversation about a request, with the content of the example. They use the terms and the style of milestone 1b. Show them to the owner and wait for the answer.
+- The page templates, the diagrams that milestone 1b did not make, the word check and the reader check of design section 4.2.
 - The conversation that turns a request or a source document into a proposed description, with the coverage list.
 - The operator guide, and the check that runs its commands on a clean copy.
 
