@@ -28,10 +28,11 @@ test("a waiting run of milestone 1 continues after one decision, which replaces 
   for (const name of ["waiting", "one-answer"] as const) {
     const runner = runnerFor(memory({ log: milestone1Log(name) }));
     await runner.start();
-    const incomplete = await runner.send(decide(1, { verdict: "approved" }));
+    const request = runner.snapshot().change!.id;
+    const incomplete = await runner.send(decide(1, { request, verdict: "approved" }));
     assert.ok(!incomplete.ok, name);
     assert.match(incomplete.reason, /question storage has no answer/);
-    assert.deepEqual(await runner.send(decide(1, { answers: { storage: "In memory for now" }, verdict: "approved" })), { ok: true }, name);
+    assert.deepEqual(await runner.send(decide(1, { request, answers: { storage: "In memory for now" }, verdict: "approved" })), { ok: true }, name);
     await runner.idle();
     assert.equal(runner.snapshot().change?.phase, "closed", name);
   }

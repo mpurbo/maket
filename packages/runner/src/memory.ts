@@ -145,8 +145,8 @@ export const milestone1Log = (name: "complete" | "waiting" | "one-answer"): Even
   readFileSync(new URL(`./logs/milestone-1-${name}.jsonl`, import.meta.url), "utf8").trimEnd().split("\n").map((line) => EventSchema.parse(JSON.parse(line)));
 
 /** The owner's decision about a proposal. What is left out is empty. */
-export const decide = (proposal: number, o: { answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
-  ({ kind: "decision-sent", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });
+export const decide = (proposal: number, o: { request?: string; answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
+  ({ kind: "decision-sent", request: o.request ?? "c1", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });
 
 /** A runner that got the request, and has done everything that it can do before a decision. */
 export const waiting = async (m: Memory): Promise<Runner> => {

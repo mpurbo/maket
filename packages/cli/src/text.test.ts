@@ -12,7 +12,8 @@ const command = (...words: string[]): string => commandLine("maket", ...words);
 const textOf = (d: Dashboard): string => dashboardText(d, command);
 const decides = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("maket decide"));
 
-const waiting = example("notes-waiting.json");
+const recorded = example("notes-waiting.json");
+const waiting = { ...recorded, decision: { ...recorded.decision!, request: "r1" } };
 const [question] = waiting.decision!.questions;
 const other = { id: "size", text: "How long may a note be?", again: "Its text changed.", selected: null, choices: [
   { name: "80", effect: null, isRecommended: false }, { name: "200", effect: null, isRecommended: true },
@@ -22,23 +23,23 @@ test("with two questions, each other choice has a command with the recommended a
   const choices = question!.choices.map((c, i) => ({ ...c, name: ["Memory", "File"][i]! }));
   const text = textOf({ ...waiting, decision: { ...waiting.decision!, questions: [{ ...question!, choices }, other] } });
   assert.deepEqual(decides(text), [
-    "maket decide --proposal 1 --answer storage=Memory --answer size=200 --approve",
-    "maket decide --proposal 1 --answer storage=File --answer size=200",
-    "maket decide --proposal 1 --answer storage=Memory --answer size=80",
-    "maket decide --proposal 1 --request-changes 'Write here what should change.'",
+    "maket decide --request r1 --proposal 1 --answer storage=Memory --answer size=200 --approve",
+    "maket decide --request r1 --proposal 1 --answer storage=File --answer size=200",
+    "maket decide --request r1 --proposal 1 --answer storage=Memory --answer size=80",
+    "maket decide --request r1 --proposal 1 --request-changes 'Write here what should change.'",
   ]);
   assert.match(text, /Its text changed\./);
 });
 
 test("without an approval no command approves, and the structure has its own section", () => {
   const text = textOf({ ...waiting, decision: { ...waiting.decision!, count: 1, questions: [other], approval: null } });
-  assert.deepEqual(decides(text)[0], "maket decide --proposal 1 --answer size=200");
+  assert.deepEqual(decides(text)[0], "maket decide --request r1 --proposal 1 --answer size=200");
   assert.match(text, /^Structure$/m);
 });
 
 test("an approval without a question has one command to approve", () => {
   const text = textOf({ ...waiting, decision: { ...waiting.decision!, count: 1, questions: [] } });
-  assert.deepEqual(decides(text), ["maket decide --proposal 1 --approve", "maket decide --proposal 1 --request-changes 'Write here what should change.'"]);
+  assert.deepEqual(decides(text), ["maket decide --request r1 --proposal 1 --approve", "maket decide --request r1 --proposal 1 --request-changes 'Write here what should change.'"]);
 });
 
 test("a failed task shows its reasons, the tasks that wait for it and the way out", () => {

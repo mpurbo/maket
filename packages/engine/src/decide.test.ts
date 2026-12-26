@@ -419,6 +419,11 @@ test("a wrong decision is refused with a reason, and changes nothing", () => {
     assert.deepEqual([phase(p), snapshot(p.state).decisions, pending(p.state)], ["waiting-for-owner", [], []]);
   }
 });
+test("a decision about another request is refused, also when the number of the proposal fits", () => {
+  const p = decided({ request: "c0", answers: { storage: "In memory" }, verdict: "approved" });
+  assert.match(refusals(p)[0] ?? "", /^This decision is for another request/);
+  assert.deepEqual([phase(p), snapshot(p.state).decisions, pending(p.state)], ["waiting-for-owner", [], []]);
+});
 test("no proposal waits: a decision is refused", () => {
   for (const p of [start, step(start, request), play(happy)]) assert.match(refusals(step(p, decision(1, { verdict: "approved" })))[0]!, /No proposal waits for a decision/);
 });

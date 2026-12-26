@@ -61,6 +61,7 @@ export const decisionView = (i: Input): Dashboard["decision"] => {
   if (!isWaiting(snapshot)) return null;
   const items = asked(snapshot);
   return {
+    request: snapshot.change!.id,
     proposal: snapshot.proposal!.number,
     count: items.length,
     reason: reasonOf(snapshot),

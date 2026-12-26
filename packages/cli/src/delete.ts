@@ -4,7 +4,7 @@ import type { Event } from "@maket/contracts";
 import { createFileStore } from "@maket/store-file";
 import { createGitProject } from "@maket/workspace-git";
 import type { GitProject } from "@maket/workspace-git";
-import { AlreadyRunning, exists, lockProject, projectData } from "./config.ts";
+import { AlreadyRunning, exists, lockProject, projectData, runningProcess } from "./config.ts";
 import type { Env, ProjectData } from "./config.ts";
 import { startFromLog } from "./run-data.ts";
 
@@ -53,6 +53,16 @@ const planMain = async (git: GitProject, start: string | null, hasData: boolean)
   };
 };
 
+/** The other working copies of the repository that have run data. All working copies share the branches and refs of requests. */
+const copiesWithData = async (git: GitProject, env: Env): Promise<{ folder: string; process: number | null }[]> => {
+  const found: { folder: string; process: number | null }[] = [];
+  for (const folder of await git.otherCopies()) {
+    const data = await projectData(folder, env);
+    if (await exists(data.dir)) found.push({ folder, process: await runningProcess(data.lockFile) });
+  }
+  return found;
+};
+
 /** Finds out what the command would do. This changes nothing. */
 export const planDeletion = async (o: { project: string; env: Env; restoreMain: boolean }): Promise<Plan> => {
   const data = await projectData(o.project, o.env);
@@ -61,6 +71,10 @@ export const planDeletion = async (o: { project: string; env: Env; restoreMain: 
   const hasGit = hasProject && (await git.isRepository());
   if (o.restoreMain && !hasProject) return { ok: false, reason: `The folder ${o.project} does not exist, so main can't be returned to an earlier commit.` };
   if (o.restoreMain && !hasGit) return { ok: false, reason: `${o.project} is not the top folder of a git repository, so main can't be returned to an earlier commit.` };
+
+  const others = hasGit ? await copiesWithData(git, o.env) : [];
+  const running = others.find((c) => c.process !== null);
+  if (running !== undefined) return { ok: false, reason: `Maket runs for another working copy of this repository, ${running.folder}, as process ${running.process}. Stop it first.` };
 
   // A log that can't be read is a reason to delete the run data, and not a reason to refuse it.
   const events = await createFileStore(data.log).read().catch(() => null);
@@ -72,7 +86,7 @@ export const planDeletion = async (o: { project: string; env: Env; restoreMain: 
   const build = join(o.project, "maket", "build");
   const inProject: Step[] = [
     ...(await exists(build) ? [{ what: `delete ${build}`, run: async () => { await rm(build, { recursive: true, force: true }); return null; } }] : []),
-    ...(hasGit && (hasData || (await git.hasRequests())) ? [{
+    ...(hasGit && others.length === 0 && (hasData || (await git.hasRequests())) ? [{
       what: "delete the branches of finished requests",
       run: async () => {
         const { kept } = await git.forgetRequests();
@@ -98,6 +112,7 @@ export const planDeletion = async (o: { project: string; env: Env; restoreMain: 
     hasData ? `This deletes the run data of ${basename(o.project)}${requestsText(events)}` : "There is no run data for this project.",
     ...(old.length === 0 ? [] : [`This also deletes run data that was moved aside for this folder: ${old.join(", ")}`]),
     ...(hasData || inProject.length === 0 ? [] : ["This deletes what is left in the project: the files in maket/build, and the branches of finished requests."]),
+    ...(others.length === 0 || !hasData ? [] : [`Another working copy of this repository has run data, so the branches of requests stay: ${others.map((c) => c.folder).join(", ")}`]),
     ...(toMain.text === "" ? [] : [toMain.text]),
   ].join("\n");
   return { ok: true, text, steps };

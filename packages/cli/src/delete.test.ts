@@ -249,18 +249,57 @@ test("a tracked file whose name begins with a space is not in the way", async ()
   assert.equal(subject(repo), "With a space");
 });
 
-test("a branch of a request with a commit that is nowhere else stays, and so does one that is checked out", async () => {
+/** Names as Maket gives them to requests. */
+const [X, Y] = ["20260101000000-1", "20260101000000-2"];
+
+test("the command is refused while Maket runs for another working copy of the same repository", async () => {
   const p = await completeProject();
-  git(p.repo, "update-ref", "refs/heads/maket/x", git(p.repo, "commit-tree", "-m", "Only here", "-p", "main", "main^{tree}"));
-  git(p.repo, "update-ref", "refs/maket/x/t1/base", "main");
-  git(p.repo, "switch", "--quiet", "-c", "maket/y");
-  git(p.repo, "worktree", "add", "--quiet", "--detach", join(p.data.dir, "worktrees/x/change"), "main");
+  const other = join(folder("copy"), "other");
+  git(p.repo, "worktree", "add", "--quiet", "-b", "other", other);
+  await started(other, p.home);
+  const before = refs(p.repo);
+  for (const options of [["--yes"], ["--restore-main", "--yes"]]) {
+    const { code, out } = await remove(p, ...options);
+    assert.equal(code, 1, out);
+    assert.ok(out.includes(other), out);
+    assert.match(out, /Nothing was changed\./);
+  }
+  assert.deepEqual(refs(p.repo), before);
+  assert.ok(existsSync(p.data.log));
+});
+
+test("the branches and refs of requests stay when another working copy of the repository has run data", async () => {
+  const p = await completeProject();
+  const other = join(folder("copy"), "other");
+  git(p.repo, "worktree", "add", "--quiet", "-b", "other", other);
+  git(p.repo, "update-ref", `refs/maket/${X}/t1/base`, "main");
+  const before = refs(p.repo);
+  // From the copy without run data, and from the one with run data while the other has some too.
+  const fromOther = await maket(p.home, "delete-run-data", other, "--yes");
+  assert.equal(fromOther.code, 0, fromOther.out);
+  assert.deepEqual(refs(p.repo), before);
+  write((await projectData(other, env(p.home))).dir, "log.jsonl", "");
   const { code, out } = await remove(p, "--yes");
   assert.equal(code, 0, out);
-  assert.match(out, /maket\/x/);
-  assert.match(out, /maket\/y/);
-  assert.deepEqual(branches(p.repo).sort(), ["main", "maket/x", "maket/y"]);
-  assert.ok(!refs(p.repo).some((r) => r.startsWith("refs/maket/x/")));
+  assert.ok(out.includes(`has run data, so the branches of requests stay: ${other}`), out);
+  assert.deepEqual(refs(p.repo), before);
+  assert.ok(!existsSync(p.data.dir));
+});
+
+test("a branch of a request with a commit that is nowhere else stays, and so does one that is checked out", async () => {
+  const p = await completeProject();
+  git(p.repo, "update-ref", `refs/heads/maket/${X}`, git(p.repo, "commit-tree", "-m", "Only here", "-p", "main", "main^{tree}"));
+  git(p.repo, "update-ref", `refs/maket/${X}/t1/base`, "main");
+  git(p.repo, "switch", "--quiet", "-c", `maket/${Y}`);
+  git(p.repo, "worktree", "add", "--quiet", "--detach", join(p.data.dir, "worktrees", X, "change"), "main");
+  git(p.repo, "branch", "maket/my-idea", "main");
+  const { code, out } = await remove(p, "--yes");
+  assert.equal(code, 0, out);
+  assert.ok(out.includes(`maket/${X}`) && out.includes(`maket/${Y}`), out);
+  // The owner made this one. It is not a branch of a request.
+  assert.doesNotMatch(out, /my-idea/);
+  assert.deepEqual(branches(p.repo).sort(), ["main", `maket/${X}`, `maket/${Y}`, "maket/my-idea"].sort());
+  assert.ok(!refs(p.repo).some((r) => r.startsWith(`refs/maket/${X}/`)));
   assert.equal(git(p.repo, "worktree", "list").split("\n").length, 1);
 });
 

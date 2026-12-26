@@ -294,7 +294,7 @@ This section is for the session that writes the plan.
 
 **Rules for a decision.** "Question" means one that the proposal still asks, not one with a kept answer. The engine refuses a decision, with a reason in words, when
 
-- no proposal waits, or another proposal than the named one waits. So an old browser tab can't approve something that it does not show;
+- no proposal waits, or another proposal than the named one waits. The decision names the request and the number of the proposal, because the numbers begin again with each request. So an old browser tab or command can't approve something that it does not show;
 - an answer names an unknown question or choice;
 - a question has no answer, unless the decision requests changes;
 - it approves although an answer is not the recommended one;

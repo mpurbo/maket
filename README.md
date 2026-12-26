@@ -122,7 +122,7 @@ Run them as `node packages/cli/src/main.ts <command>`. `<project>` is the folder
 | `serve <project> --simulated-agent <script> [--port 4317]` | Starts Maket for a project, and prints the address of the Build Dashboard |
 | `request <project> <file>` | Sends the request in a file |
 | `status <project>` | Shows what the Build Dashboard shows, with a complete command for each possible decision |
-| `decide <project> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision about a proposal. Repeat `--answer` for each question |
+| `decide <project> --request <id> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision about a proposal. Repeat `--answer` for each question. `status` prints complete commands |
 | `retry <project>` | Tries again to finish a request, after Maket could not finish it |
 | `trace <project> <task>` | Shows everything that happened to a task |
 | `check <project>` | Checks the description, and compares it with the imports in the code. The exit code is 1 when there is a problem |

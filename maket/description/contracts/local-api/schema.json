@@ -216,6 +216,9 @@
         {
           "type": "object",
           "properties": {
+            "request": {
+              "type": "string"
+            },
             "proposal": {
               "type": "integer",
               "minimum": -9007199254740991,
@@ -375,6 +378,7 @@
             }
           },
           "required": [
+            "request",
             "proposal",
             "count",
             "reason",

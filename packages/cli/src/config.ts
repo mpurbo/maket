@@ -109,6 +109,12 @@ const isRunning = (pid: number): boolean => {
   }
 };
 
+/** The process of the engine that holds this lock, or null when none runs. */
+export const runningProcess = async (lockFile: string): Promise<number | null> => {
+  const owner = Number(await readText(lockFile));
+  return Number.isInteger(owner) && owner > 0 && isRunning(owner) ? owner : null;
+};
+
 export class AlreadyRunning extends Error {}
 
 /**
@@ -127,8 +133,8 @@ export const lockProject = async (file: string): Promise<() => Promise<void>> =>
     } catch (e) {
       if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
     }
-    const owner = Number(await readText(file));
-    if (Number.isInteger(owner) && owner > 0 && isRunning(owner)) {
+    const owner = await runningProcess(file);
+    if (owner !== null) {
       throw new AlreadyRunning(`Maket already runs for this project, as process ${owner}. Use that one, or stop it first.`);
     }
     await rm(file, { force: true });

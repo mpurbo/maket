@@ -33,6 +33,10 @@ These answers on milestone 1 still count for later milestones:
 - When a start is interrupted while Maket moves the run data of another project aside, the rest goes to a second folder `-old-<n>`, and the message names only that one. (1b, 10)
 - A log that this version has written can't be opened with milestone 1. (1b)
 
+- When two working copies of one repository (`git worktree`) both have run data, `delete-run-data` keeps the branches of all requests, because the copies share them. The last deletion removes them. (1b, final review)
+- `--restore-main` takes a file that was renamed only in upper or lower case, such as `Readme.md` to `README.md`, for a file that is not in git, and refuses. This happens on disks that ignore case, as on macOS. Nothing is lost. (1b, final review)
+- A clone without the full history (`git clone --depth`) with run data of milestone 1 counts as another project. The run data is only moved aside. (1b, final review)
+
 ### Reading imports
 
 - The scanner does not see `require()`, `import("x").T` inside a type, path aliases from `tsconfig.json`, or `#name` imports. A forbidden import that is written in one of these ways passes. (2)
@@ -73,6 +77,10 @@ These answers on milestone 1 still count for later milestones:
 
 - **Drawing in the browser has no automatic test.** The content, the positions in the diagram and the rules of the buttons are tested. The drawing was checked by hand in Chrome, in a light and a dark version. (1b, 9)
 - A browser keeps at most six connections to one address, and each open tab of the Build Dashboard uses one. A seventh tab waits until another one is closed. (1b, 9)
+- `decide --request-changes` with a text that begins with `-`, such as a list, prints the list of commands and no reason. `--request-changes=<text>` works. (1b, final review)
+- When another browser tab or the terminal decides, a text that was half typed under "Request changes" is not shown for the next proposal. (1b, final review)
+- Some messages of git begin with "git -c failed" and do not name the git command. (1b, final review)
+- The Build Dashboard does not explain the word "contract", and it names the features of a new part only after a click. A new reader noticed both. (1b, 12)
 - `serve` works only with `--simulated-agent <script>`. (13)
 - Some errors are shown as the system gives them, for example a script that does not exist. (final review)
 - The token is part of the address that `serve` prints, so it stays in the history of the terminal and of the browser. (final review)

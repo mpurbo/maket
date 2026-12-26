@@ -17,10 +17,10 @@ HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the ans
 | `GET /api/health` | Measures of the run |
 | `GET /api/stream` | Server-sent events: `changed` after each event, `notify` with a text |
 | `POST /api/requests` with `{ text }` | 200, 400, or 409 with the reason |
-| `POST /api/decisions` with `{ proposal, answers, verdict, text }` | 200, 400, or 409 with the reason |
+| `POST /api/decisions` with `{ request, proposal, answers, verdict, text }` | 200, 400, or 409 with the reason |
 | `POST /api/retry` with `{}` | 200, or 409 with the reason |
 
-- A decision holds everything at once. `answers` gives the choice for each question id. `verdict` is `approved`, `changes-requested` with a `text`, or null when only answers are sent.
+- A decision holds everything at once. `request` and `proposal` are those that `GET /api/dashboard` shows under `decision`, so an old browser tab or command can't approve another proposal. `answers` gives the choice for each question id. `verdict` is `approved`, `changes-requested` with a `text`, or null when only answers are sent.
 - `POST /api/retry` tries again to finish a request whose end was refused.
 - Every request except the first needs the cookie, or the header `Authorization: Bearer <token>`. Without it the answer is 401.
 - A request with another `Host` or another `Origin` than the server's own gets 403.

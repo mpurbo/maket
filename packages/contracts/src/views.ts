@@ -61,6 +61,8 @@ export const DashboardSchema = z.strictObject({
     problems: z.array(z.string()),
   }).nullable(),
   decision: z.strictObject({
+    /** The id of the request that the proposal belongs to. */
+    request: z.string(),
     proposal: z.int(),
     count: z.int(),
     /** Why this proposal replaces an earlier one. */

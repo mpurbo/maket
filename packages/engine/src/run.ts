@@ -24,8 +24,8 @@ export const request: EventData = { kind: "change-requested", change: "c1", text
 export const answer = (item: string, text: string): EventData => ({ kind: "item-answered", item, answer: text, by: "owner" });
 
 /** The owner's decision about a proposal. What is left out is empty. */
-export const decision = (proposal: number, o: { answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
-  ({ kind: "decision-sent", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });
+export const decision = (proposal: number, o: { request?: string; answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
+  ({ kind: "decision-sent", request: o.request ?? "c1", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });
 
 /** Answers pending effects, the oldest first, until none is left or `facts` answers none of them. */
 export const playOn = (from: Played, facts: Facts): Played => {

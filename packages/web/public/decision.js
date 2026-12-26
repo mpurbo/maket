@@ -14,11 +14,11 @@ const BUILD = "Maket then plans, builds and tests, and merges the result into th
 
 /** The first button for this decision and these selected answers (question id -> choice). `body` is what it sends. */
 export const firstButton = (decision, answers) => {
-  const { proposal, questions, approval } = decision;
+  const { request, proposal, questions, approval } = decision;
   const chosen = chosenIn(decision, answers);
   const word = questions.length > 1 ? "answers" : "answer";
   const button = (label, effect, verdict, notice = null) =>
-    ({ label, isActive: true, effect, notice, body: { proposal, answers: answersOf(chosen), verdict, text: null } });
+    ({ label, isActive: true, effect, notice, body: { request, proposal, answers: answersOf(chosen), verdict, text: null } });
 
   if (chosen.length < questions.length) {
     // The person must know what the button will do before it can be pressed.
@@ -48,4 +48,7 @@ export const firstButton = (decision, answers) => {
 
 /** What "Send" in the text field sends, or null when the text is empty. */
 export const changesBody = (decision, answers, text) =>
-  text.trim() === "" ? null : { proposal: decision.proposal, answers: answersOf(chosenIn(decision, answers)), verdict: "changes-requested", text };
+  text.trim() === "" ? null : { request: decision.request, proposal: decision.proposal, answers: answersOf(chosenIn(decision, answers)), verdict: "changes-requested", text };
+
+/** What the owner is asked now, as one text. A refusal is about this, so it is out of date when this changes. */
+export const situationOf = ({ request, decision, retry }) => JSON.stringify([request?.id ?? null, decision?.proposal ?? null, retry !== null]);

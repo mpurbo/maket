@@ -12,7 +12,7 @@ test("no proposal waits: there is no decision", () => {
 
 test("a question brings its choices with their effects, and nothing is selected", () => {
   const d = view(waitsFor([question, approval]))!;
-  assert.deepEqual([d.proposal, d.count, d.reason, d.kept], [1, 2, null, []]);
+  assert.deepEqual([d.request, d.proposal, d.count, d.reason, d.kept], ["c1", 1, 2, null, []]);
   assert.deepEqual(d.questions, [{
     id: "storage", text: "Where should notes be stored?", again: null, selected: null,
     choices: [{ name: "In memory", effect: "They are lost.", isRecommended: true }, { name: "In a file", effect: "They are kept.", isRecommended: false }],

@@ -99,10 +99,10 @@ test("an unknown command, or none, prints the list of commands and exits with 2"
 test("`decide` with options that don't fit together prints the list of commands and exits with 2", async () => {
   const { repo, home } = emptyProject();
   for (const options of [
-    [], ["--proposal", "one"], ["--approve"],
-    ["--proposal", "1", "--approve", "--request-changes", "Use a database."],
-    ["--proposal", "1", "--answer", "storage"],
-    ["--proposal", "1", "--answer", "storage=In memory", "--answer", "storage=In a file"],
+    [], ["--request", "r1", "--proposal", "one"], ["--request", "r1", "--approve"], ["--proposal", "1", "--approve"],
+    ["--request", "r1", "--proposal", "1", "--approve", "--request-changes", "Use a database."],
+    ["--request", "r1", "--proposal", "1", "--answer", "storage"],
+    ["--request", "r1", "--proposal", "1", "--answer", "storage=In memory", "--answer", "storage=In a file"],
   ]) {
     const { code, out } = await maket(home, "decide", repo, ...options);
     assert.equal(code, 2, `${options.join(" ")}\n${out}`);
@@ -210,6 +210,15 @@ test("every command in a message runs in a shell, also when the path of the proj
   assert.equal((await shell(home, (await decisions(2))[1]!)).code, 0);
   const last = await shell(home, (await decisions(3))[0]!);
   assert.equal(last.code, 0, last.out);
+
+  // The first proposal of the next request has the same number. The old command must not approve it.
+  await statusWith(home, repo, "  Complete. ");
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  await statusWith(home, repo, "Action required");
+  const old = await shell(home, approve!);
+  assert.equal(old.code, 1, old.out);
+  assert.match(old.out, /This decision is for another request/);
+  await statusWith(home, repo, "Action required");
 });
 
 test("`status` shows what the Build Dashboard shows, before a request, while a proposal waits and at the end", async () => {
@@ -240,10 +249,11 @@ test("`status` shows what the Build Dashboard shows, before a request, while a p
   // The diagram is part of the approval, and stands there only once.
   assert.equal(waiting.match(/Notes service: New/g)?.length, 1);
 
-  const wrong = await maket(home, "decide", repo, "--proposal", "7", "--answer", "storage=In memory", "--approve");
+  const [approve] = commandsIn(waiting, "decide");
+  const wrong = await shell(home, approve!.replace("--proposal 1", "--proposal 7"));
   assert.equal(wrong.code, 1);
   assert.match(wrong.out, /proposal 1/i);
-  assert.equal((await maket(home, "decide", repo, "--proposal", "1", "--answer", "storage=In memory", "--approve")).code, 0);
+  assert.equal((await shell(home, approve!)).code, 0);
 
   const trace = await until(() => maket(home, "trace", repo, "service-notes"), (t) => t.out.includes("The agent builds the task"), "the build of the service");
   assert.match(trace.out, /^Attempt 1: prepare a clean folder\n {2}The folder is ready\n {4}The agent builds the task/);

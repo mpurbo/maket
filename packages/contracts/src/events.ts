@@ -44,8 +44,11 @@ export const OwnerDecisionSchema = z.strictObject({
 });
 export type OwnerDecision = z.infer<typeof OwnerDecisionSchema>;
 
-/** What a client sends when the owner decides. `answers`: the id of a question, without "question:" -> the choice. */
-export const DecisionBodySchema = z.strictObject({ proposal: z.int(), answers: z.record(z.string(), z.string()), verdict: VerdictSchema.nullable(), text: z.string().nullable() });
+/**
+ * What a client sends when the owner decides. `answers`: the id of a question, without "question:" -> the choice.
+ * `request` is there because the numbers of the proposals begin again with each request.
+ */
+export const DecisionBodySchema = z.strictObject({ request: z.string(), proposal: z.int(), answers: z.record(z.string(), z.string()), verdict: VerdictSchema.nullable(), text: z.string().nullable() });
 export type DecisionBody = z.infer<typeof DecisionBodySchema>;
 
 /** What a person asks for. */

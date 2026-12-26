@@ -49,8 +49,8 @@ const boxLines = (b: Box): string[] => [
 ];
 
 /** One command for the recommended answers, one for each other choice, and one for "Request changes". */
-const decideLines = ({ proposal, questions, approval }: Decision, command: Command): string[] => {
-  const decide = (...options: string[]): string => indent(command("decide", "--proposal", String(proposal), ...options), "    ");
+const decideLines = ({ request, proposal, questions, approval }: Decision, command: Command): string[] => {
+  const decide = (...options: string[]): string => indent(command("decide", "--request", request, "--proposal", String(proposal), ...options), "    ");
   const chosen = questions.map((q) => ({ id: q.id, name: (q.choices.find((c) => c.isRecommended) ?? q.choices[0])?.name ?? "" }));
   const answers = (list: typeof chosen): string[] => list.flatMap((a) => ["--answer", `${a.id}=${a.name}`]);
 

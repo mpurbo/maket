@@ -123,7 +123,7 @@ test("a POST from another website gets 403 and sends no command, also with a val
 test("the trace of a task and the health of the run match their schemas", async () => {
   const s = await start();
   await requestChange(s);
-  await post(s.port, "/api/decisions", approve);
+  await post(s.port, "/api/decisions", await approval(s));
   await s.runner.idle();
 
   const trace = await call(s.port, "/api/trace/cli-notes", { headers: bearer });
@@ -230,7 +230,8 @@ test("the dashboard can show the recorded logs of milestone 1", async () => {
 
 // The addresses for the Build Dashboard
 
-const approve = { proposal: 1, answers: {}, verdict: "approved", text: null };
+/** The decision that approves the proposal that waits. */
+const approval = async (s: Started) => ({ request: (await dashboardOf(s)).decision!.request, proposal: 1, answers: {}, verdict: "approved", text: null });
 const dashboardOf = async (s: Started): Promise<Dashboard> => {
   const answer = await call(s.port, "/api/dashboard", { headers: bearer });
   assert.equal(answer.status, 200, answer.text);
@@ -245,7 +246,7 @@ const refusesOnce = (): ((m: Memory) => Partial<Ports>) => {
 test("a decision is accepted once, and a second one is refused with a reason", async () => {
   const s = await start();
   await requestChange(s);
-  const body = { proposal: 1, answers: {}, verdict: "approved", text: null };
+  const body = await approval(s);
   assert.equal((await post(s.port, "/api/decisions", body)).status, 200);
   const second = await post(s.port, "/api/decisions", body);
   assert.equal(second.status, 409);
@@ -255,18 +256,21 @@ test("a decision is accepted once, and a second one is refused with a reason", a
 test("the text of a decision reaches the log unchanged, with the name of the client", async () => {
   const s = await start();
   await requestChange(s);
+  const approve = await approval(s);
   const text = "Use \"one\" part.\n<b>$HOME</b> 'x'";
   assert.equal((await post(s.port, "/api/decisions", { ...approve, verdict: "changes-requested", text })).status, 200);
   const event = s.runner.events(0).map((e) => e.data).find((d) => d.kind === "decision-sent");
-  assert.deepEqual(event, { kind: "decision-sent", proposal: 1, answers: {}, verdict: "changes-requested", text, by: "cli" });
+  assert.deepEqual(event, { kind: "decision-sent", request: approve.request, proposal: 1, answers: {}, verdict: "changes-requested", text, by: "cli" });
 });
 
 test("a decision that does not have the expected form gives 400 and sends no command", async () => {
   const s = await start();
   await requestChange(s);
   const before = s.runner.events(0).length;
+  const approve = await approval(s);
   const { proposal: _proposal, ...withoutProposal } = approve;
-  for (const body of [withoutProposal, { ...approve, by: "somebody" }, { ...approve, answers: { storage: 1 } }, { ...approve, verdict: "yes" }, { ...approve, proposal: "1" }, []]) {
+  const { request: _request, ...withoutRequest } = approve;
+  for (const body of [withoutProposal, withoutRequest, { ...approve, by: "somebody" }, { ...approve, answers: { storage: 1 } }, { ...approve, verdict: "yes" }, { ...approve, proposal: "1" }, []]) {
     assert.equal((await post(s.port, "/api/decisions", body)).status, 400, JSON.stringify(body));
   }
   assert.equal(s.runner.events(0).length, before);
@@ -284,7 +288,7 @@ test("the dashboard passes its schema before a request, while a proposal waits a
   assert.deepEqual([waiting.title, waiting.notice, waiting.decision?.proposal, waiting.structure.shows], ["Notes", null, 1, "changes"]);
   assert.equal(waiting.decision?.approval?.counts, "2 new parts, 1 new contract");
 
-  await post(s.port, "/api/decisions", approve);
+  await post(s.port, "/api/decisions", await approval(s));
   await s.runner.idle();
   const end = await dashboardOf(s);
   assert.deepEqual([end.decision, end.request?.steps.map((x) => x.state), end.structure.boxes.map((b) => b.words)], [null, ["done", "done", "done", "done", "done"], ["Complete", "Complete"]]);
@@ -296,7 +300,7 @@ test("retry is refused when nothing was refused, and otherwise continues the run
   assert.deepEqual([early.status, JSON.parse(early.text).reason], [409, "There is nothing to try again."]);
   await requestChange(s);
   assert.equal((await post(s.port, "/api/retry", {})).status, 409);
-  await post(s.port, "/api/decisions", approve);
+  await post(s.port, "/api/decisions", await approval(s));
   await s.runner.idle();
   assert.deepEqual((await dashboardOf(s)).retry, { text: "The main branch could not be updated.", reasons: ["README.md: It has changes"], wayOut: null });
 
@@ -311,7 +315,7 @@ test("an address that sends a command accepts only its method, no other website 
   const s = await start();
   const cookie = await signIn(s.port);
   for (const path of ["/api/requests", "/api/decisions", "/api/retry"]) {
-    assert.equal((await post(s.port, path, { ...approve, text: "Save notes" }, { cookie, origin: "https://example.com" })).status, 403, path);
+    assert.equal((await post(s.port, path, { text: "Save notes" }, { cookie, origin: "https://example.com" })).status, 403, path);
     assert.equal((await post(s.port, path, {}, {})).status, 401, path);
     assert.equal((await call(s.port, path, { headers: bearer })).status, 405, path);
   }

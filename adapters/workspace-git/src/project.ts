@@ -8,6 +8,8 @@ export const START = "refs/maket/start";
 
 const ID = "maket.projectid";
 const BACKUP = "refs/heads/maket-backup-";
+/** A branch of a request. The server names requests by the time and a count. Other branches below maket/ belong to the owner. */
+const REQUEST = /^refs\/heads\/maket\/\d{14}-\d+$/;
 
 const isMissing = (e: unknown): boolean => e instanceof Error && "code" in e && (e.code === "ENOENT" || e.code === "ENOTDIR");
 
@@ -42,6 +44,8 @@ export type GitProject = {
   /** The first line of the message of a commit. */
   subject(commit: string): Promise<string | null>;
   isMain(commit: string): Promise<boolean>;
+  /** The folders of the other working copies of the repository. They share its branches and refs. */
+  otherCopies(): Promise<string[]>;
   /** Why main can't go back to this commit, or null. */
   refusal(commit: string): Promise<string | null>;
   /** The commits that leave main, how many of them a remote branch has, and the branch that keeps them. */
@@ -78,15 +82,16 @@ export const createGitProject = (repo: string): GitProject => {
   /** The refs of requests that are not branches. */
   const ownRefs = async (): Promise<string[]> => (await namesOf("refs/maket/")).filter((name) => name !== START);
 
-  /** The folder of another working copy that has main checked out. */
-  const otherCopyOfMain = async (): Promise<string | null> => {
+  const requestBranches = async (): Promise<string[]> => (await namesOf("refs/heads/maket/")).filter((name) => REQUEST.test(name));
+
+  const otherCopies = async (): Promise<{ folder: string; branch: string | null }[]> => {
     const here = await realpath(repo);
-    let folder = "";
+    const copies: { folder: string; branch: string | null }[] = [];
     for (const line of await list("worktree", "list", "--porcelain", "-z")) {
-      if (line.startsWith("worktree ")) folder = line.slice("worktree ".length);
-      if (line === `branch ${MAIN}` && folder !== here) return folder;
+      if (line.startsWith("worktree ")) copies.push({ folder: line.slice("worktree ".length), branch: null });
+      if (line.startsWith("branch ")) copies.at(-1)!.branch = line.slice("branch ".length);
     }
-    return null;
+    return copies.filter((c) => c.folder !== here);
   };
 
   /** The files that git does not know, also ignored ones, and that this commit would overwrite. */
@@ -114,8 +119,8 @@ export const createGitProject = (repo: string): GitProject => {
     const changed = (await list("status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames")).map((line) => line.slice(3));
     if (changed.length > 0) return `These files have changes that are not committed. Commit or stash them first: ${changed.join(", ")}`;
     if ((await current()) !== MAIN) {
-      const other = await otherCopyOfMain();
-      return other === null ? null : `Main is checked out in another working copy, ${other}. Check out another branch there first.`;
+      const other = (await otherCopies()).find((c) => c.branch === MAIN);
+      return other === undefined ? null : `Main is checked out in another working copy, ${other.folder}. Check out another branch there first.`;
     }
     const files = await inTheWay(commit);
     return files.length === 0 ? null : `These files are not in git, and would be overwritten. Move them first: ${files.join(", ")}`;
@@ -128,6 +133,7 @@ export const createGitProject = (repo: string): GitProject => {
     },
     subject: (commit) => ask("log", "-1", "--format=%s", commit),
     isMain,
+    otherCopies: async () => (await otherCopies()).map((c) => c.folder),
     refusal,
     leaving: async (commit) => {
       const count = async (...without: string[]): Promise<number> => Number(await git("rev-list", "--count", MAIN, "--not", ...without));
@@ -152,13 +158,13 @@ export const createGitProject = (repo: string): GitProject => {
       // This refuses when main is checked out in another working copy.
       else await git("branch", "--quiet", "--no-track", "--force", "main", commit);
     },
-    hasRequests: async () => (await namesOf("refs/heads/maket/")).length > 0 || (await ownRefs()).length > 0,
+    hasRequests: async () => (await requestBranches()).length > 0 || (await ownRefs()).length > 0,
     forgetRequests: async () => {
       await git("worktree", "prune");
       for (const name of await ownRefs()) await git("update-ref", "-d", name);
       const holders = await namesOf(MAIN, `${BACKUP}*`);
       const kept: string[] = [];
-      for (const branch of await namesOf("refs/heads/maket/")) {
+      for (const branch of await requestBranches()) {
         let isHeld = false;
         for (const holder of holders) isHeld ||= await isInside(branch, holder);
         // Git refuses to delete a branch that is checked out.

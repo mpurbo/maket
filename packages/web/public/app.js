@@ -1,5 +1,5 @@
 // The Build Dashboard. It draws what GET /api/dashboard gives, and writes every text with textContent.
-import { changesBody, firstButton } from "./decision.js";
+import { changesBody, firstButton, situationOf } from "./decision.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -350,7 +350,27 @@ const show = (id, text) => {
   byId(id).hidden = text === null;
 };
 
+/** A refusal stays at least this long, because the next proposal can follow at once, and nobody could read it. */
+const READING_MS = 10_000;
+/** The refusal that is shown: the situation that it is about, when it came, and if the situation has changed since then. */
+let refused = null;
+let situation = null;
+
+/** Removes a refusal that is about an earlier situation, for example one that names a proposal that no longer waits. */
+const removeOldRefusal = () => {
+  if (isSending || refused === null) return;
+  // It stays old, also when the situation of before comes back.
+  refused.isOld ||= situation !== refused.situation;
+  if (!refused.isOld) return;
+  const left = refused.at + READING_MS - Date.now();
+  if (left > 0) return void setTimeout(removeOldRefusal, left);
+  refused = null;
+  show("refusal", null);
+};
+
 const render = (d) => {
+  situation = situationOf(d);
+  removeOldRefusal();
   document.title = `${d.title} - Build Dashboard`;
   show("title", d.title);
   show("purpose", d.purpose);
@@ -417,6 +437,8 @@ const send = async (path, body, key = null) => {
     show("refusal", response.status === 409 ? JSON.parse(text).reason : `Maket refused this (${response.status}). ${text}`);
   }
   if (response !== null) await refresh();
+  // Set only now, because the dashboard had to catch up first.
+  refused = byId("refusal").hidden ? null : { situation, at: Date.now(), isOld: false };
   isSending = false;
   updateButtons();
   // What happens next stands at the top.

@@ -54,7 +54,7 @@ const sendRequest = (engine: Engine): Promise<unknown> =>
 const decideAll = async (engine: Engine, { decision }: Dashboard): Promise<void> => {
   if (decision === null) return;
   const answers = Object.fromEntries(decision.questions.map((q) => [q.id, q.choices.find((c) => c.isRecommended)!.name]));
-  await api(engine)("POST", "/api/decisions", { proposal: decision.proposal, answers, verdict: decision.approval === null ? null : "approved", text: null });
+  await api(engine)("POST", "/api/decisions", { request: decision.request, proposal: decision.proposal, answers, verdict: decision.approval === null ? null : "approved", text: null });
 };
 
 const isComplete = ({ request }: Dashboard): boolean => request?.steps.at(-1)?.state === "done";
@@ -137,8 +137,8 @@ test('the answer "In a file" gives a second proposal, and notes that survive a r
   const { repo, home } = emptyProject();
   const engine = await started(repo, home);
   await sendRequest(engine);
-  await proposal(engine, 1);
-  await api(engine)("POST", "/api/decisions", { proposal: 1, answers: { storage: "In a file" }, verdict: null, text: null });
+  const { request } = (await proposal(engine, 1)).decision!;
+  await api(engine)("POST", "/api/decisions", { request, proposal: 1, answers: { storage: "In a file" }, verdict: null, text: null });
 
   const second = await proposal(engine, 2);
   assert.deepEqual(second.decision!.kept, [{ question: "Where should notes be stored?", choice: "In a file" }]);
@@ -162,7 +162,7 @@ test('after "Request changes" the example proposes the same again, and can still
   const engine = await started(repo, home);
   await sendRequest(engine);
   const first = await proposal(engine, 1);
-  await api(engine)("POST", "/api/decisions", { proposal: 1, answers: {}, verdict: "changes-requested", text: "Use a database." });
+  await api(engine)("POST", "/api/decisions", { request: first.decision!.request, proposal: 1, answers: {}, verdict: "changes-requested", text: "Use a database." });
 
   const second = await proposal(engine, 2);
   assert.deepEqual(second.structure, first.structure);

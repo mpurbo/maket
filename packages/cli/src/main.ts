@@ -22,8 +22,9 @@ Each command starts with: ${commandLine("node", PROGRAM)} <command>
       Send the request in a file
   status <project>
       Show what the Build Dashboard shows, with a complete command for each possible decision
-  decide <project> --proposal <n> [--answer <question>=<choice>] [--approve | --request-changes <text>]
-      Send your decision about a proposal. Repeat --answer for each question
+  decide <project> --request <id> --proposal <n> [--answer <question>=<choice>]
+         [--approve | --request-changes <text>]
+      Send your decision about a proposal. Repeat --answer for each question. The command status prints complete ones
   retry <project>
       Try again to finish a request, after Maket could not finish it
   trace <project> <task>
@@ -69,18 +70,18 @@ const notRunningText = async (project: string, io: Io): Promise<string> => {
 const decisionBody = (args: string[]): { project: string; body: DecisionBody } => {
   const { values, positionals } = parseArgs({
     args, allowPositionals: true,
-    options: { "proposal": { type: "string" }, "answer": { type: "string", multiple: true }, "approve": { type: "boolean" }, "request-changes": { type: "string" } },
+    options: { "request": { type: "string" }, "proposal": { type: "string" }, "answer": { type: "string", multiple: true }, "approve": { type: "boolean" }, "request-changes": { type: "string" } },
   });
   const [project] = positionals;
   const text = values["request-changes"] ?? null;
   const pairs = (values.answer ?? []).map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1), a.indexOf("=") > 0] as const);
   const isUsedWell = positionals.length === 1 && /^\d+$/.test(values.proposal ?? "") && !(values.approve === true && text !== null)
     && pairs.every(([, , isPair]) => isPair) && new Set(pairs.map(([question]) => question)).size === pairs.length;
-  if (project === undefined || !isUsedWell) throw new WrongUse();
+  if (project === undefined || values.request === undefined || !isUsedWell) throw new WrongUse();
   return {
     project,
     body: {
-      proposal: Number(values.proposal), answers: Object.fromEntries(pairs), text,
+      request: values.request, proposal: Number(values.proposal), answers: Object.fromEntries(pairs), text,
       verdict: values.approve === true ? "approved" : text !== null ? "changes-requested" : null,
     },
   };

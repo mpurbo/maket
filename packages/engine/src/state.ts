@@ -71,6 +71,8 @@ const chosen = (c: Sent, i: Item): string | null => (Object.hasOwn(c.answers, qu
 /** Why a decision is refused. The order gives the reason that helps most. */
 const refusalOfDecision = (s: State, c: Sent): string | null => {
   if (s.proposal === null || !isWaiting(s)) return "No proposal waits for a decision.";
+  // An old command or browser tab can name a proposal of an earlier request with the same number.
+  if (c.request !== s.change?.id) return "This decision is for another request. Read the proposal that waits now, and decide again.";
   const { number } = s.proposal;
   if (c.proposal !== number) return `Proposal ${c.proposal} does not wait for a decision. Proposal ${number} does.`;
 
