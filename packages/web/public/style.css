@@ -52,6 +52,7 @@ h4 { margin: 0 0 .15rem; color: var(--quiet); font-size: .82rem; font-weight: 60
 .problem { margin-top: .9rem; padding: .7rem 1rem; border-left: 4px solid var(--bad-line); border-radius: .2rem; background: var(--bad-bg); color: var(--bad); white-space: pre-wrap; }
 header .notice { margin: .9rem 0 0; }
 footer { margin-top: 3rem; }
+footer .quiet { margin: .5rem 0 0; font-size: .875rem; }
 
 .card { padding: 1rem 1.15rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); }
 .card + .card { margin-top: .9rem; }

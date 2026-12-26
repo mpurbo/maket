@@ -6,7 +6,7 @@
 
 Marks used below: **[owner]** is a decision the owner made. **[call]** is the author's proposal, open to correction.
 
-**Terms:** section 2 of the design of milestone 1b explains them. A *session* is one start of an agent in a harness. This word is used only where the harness itself is described. Names in the code and in the log keep their older words, such as `shape` and `stand-in`.
+**Terms:** [docs/terms.md](../../terms.md) explains them. A *session* is one start of an agent in a harness. This word is used only where the harness itself is described. Names in the code and in the log keep their older words, such as `shape` and `stand-in`.
 
 ## 1. Intent
 

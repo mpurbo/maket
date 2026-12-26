@@ -447,7 +447,7 @@ const listen = () => {
 const notifications = byId("notifications");
 notifications.hidden = !canNotify() || Notification.permission !== "default";
 // The browser is asked only after this click.
-notifications.addEventListener("click", async () => {
+notifications.querySelector("button").addEventListener("click", async () => {
   await Notification.requestPermission();
   notifications.hidden = Notification.permission !== "default";
 });

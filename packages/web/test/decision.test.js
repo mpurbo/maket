@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { changesBody, firstButton } from "../public/decision.js";
 
+// The button is not active yet, but the person must know what it will do.
+const FIRST = "Answer the question above first. With the recommended answer, this button sends it and starts the plan and the build. With another answer, the agent writes a new proposal.";
+const OR_CHANGES = FIRST.replace("With another answer,", "With another answer, it changes to “Send answer”, and");
+const FIRST_ALL = "Answer all questions above first. With the recommended answers, this button sends them and starts the plan and the build. With other answers, the agent writes a new proposal.";
+const OR_ALL_CHANGES = FIRST_ALL.replace("With other answers,", "With other answers, it changes to “Send answers”, and");
+
 const storage = { id: "storage", choices: [{ name: "In memory", isRecommended: true }, { name: "In a file", isRecommended: false }] };
 const size = { id: "size", choices: [{ name: "80", isRecommended: false }, { name: "200", isRecommended: true }] };
 const decision = (questions, hasApproval = true) => ({ proposal: 3, questions, approval: hasApproval ? { counts: "1 new part" } : null });
@@ -12,10 +18,10 @@ const NEXT_QUESTIONS = "The agent writes a new proposal. Maket asks you again on
 
 // what waits, the selected answers -> label, effect, and the verdict that is sent. A button that is not active sends nothing.
 const rows = [
-  ["a question without an answer", decision([storage]), {}, "Approve", "Answer the question above first.", undefined],
-  ["two questions, one without an answer", decision([storage, size]), { storage: "In a file" }, "Approve", "Answer all questions above first.", undefined],
-  ["only a question, without an answer", decision([storage], false), {}, "Send answer", "Answer the question above first.", undefined],
-  ["only two questions, one without an answer", decision([storage, size], false), { size: "200" }, "Send answers", "Answer all questions above first.", undefined],
+  ["a question without an answer", decision([storage]), {}, "Approve", OR_CHANGES, undefined],
+  ["two questions, one without an answer", decision([storage, size]), { storage: "In a file" }, "Approve", OR_ALL_CHANGES, undefined],
+  ["only a question, without an answer", decision([storage], false), {}, "Send answer", FIRST, undefined],
+  ["only two questions, one without an answer", decision([storage, size], false), { size: "200" }, "Send answers", FIRST_ALL, undefined],
   ["an approval without a question", decision([]), {}, "Approve", `Sends your approval. ${BUILD}`, "approved"],
   ["an approval and the recommended answer", decision([storage]), { storage: "In memory" }, "Approve", `Sends your answer and your approval. ${BUILD}`, "approved"],
   ["an approval and two recommended answers", decision([storage, size]), { storage: "In memory", size: "200" }, "Approve", `Sends your answers and your approval. ${BUILD}`, "approved"],

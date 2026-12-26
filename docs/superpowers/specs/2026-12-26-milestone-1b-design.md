@@ -101,7 +101,7 @@ The first row that fits counts.
 
 | What waits | First button | Second button |
 |---|---|---|
-| A question has no answer yet | **Approve,** or **Send answer** when there is no approval. Not active: "Answer the question above first." | **Request changes** |
+| A question has no answer yet | **Approve,** or **Send answer** when there is no approval. Not active: "Answer the question above first.", and what the button will do with the recommended answer and with another one | **Request changes** |
 | An approval, and every question has the recommended answer | **Approve.** Sends your answers and your approval. Maket then plans, builds and tests, and merges the result into main | **Request changes** |
 | An approval, and an answer is not the recommended one | **Send answer.** The agent writes a new proposal, because this one was written for the recommended answer. Nothing is built before you approve the new one | **Request changes** |
 | Only questions, all with the recommended answer | **Send answer.** Maket then plans, builds and tests, and merges the result into main | **Request changes** |
@@ -271,6 +271,8 @@ Each step of a run says who acts, what goes in and what comes out. **[owner]** T
 > - **Some tests check several parts together.** They are a task of their own, which comes last. They can pass at once, because the parts exist already. Maket runs them again before step 5.
 > - **When a task fails,** a new agent tries again with the reason. After three failed attempts, the task stops and is shown as failed.
 > - **Maket never pushes** to a remote repository.
+
+**Changed during the build:** a new reader could not say what a temporary solution is, or what happens after "Request changes". So `system.md` now also explains the description, a part, the structure and a temporary solution, and says what follows after step 2. The page itself is the current text.
 
 `README.md` describes the example in the same words. The pages of the parts use the terms of section 2, also in their titles: "Fake harness" becomes "Simulated agent", and "Web page" becomes "Build Dashboard".
 

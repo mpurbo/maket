@@ -190,7 +190,7 @@ test("each refusal gives the reason and exit code 1, and changes nothing", async
     },
     { name: "an untracked folder in the way", made: () => withRemovedFile((repo) => write(repo, "notes.txt/mine", "mine")), options: restore, reason: /notes\.txt/ },
     { name: "a file whose name begins with a space", change: ({ repo }) => { write(repo, " new.txt", "mine"); git(repo, "add", " new.txt"); }, options: restore, reason: /first: {2}new\.txt/ },
-    { name: "no known commit", change: ({ repo, data }) => { git(repo, "update-ref", "-d", START); writeFileSync(data.log, ""); }, options: restore, reason: /not known/ },
+    { name: "no known commit", change: ({ repo, data }) => { git(repo, "update-ref", "-d", START); writeFileSync(data.log, ""); }, options: restore, reason: /not known\. Without --restore-main, the command deletes only the run data\./ },
     {
       name: "a commit that is not part of main", options: restore, reason: /not part of main/,
       change: ({ repo }) => git(repo, "update-ref", START, git(repo, "commit-tree", "-m", "Other", "main^{tree}")),

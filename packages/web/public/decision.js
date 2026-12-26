@@ -21,7 +21,13 @@ export const firstButton = (decision, answers) => {
     ({ label, isActive: true, effect, notice, body: { proposal, answers: answersOf(chosen), verdict, text: null } });
 
   if (chosen.length < questions.length) {
-    const effect = questions.length > 1 ? "Answer all questions above first." : "Answer the question above first.";
+    // The person must know what the button will do before it can be pressed.
+    const isOne = questions.length === 1;
+    const effect = [
+      isOne ? "Answer the question above first." : "Answer all questions above first.",
+      `With the recommended ${word}, this button sends ${isOne ? "it" : "them"} and starts the plan and the build.`,
+      `With ${isOne ? "another answer" : "other answers"},${approval === null ? "" : ` it changes to “Send ${word}”, and`} the agent writes a new proposal.`,
+    ].join(" ");
     return { label: approval === null ? `Send ${word}` : "Approve", isActive: false, effect, notice: null, body: null };
   }
   const isRecommended = chosen.every(([, choice]) => choice.isRecommended);

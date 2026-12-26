@@ -33,7 +33,7 @@ const pushedText = (pushed: number, commits: number): string[] => {
 
 /** The part about main: what the person reads, and the steps that move it. */
 const planMain = async (git: GitProject, start: string | null, hasData: boolean): Promise<Plan> => {
-  if (start === null) return { ok: false, reason: "The commit before the first request is not known." };
+  if (start === null) return { ok: false, reason: "The commit before the first request is not known. Without --restore-main, the command deletes only the run data." };
   const reason = await git.refusal(start);
   if (reason !== null) return { ok: false, reason };
   const name = `the commit "${await git.subject(start)}"`;
