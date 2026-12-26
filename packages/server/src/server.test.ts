@@ -6,9 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { DashboardSchema, HealthSchema, OverviewSchema, TraceLineSchema } from "@maket/contracts";
-import type { Runner } from "@maket/runner";
+import type { Dashboard } from "@maket/contracts";
+import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
 import { dashboard } from "@maket/views";
+import type { Memory } from "../../runner/src/memory.ts";
 import { memory, milestone1Log, runnerFor, shaped } from "../../runner/src/memory.ts";
 import { createEventNotifier, startServer } from "./index.ts";
 
@@ -28,13 +30,13 @@ after(async () => {
   for (const close of closers) await close();
 });
 
-const start = async (): Promise<Started> => {
+const start = async (ports: (m: Memory) => Partial<Ports> = () => ({})): Promise<Started> => {
   const notifications = createEventNotifier();
-  const m = memory({ ports: () => ({ notifier: notifications }) });
+  const m = memory({ ports: (own) => ({ notifier: notifications, ...ports(own) }) });
   let clock = Date.parse("2026-12-24T10:00:00.000Z");
   const runner = createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)) });
   await runner.start();
-  const server = await startServer({ runner, port: 0, token: TOKEN, publicDir, notifications });
+  const server = await startServer({ runner, port: 0, token: TOKEN, publicDir, notifications, isSimulated: true, notice: "Another project", program: "/opt/maket/main.ts", project: "/tmp/my notes" });
   closers.push(async () => {
     await server.close();
     await runner.stop();
@@ -250,5 +252,114 @@ test("the dashboard can show the recorded logs of milestone 1", async () => {
     const { decision, structure } = await shown(name);
     assert.deepEqual([decision?.count, decision?.questions[0]?.selected, decision?.questions[0]?.choices.map((c) => c.effect)], [2, selected, [null, null]], name);
     assert.deepEqual([decision?.approval?.counts, structure.boxes.map((b) => b.words)], ["2 new parts, 1 new contract", ["New, 2 features", "New, 2 features"]], name);
+  }
+});
+
+// The addresses for the Build Dashboard
+
+const approve = { proposal: 1, answers: {}, verdict: "approved", text: null };
+const dashboardOf = async (s: Started): Promise<Dashboard> => {
+  const answer = await call(s.port, "/api/dashboard", { headers: bearer });
+  assert.equal(answer.status, 200, answer.text);
+  return DashboardSchema.parse(JSON.parse(answer.text));
+};
+/** The end of the change is refused once. */
+const refusesOnce = (): ((m: Memory) => Partial<Ports>) => {
+  let times = 0;
+  return ({ ports }) => ({ workspace: { ...ports.workspace, closeChange: async () => (++times === 1 ? { problems: [{ where: "README.md", what: "It has changes" }] } : ports.workspace.closeChange()) } });
+};
+
+test("a decision is accepted once, and a second one is refused with a reason", async () => {
+  const s = await start();
+  await requestChange(s);
+  const body = { proposal: 1, answers: {}, verdict: "approved", text: null };
+  assert.equal((await post(s.port, "/api/decisions", body)).status, 200);
+  const second = await post(s.port, "/api/decisions", body);
+  assert.equal(second.status, 409);
+  assert.match(JSON.parse(second.text).reason, /No proposal waits for a decision/);
+});
+
+test("a request can be sent to its new address, and only one can be active", async () => {
+  const s = await start();
+  assert.equal((await post(s.port, "/api/requests", { text: "Save notes" })).status, 200);
+  await s.runner.idle();
+  const second = await post(s.port, "/api/requests", { text: "Something else" });
+  assert.deepEqual([second.status, JSON.parse(second.text).reason], [409, "Another request is active."]);
+  assert.equal((await post(s.port, "/api/requests", { text: " " })).status, 400);
+});
+
+test("the text of a decision reaches the log unchanged, with the name of the client", async () => {
+  const s = await start();
+  await requestChange(s);
+  const text = "Use \"one\" part.\n<b>$HOME</b> 'x'";
+  assert.equal((await post(s.port, "/api/decisions", { ...approve, verdict: "changes-requested", text })).status, 200);
+  const event = s.runner.events(0).map((e) => e.data).find((d) => d.kind === "decision-sent");
+  assert.deepEqual(event, { kind: "decision-sent", proposal: 1, answers: {}, verdict: "changes-requested", text, by: "cli" });
+});
+
+test("a decision that does not have the expected form gives 400 and sends no command", async () => {
+  const s = await start();
+  await requestChange(s);
+  const before = s.runner.events(0).length;
+  const { proposal: _proposal, ...withoutProposal } = approve;
+  for (const body of [withoutProposal, { ...approve, by: "somebody" }, { ...approve, answers: { storage: 1 } }, { ...approve, verdict: "yes" }, { ...approve, proposal: "1" }, []]) {
+    assert.equal((await post(s.port, "/api/decisions", body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal(s.runner.events(0).length, before);
+});
+
+test("the dashboard passes its schema before a request, while a proposal waits and at the end", async () => {
+  const s = await start();
+  const empty = await dashboardOf(s);
+  assert.deepEqual([empty.title, empty.request, empty.notice, empty.structure.boxes], ["This project has no description yet", null, "Another project", []]);
+  assert.match(empty.simulated!, /Simulated agent/);
+  assert.equal(empty.commands.request, "node /opt/maket/main.ts request '/tmp/my notes' request.md");
+
+  await requestChange(s);
+  const waiting = await dashboardOf(s);
+  assert.deepEqual([waiting.title, waiting.notice, waiting.decision?.proposal, waiting.structure.shows], ["Notes", null, 1, "changes"]);
+  assert.equal(waiting.decision?.approval?.counts, "2 new parts, 1 new contract");
+
+  await post(s.port, "/api/decisions", approve);
+  await s.runner.idle();
+  const end = await dashboardOf(s);
+  assert.deepEqual([end.decision, end.request?.steps.map((x) => x.state), end.structure.boxes.map((b) => b.words)], [null, ["done", "done", "done", "done", "done"], ["Complete", "Complete"]]);
+});
+
+test("retry is refused when nothing was refused, and otherwise continues the run", async () => {
+  const s = await start(refusesOnce());
+  const early = await post(s.port, "/api/retry", {});
+  assert.deepEqual([early.status, JSON.parse(early.text).reason], [409, "There is nothing to try again."]);
+  await requestChange(s);
+  assert.equal((await post(s.port, "/api/retry", {})).status, 409);
+  await post(s.port, "/api/decisions", approve);
+  await s.runner.idle();
+  assert.deepEqual((await dashboardOf(s)).retry, { text: "The main branch could not be updated.", reasons: ["README.md: It has changes"], wayOut: null });
+
+  assert.equal((await post(s.port, "/api/retry", {})).status, 200);
+  await s.runner.idle();
+  const end = await dashboardOf(s);
+  assert.deepEqual([end.retry, s.runner.snapshot().change?.phase], [null, "closed"]);
+  assert.equal((await post(s.port, "/api/retry", {})).status, 409);
+});
+
+test("a new address accepts only its method, no other website and no client without the token", async () => {
+  const s = await start();
+  const cookie = await signIn(s.port);
+  for (const path of ["/api/requests", "/api/decisions", "/api/retry"]) {
+    assert.equal((await post(s.port, path, { ...approve, text: "Save notes" }, { cookie, origin: "https://example.com" })).status, 403, path);
+    assert.equal((await post(s.port, path, {}, {})).status, 401, path);
+    assert.equal((await call(s.port, path, { headers: bearer })).status, 405, path);
+  }
+  assert.equal((await post(s.port, "/api/dashboard", {})).status, 405);
+  assert.equal(s.runner.events(0).length, 0);
+});
+
+test("a message about the token names the command serve in words, and no command that can't be copied", async () => {
+  const { port } = await start();
+  for (const path of ["/", "/?token=wrong"]) {
+    const { text } = await call(port, path);
+    assert.match(text, /Open the address that the command serve printed in the terminal\./);
+    assert.doesNotMatch(text, /maket serve/);
   }
 });

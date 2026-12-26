@@ -44,12 +44,15 @@ export const OwnerDecisionSchema = z.strictObject({
 });
 export type OwnerDecision = z.infer<typeof OwnerDecisionSchema>;
 
+/** What a client sends when the owner decides. `answers`: the id of a question, without "question:" -> the choice. */
+export const DecisionBodySchema = z.strictObject({ proposal: z.int(), answers: z.record(z.string(), z.string()), verdict: VerdictSchema.nullable(), text: z.string().nullable() });
+export type DecisionBody = z.infer<typeof DecisionBodySchema>;
+
 /** What a person asks for. */
 export const CommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("change-requested"), change: z.string(), text: z.string(), by: z.string() }),
   z.strictObject({ kind: z.literal("item-answered"), item: z.string(), answer: z.string(), by: z.string() }),
-  // `answers`: the id of a question, without "question:" -> the choice.
-  z.strictObject({ kind: z.literal("decision-sent"), proposal: z.int(), answers: z.record(z.string(), z.string()), verdict: VerdictSchema.nullable(), text: z.string().nullable(), by: z.string() }),
+  DecisionBodySchema.extend({ kind: z.literal("decision-sent"), by: z.string() }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
 

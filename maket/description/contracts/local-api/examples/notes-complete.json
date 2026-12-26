@@ -1,0 +1,159 @@
+{
+  "title": "Notes",
+  "purpose": "Save short notes and list them from the terminal.",
+  "simulated": "Simulated agent. A script returns prepared results. It does not react to your comments.",
+  "notice": null,
+  "request": {
+    "id": "20261226111900-1",
+    "title": "Save short notes from the terminal and list them later.",
+    "text": "Save short notes from the terminal and list them later.\n\n- `notes add <text>` saves a note and prints its id.\n- `notes list` prints all notes, oldest first, one note per line.\n- A note without text is refused.\n\nA small service keeps the notes. The command line tool talks to it over HTTP, and never reads its data in another way.\n",
+    "steps": [
+      {
+        "name": "Proposal",
+        "state": "done"
+      },
+      {
+        "name": "Your decision",
+        "state": "done"
+      },
+      {
+        "name": "Plan",
+        "state": "done"
+      },
+      {
+        "name": "Build",
+        "state": "done"
+      },
+      {
+        "name": "Complete",
+        "state": "done"
+      }
+    ],
+    "now": "Complete. All tasks are built and tested, and the result is in the main branch.",
+    "action": "No action is required.",
+    "tasks": {
+      "complete": 3,
+      "all": 3,
+      "current": []
+    },
+    "decided": [
+      {
+        "proposal": 1,
+        "answers": [
+          {
+            "question": "Where should notes be stored?",
+            "choice": "In memory for now"
+          }
+        ],
+        "verdict": "Approved",
+        "text": null
+      }
+    ],
+    "problems": []
+  },
+  "decision": null,
+  "retry": null,
+  "failed": [],
+  "structure": {
+    "title": "Structure",
+    "shows": "status",
+    "width": 430,
+    "height": 100,
+    "boxes": [
+      {
+        "id": "cli",
+        "title": "Command line tool",
+        "isExternal": false,
+        "text": "Reads the arguments, sends a request to the service and prints the answer.",
+        "kind": "Complete",
+        "words": "Complete",
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "Complete"
+          },
+          {
+            "title": "List all notes",
+            "words": "Complete"
+          }
+        ],
+        "x": 0,
+        "y": 42,
+        "width": 184,
+        "height": 58,
+        "rows": [],
+        "uses": [
+          {
+            "title": "Notes API",
+            "from": "Notes service"
+          }
+        ],
+        "provides": []
+      },
+      {
+        "id": "service",
+        "title": "Notes service",
+        "isExternal": false,
+        "text": "Keeps the notes and answers requests over HTTP.",
+        "kind": "Temporary solution",
+        "words": "Temporary solution",
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "Temporary solution"
+          },
+          {
+            "title": "List all notes",
+            "words": "Temporary solution"
+          }
+        ],
+        "x": 246,
+        "y": 0,
+        "width": 184,
+        "height": 84,
+        "rows": [
+          {
+            "contract": "notes-api",
+            "title": "Notes API",
+            "mark": null,
+            "y": 71
+          }
+        ],
+        "uses": [],
+        "provides": [
+          {
+            "title": "Notes API",
+            "to": [
+              "Command line tool"
+            ]
+          }
+        ]
+      }
+    ],
+    "lines": [
+      {
+        "user": "cli",
+        "provider": "service",
+        "contract": "notes-api",
+        "mark": null,
+        "path": "M 184 71 C 210.5 71, 210.5 71, 237 71",
+        "head": "M 245 71 l -9 -5 v 10 z"
+      }
+    ]
+  },
+  "temporary": [
+    {
+      "id": "memory-store",
+      "title": "Notes are stored in memory",
+      "effect": "Notes are lost when the service stops.",
+      "parts": [
+        "Notes service"
+      ],
+      "todo": "Send a request to store the notes in a file."
+    }
+  ],
+  "commands": {
+    "request": "node /opt/maket/packages/cli/src/main.ts request /tmp/notes request.md",
+    "deleteRunData": "node /opt/maket/packages/cli/src/main.ts delete-run-data /tmp/notes"
+  }
+}

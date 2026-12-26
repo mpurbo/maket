@@ -13,6 +13,8 @@ import { createFileStore } from "@maket/store-file";
 import { createGitWorkspace } from "@maket/workspace-git";
 import { ensureToken, lockProject, projectData } from "./config.ts";
 
+/** The program that the commands on the Build Dashboard start. */
+const PROGRAM = fileURLToPath(new URL("./main.ts", import.meta.url));
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
 
 type Env = Record<string, string | undefined>;
@@ -56,7 +58,10 @@ export const serve = async (o: ServeOptions): Promise<void> => {
     });
     const token = await ensureToken(data.tokenFile);
     // The port is taken before the run continues, so that a port in use stops Maket before it does any work.
-    const server = await startServer({ runner, port: o.port, token, publicDir: PUBLIC, notifications }).catch((e: unknown) => {
+    const server = await startServer({
+      runner, port: o.port, token, publicDir: PUBLIC, notifications,
+      isSimulated: true, notice: null, program: PROGRAM, project: o.project,
+    }).catch((e: unknown) => {
       if (e instanceof Error && "code" in e && e.code === "EADDRINUSE") throw new Error(`The port ${o.port} is in use. Choose another one with --port.`);
       throw e;
     });

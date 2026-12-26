@@ -3,9 +3,10 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import type { Description, Notifier, Overview, Result } from "@maket/contracts";
+import { DecisionBodySchema } from "@maket/contracts";
+import type { Dashboard, Description, Notifier, Overview, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
-import { health, overview, trace } from "@maket/views";
+import { dashboard, health, overview, trace } from "@maket/views";
 import { cookieName, isLocal, sameToken, senderOf } from "./auth.ts";
 
 export type EventNotifier = Notifier & { subscribe(f: (text: string) => void): () => void };
@@ -25,7 +26,22 @@ export const createEventNotifier = (): EventNotifier => {
   };
 };
 
-export type ServerOptions = { runner: Runner; port: number; token: string; publicDir: string; notifications: EventNotifier };
+export type ServerOptions = {
+  runner: Runner;
+  port: number;
+  token: string;
+  publicDir: string;
+  notifications: EventNotifier;
+  /** Whether a script plays the agent. */
+  isSimulated: boolean;
+  /** A message about the start of Maket, for the time before the first request. */
+  notice: string | null;
+  /** The full paths of the program and of the project, for the commands that the Build Dashboard shows. */
+  program: string;
+  project: string;
+};
+
+const SIGN_IN = "Open the address that the command serve printed in the terminal. It holds the token.";
 
 const MAX_BODY = 1024 * 1024;
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
@@ -118,6 +134,37 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
 
   const commandAnswer = (sent: Awaited<ReturnType<Runner["send"]>>): Answer => (sent.ok ? done : json(409, { reason: sent.reason }));
 
+  const currentDashboard = async (): Promise<Dashboard> => {
+    // Both are asked in the same moment, so that the description belongs to the state.
+    const [reading, snapshot] = [runner.views(), runner.snapshot()];
+    const { main, shown: description, required } = await reading;
+    return dashboard({
+      main: main.ok ? main.value : null, shown: shown(description), required, snapshot,
+      isSimulated: o.isSimulated, notice: o.notice, program: o.program, project: o.project,
+    });
+  };
+
+  const requested = async (req: IncomingMessage, by: string): Promise<Answer> => {
+    const request = (await readBody(req))?.["text"];
+    if (typeof request !== "string" || request.trim() === "") return text(400, `The body must be JSON such as { "text": "what you ask for" }.`);
+    const count = runner.events(0).filter((e) => e.data.kind === "change-requested").length;
+    return commandAnswer(await runner.send({ kind: "change-requested", change: changeId(count, new Date()), text: request, by }));
+  };
+
+  const decided = async (req: IncomingMessage, by: string): Promise<Answer> => {
+    const body = DecisionBodySchema.safeParse(await readBody(req));
+    return body.success
+      ? commandAnswer(await runner.send({ kind: "decision-sent", ...body.data, by }))
+      : text(400, `The body must be JSON such as { "proposal": 1, "answers": { "<question>": "<choice>" }, "verdict": "approved", "text": null }. The verdict can also be "changes-requested", with a text, or null.`);
+  };
+
+  const retried = async (by: string): Promise<Answer> => {
+    const item = runner.snapshot().items.find((i) => i.id.startsWith("close:") && i.answer === null);
+    return item === undefined
+      ? json(409, { reason: "There is nothing to try again." })
+      : commandAnswer(await runner.send({ kind: "item-answered", item: item.id, answer: "try again", by }));
+  };
+
   const api = async (req: IncomingMessage, res: ServerResponse, path: string, by: string): Promise<Answer | null> => {
     const [, , name, rest] = path.split("/");
     const expects = (method: string): Answer | null => (req.method === method ? null : text(405, `This address accepts only ${method}.`));
@@ -127,21 +174,17 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
     if (arg === null) {
       switch (name) {
         case "overview": return expects("GET") ?? json(200, overview(shown((await runner.views()).shown), runner.snapshot()) satisfies Overview);
+        case "dashboard": return expects("GET") ?? json(200, await currentDashboard());
         case "health": return expects("GET") ?? json(200, health(runner.events(0)));
         case "stream": {
           const refused = expects("GET");
           if (refused === null) stream(req, res);
           return refused;
         }
-        case "changes": {
-          const refused = expects("POST");
-          if (refused !== null) return refused;
-          const body = await readBody(req);
-          const request = body?.["text"];
-          if (typeof request !== "string" || request.trim() === "") return text(400, `The body must be JSON such as { "text": "what you ask for" }.`);
-          const count = runner.events(0).filter((e) => e.data.kind === "change-requested").length;
-          return commandAnswer(await runner.send({ kind: "change-requested", change: changeId(count, new Date()), text: request, by }));
-        }
+        case "requests":
+        case "changes": return expects("POST") ?? requested(req, by);
+        case "decisions": return expects("POST") ?? decided(req, by);
+        case "retry": return expects("POST") ?? retried(by);
         case "looked":
           return expects("POST") ?? commandAnswer(await runner.send({ kind: "viewer-looked", by }));
         default: return notFound;
@@ -159,16 +202,16 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<Answer | null> => {
-    if (!isLocal(req, port)) return text(403, "This request does not come from the page of Maket, so it is refused.");
+    if (!isLocal(req, port)) return text(403, "This request does not come from the Build Dashboard, so it is refused.");
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
     const given = url.searchParams.get("token");
     if (req.method === "GET" && url.pathname === "/" && given !== null) {
-      if (!sameToken(given, token)) return text(401, "This token is not valid. Open the address that `maket serve` printed.");
+      if (!sameToken(given, token)) return text(401, `This token is not valid. ${SIGN_IN}`);
       const cookie = `${cookieName(port)}=${token}; HttpOnly; SameSite=Strict; Path=/`;
       return { status: 302, type: "text/plain; charset=utf-8", body: "", headers: { location: "/", "set-cookie": cookie } };
     }
     const by = senderOf(req, port, token);
-    if (by === null) return text(401, "Open the address that `maket serve` printed. It holds the token.");
+    if (by === null) return text(401, SIGN_IN);
     // The raw path, so that an encoded slash is not a separator.
     const path = (req.url ?? "/").split("?")[0]!;
     if (path.startsWith("/api/")) return api(req, res, path, by);
