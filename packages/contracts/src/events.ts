@@ -62,7 +62,7 @@ export const FactSchema = z.discriminatedUnion("kind", [
   z.strictObject({ effect, kind: z.literal("proposal-committed"), commit: z.string(), behaviours: z.array(z.string()) }),
   z.strictObject({ effect, kind: z.literal("plan-checked"), problems: z.array(ProblemSchema), tasks: z.array(TaskSchema) }),
   z.strictObject({ effect, kind: z.literal("task-prepared") }),
-  z.strictObject({ effect, kind: z.literal("task-verified"), report: VerifyReportSchema, risks: z.array(z.string()), standIns: z.array(StandInSchema) }),
+  z.strictObject({ effect, kind: z.literal("task-verified"), report: VerifyReportSchema, risks: z.array(z.string()), standIns: z.array(StandInSchema), replaced: z.array(z.string()).exactOptional() }),
   z.strictObject({ effect, kind: z.literal("task-merged"), commit: z.string() }),
   z.strictObject({ effect, kind: z.literal("merge-refused"), problems: z.array(ProblemSchema) }),
   z.strictObject({ effect, kind: z.literal("change-closed"), commit: z.string() }),
@@ -89,11 +89,15 @@ export const EffectSchema = z.discriminatedUnion("kind", [
 ]);
 export type Effect = z.infer<typeof EffectSchema>;
 
+/** Where a request stopped, and the problems of the last attempt. */
+export const StoppedSchema = z.strictObject({ step: z.enum(["proposal", "description", "plan"]), problems: z.array(z.string()) });
+export type Stopped = z.infer<typeof StoppedSchema>;
+
 /** What the engine decided. */
 export const DecisionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("effect-requested"), request: EffectSchema }),
   z.strictObject({ kind: z.literal("command-refused"), reason: z.string() }),
-  z.strictObject({ kind: z.literal("phase-changed"), phase: PhaseSchema }),
+  z.strictObject({ kind: z.literal("phase-changed"), phase: PhaseSchema, stopped: StoppedSchema.exactOptional() }),
   z.strictObject({ kind: z.literal("item-queued"), item: NewItemSchema }),
   z.strictObject({ kind: z.literal("tasks-accepted"), tasks: z.array(TaskSchema) }),
   z.strictObject({ kind: z.literal("task-changed"), task: z.string(), status: TaskStatusSchema, notes: z.array(z.string()) }),
@@ -116,6 +120,8 @@ export const SnapshotSchema = z.strictObject({
   round: z.int(),
   /** Every decision of the active request. */
   decisions: z.array(OwnerDecisionSchema),
+  /** Null while the request has not stopped. A log of milestone 1 does not say why it stopped, so it is null there too. */
+  stopped: StoppedSchema.nullable(),
   /** The latest valid proposal, until it is in the description. `items` holds what the owner must answer for it. */
   proposal: z.strictObject({ number: z.int(), changes: z.array(StructuralChangeSchema), items: z.array(z.string()) }).nullable(),
   tasks: z.array(z.strictObject({
@@ -123,6 +129,7 @@ export const SnapshotSchema = z.strictObject({
     title: z.string(),
     part: z.string().nullable(),
     behaviours: z.array(z.string()),
+    needs: z.array(z.string()),
     status: TaskStatusSchema,
     attempts: z.int(),
     notes: z.array(z.string()),

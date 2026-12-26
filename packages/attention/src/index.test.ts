@@ -38,7 +38,9 @@ test("a changed file in the paths of a risk names its area once", () => {
 test("a stand-in is queued without stopping the run", () => {
   const item = standInItem({ id: "memory-store", behaviours: ["notes.add/1"], insteadOf: "a file store", todo: "Write the notes to a file." });
   assert.deepEqual([item.id, item.kind, item.blocks], ["stand-in:memory-store", "stand-in", false]);
-  assert.match(item.text, /a file store/); assert.match(item.text, /Write the notes to a file\./);
+  assert.equal(item.text, "Temporary solution: used instead of a file store. To replace it: Write the notes to a file.");
+  const titled = standInItem({ id: "memory-store", title: "Notes are stored in memory", effect: "They are lost.", behaviours: [], insteadOf: "a file store", todo: "Write the notes to a file." });
+  assert.equal(titled.text, "Temporary solution: Notes are stored in memory. To replace it: Write the notes to a file.");
 });
 
 // Later proposals of the same request
@@ -70,4 +72,8 @@ test("a proposal that was sent back always needs an approval", () => {
 test("the latest decision about a question counts", () => {
   const [item] = itemsBeforeRun([storageQuestion], [], [answered("In a cloud"), { ...answered("In a file"), proposal: 2 }]);
   assert.equal(item!.kept, "In a file");
+});
+test("a question brings the effect of each choice", () => {
+  assert.deepEqual(itemsBeforeRun([{ ...storageQuestion, effects: ["They are lost.", "They are kept."] }], [])[0]!.effects, ["They are lost.", "They are kept."]);
+  assert.ok(!("effects" in itemsBeforeRun([storageQuestion], [])[0]!));
 });

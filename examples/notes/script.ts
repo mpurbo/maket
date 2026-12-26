@@ -27,6 +27,7 @@ const shaped: ShapeResult = {
     text: "Where should notes be stored?",
     options: ["In memory for now", "In a file"],
     recommendation: "In memory for now",
+    effects: ["Notes are lost when the service stops. This is a temporary solution.", "Notes are kept when the service stops."],
   }],
 };
 
@@ -47,9 +48,11 @@ const service = built("The service saves and lists notes. Its tests replay the e
   decisions: [{ what: "The ids of notes are 1, 2, 3 and so on.", why: "The examples of the contract use these ids." }],
   standIns: [{
     id: "memory-store",
+    title: "Notes are stored in memory",
+    effect: "Notes are lost when the service stops.",
     behaviours: ["notes.add/1", "notes.list/1"],
     insteadOf: "a file store",
-    todo: "Request a change that stores the notes in a file, so that they are still there after the service stops.",
+    todo: "Send a request to store the notes in a file.",
   }],
 });
 

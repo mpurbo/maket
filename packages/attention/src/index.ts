@@ -24,7 +24,7 @@ const earlier = (q: Question, decisions: OwnerDecision[]): Pick<NewItem, "kept">
 
 const question = (q: Question, decisions: OwnerDecision[]): NewItem => {
   const before = earlier(q, decisions);
-  return { id: `question:${q.id}`, kind: "question", text: q.text, options: q.options, recommendation: q.recommendation, blocks: !("kept" in before), ...before };
+  return { id: `question:${q.id}`, kind: "question", text: q.text, options: q.options, recommendation: q.recommendation, blocks: !("kept" in before), ...(q.effects === undefined ? {} : { effects: q.effects }), ...before };
 };
 
 const approval = (changes: StructuralChange[]): NewItem => ({
@@ -32,7 +32,7 @@ const approval = (changes: StructuralChange[]): NewItem => ({
   kind: "approval",
   text: changes.length === 0
     ? "The structure does not change. An approval is needed, because you sent an earlier proposal back."
-    : ["This change alters the structure of the system:", ...changes.map(line)].join("\n"),
+    : ["The proposal changes the structure of the system:", ...changes.map(line)].join("\n"),
   options: ["approve", "change it"],
   recommendation: null,
   blocks: true,
@@ -61,7 +61,7 @@ export const riskAreas = (risks: SystemPage["risks"], changedPaths: string[]): s
 export const standInItem = (s: StandIn): NewItem => ({
   id: `stand-in:${s.id}`,
   kind: "stand-in",
-  text: `A stand-in is used instead of ${s.insteadOf}. To replace it: ${s.todo}`,
+  text: `Temporary solution: ${s.title ?? `used instead of ${s.insteadOf}`}. To replace it: ${s.todo}`,
   options: [],
   recommendation: null,
   blocks: false,

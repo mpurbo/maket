@@ -1,11 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
-import type { Checks, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Role, Scanner, StandIn, Store, Task, Workspace } from "@maket/contracts";
+import type { BuildResult, Checks, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Role, Scanner, StandIn, Store, Task, Workspace } from "@maket/contracts";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
 import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
-import { checkProposal, newBehaviours, withProposal } from "./pages.ts";
+import { checkProposal, isEmpty, newBehaviours, withProposal } from "./pages.ts";
 import { buildPrompt, planPrompt, reviewPrompt, shapePrompt } from "./prompts.ts";
 import { runSession } from "./session.ts";
 import type { Running } from "./session.ts";
@@ -69,7 +69,7 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   const { workspace } = s.ports;
   const { notes } = e;
   if (e.role === "shape") {
-    const prompt = shapePrompt({ request: s.state().change?.text ?? "", files: await workspace.description("main"), notes });
+    const prompt = shapePrompt({ request: s.state().change?.text ?? "", files: await workspace.description("main"), notes, latest: s.state().proposal?.result ?? null });
     return { cwd: s.isOpen() ? await workspace.changeDir() : s.repo, prompt };
   }
   const description = await descriptionOfChange(s);
@@ -77,7 +77,7 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   if (e.task === null) throw new Error(`The session ${e.id} has no task.`);
   const input = { task: taskOf(s, e.task), description, notes };
   // A review needs the code of the task, which is not in the change yet.
-  return { cwd: await workspace.taskDir(e.task), prompt: e.role === "build" ? buildPrompt(input) : reviewPrompt(input) };
+  return { cwd: await workspace.taskDir(e.task), prompt: e.role === "build" ? buildPrompt({ ...input, standIns: s.state().standIns }) : reviewPrompt(input) };
 };
 
 const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
@@ -118,9 +118,20 @@ const planChecked = async (s: Shell, e: EffectOf<"check-plan">): Promise<Fact> =
 
 // Tasks
 
-const checkStandIns = (standIns: StandIn[], d: Description): Problem[] => {
+/** Checks what the agent says about temporary solutions: the new ones, and the ones in `inUse` that it replaced. */
+const checkStandIns = ({ standIns, replaced = [] }: BuildResult, inUse: StandIn[], d: Description): Problem[] => {
   const known = new Set(d.features.flatMap((f) => f.behaviours).map((b) => b.id));
-  return standIns.flatMap((i) => i.behaviours.filter((b) => !known.has(b)).map((b) => ({ where: `stand-in ${i.id}`, what: `The behaviour ${b} does not exist` })));
+  const about = (id: string, ...what: string[]): Problem[] => what.map((w) => ({ where: `temporary solution ${id}`, what: w }));
+  return [
+    ...standIns.flatMap((i) => about(
+      i.id,
+      ...i.behaviours.filter((b) => !known.has(b)).map((b) => `The behaviour ${b} does not exist`),
+      ...(isEmpty(i.title) ? ["It has no title"] : []),
+      ...(isEmpty(i.effect) ? ["It has no effect"] : []),
+      ...(replaced.includes(i.id) ? [`The temporary solution ${i.id} is both new and replaced`] : []),
+    )),
+    ...replaced.filter((id) => !inUse.some((i) => i.id === id)).flatMap((id) => about(id, `The temporary solution ${id} is not in use`)),
+  ];
 };
 
 const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
@@ -135,9 +146,9 @@ const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
   const report = await verifyTask({
     task, target, changed, headDir: await workspace.taskDir(task.id), baseDir, baseWithTestsDir, checks, timeLimitMs: s.limits.commandMs,
   });
-  const problems = [...checkStandIns(e.result.standIns, description), ...report.problems];
+  const problems = [...checkStandIns(e.result, s.state().standIns, description), ...report.problems];
   return {
-    effect: e.id, kind: "task-verified", standIns: e.result.standIns, risks: riskAreas(description.system.risks, changed),
+    effect: e.id, kind: "task-verified", standIns: e.result.standIns, ...(e.result.replaced === undefined ? {} : { replaced: e.result.replaced }), risks: riskAreas(description.system.risks, changed),
     report: { ...report, ok: problems.length === 0, problems },
   };
 };

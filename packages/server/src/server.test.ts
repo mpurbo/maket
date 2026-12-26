@@ -165,7 +165,7 @@ test("a second request while a change is active gives 409", async () => {
   await requestChange(s);
   const second = await post(s.port, "/api/changes", { text: "Something else" });
   assert.equal(second.status, 409);
-  assert.equal(JSON.parse(second.text).reason, "Another change is active.");
+  assert.equal(JSON.parse(second.text).reason, "Another request is active.");
 });
 
 test("a body that is not the expected JSON gives 400 and sends no command", async () => {
@@ -210,7 +210,7 @@ test("the stream delivers `changed` after a command, and `notify` with the text 
     await requestChange(s);
     await until(/event: changed\ndata: \d+\n\n/);
     // The run now waits for the approval, and says so.
-    await until(/event: notify\ndata: "The run waits for your answers before it starts\."\n\n/);
+    await until(/event: notify\ndata: "Maket waits for your decision on proposal 1\."\n\n/);
   } finally {
     controller.abort();
   }

@@ -165,7 +165,7 @@ test("`change`, `status`, `answer` and `trace` use the engine that `serve` start
   assert.equal(sent.code, 0, sent.out);
   const again = await maket(home, "change", repo, join(EXAMPLE, "request.md"));
   assert.equal(again.code, 1);
-  assert.match(again.out, /Another change is active/);
+  assert.match(again.out, /Another request is active/);
 
   const waiting = await until(() => maket(home, "status", repo), (s) => s.out.includes("approval:structure"), "the two items");
   assert.match(waiting.out, /question:storage: Where should notes be stored\?/);

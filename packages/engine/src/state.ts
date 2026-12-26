@@ -1,15 +1,19 @@
 import { ReviewResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, Item, OwnerDecision, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Command, Effect, EventData, Fact, Item, OwnerDecision, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, Stopped, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
-/** `reviews` holds the reviews of the current attempt that have ended. `standIns` are in use only after the merge. */
+/**
+ * `reviews` holds the reviews of the current attempt that have ended.
+ * `standIns` are in use, and the ones in `replaced` are gone, only after the merge.
+ */
 export type TaskState = Task & {
   status: TaskStatus;
   attempts: number;
   notes: string[];
   reviews: { approved: boolean; notes: string[] }[];
   standIns: StandIn[];
+  replaced: string[];
 };
 
 export type State = {
@@ -21,6 +25,8 @@ export type State = {
   proposal: { number: number; result: ShapeResult; changes: StructuralChange[]; items: string[] } | null;
   /** What the owner decided for this change, one entry for each proposal. */
   decisions: OwnerDecision[];
+  /** Why the change has stopped. */
+  stopped: Stopped | null;
   tasks: TaskState[];
   items: Item[];
   pending: Effect[];
@@ -41,7 +47,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, decisions: [], tasks: [], items: [], pending: [], interrupted: [],
+  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], interrupted: [],
   proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -88,7 +94,7 @@ const refusalOfDecision = (s: State, c: Sent): string | null => {
 };
 
 const refusal = (s: State, c: Command): string | null => {
-  if (c.kind === "change-requested") return isActive(s) ? "Another change is active." : null;
+  if (c.kind === "change-requested") return isActive(s) ? "Another request is active." : null;
   if (c.kind === "decision-sent") return refusalOfDecision(s, c);
   const item = s.items.find((i) => i.id === c.item);
   if (item === undefined) return `There is no item ${c.item}.`;
@@ -168,18 +174,39 @@ const addTokens = (s: State, { role, task }: Session, tokens: number): State => 
 
 export const waitId = (session: Session): string => `wait:${session.id}`;
 
+/** An id ends with the number of the attempt, before a possible `:r<n>`. Reviews end with 1 or 2 instead. */
+export const attemptIn = (id: string): number => Number(id.replace(/:r\d+$/, "").split(":").at(-1));
+
+/** What a person calls an effect. The owner never sees its id. */
+export const nameOf = (e: Effect): string => {
+  switch (e.kind) {
+    case "run-session":
+      if (e.role === "review") return `Review ${attemptIn(e.id)} of ${e.task}`;
+      return e.role === "shape" ? `Proposal, attempt ${e.attempt}` : e.role === "plan" ? `Plan, attempt ${e.attempt}` : `Task ${e.task}, attempt ${e.attempt}`;
+    case "check-proposal": return `Proposal, attempt ${attemptIn(e.id)}`;
+    case "commit-proposal": return `Description, attempt ${attemptIn(e.id)}`;
+    case "check-plan": return `Plan, attempt ${attemptIn(e.id)}`;
+    case "prepare-task":
+    case "verify-task":
+    case "merge-task": return `Task ${e.task}, attempt ${attemptIn(e.id)}`;
+    case "close-change": return "End of the request";
+    case "wait-for-harness": return "Agent";
+    case "notify": return "Notification";
+  }
+};
+
 export const say = (p: Problem): string => `${p.where}: ${p.what}`;
 
 type Schema<T> = { safeParse(value: unknown): { success: true; data: T } | { success: false } };
 
 /** The result of a session that has ended, or why it has none. */
 export const resultOf = <T>(f: Fact, session: Session, schema: Schema<T>): Result<T> => {
-  const none = (what: string): Result<T> => ({ ok: false, problems: [{ where: session.id, what }] });
+  const none = (what: string): Result<T> => ({ ok: false, problems: [{ where: nameOf(session), what }] });
   if (f.kind === "effect-failed") return none(f.reason);
-  if (f.kind !== "session-ended") return none("The session did not end.");
-  if (f.outcome !== "finished") return none(f.reason ?? `The session ${f.outcome === "stopped" ? "was stopped" : "failed"} and gave no reason.`);
+  if (f.kind !== "session-ended") return none("The agent did not finish.");
+  if (f.outcome !== "finished") return none(f.reason ?? `The agent ${f.outcome === "stopped" ? "was stopped" : "failed"} and gave no reason.`);
   const parsed = schema.safeParse(f.result);
-  return parsed.success ? { ok: true, value: parsed.data } : none("The result of the session does not have the expected form.");
+  return parsed.success ? { ok: true, value: parsed.data } : none("The result of the agent does not have the expected form.");
 };
 
 /** Keeps the result of a review until both reviews of the attempt have ended. A review that failed does not approve. */
@@ -217,7 +244,7 @@ const fact = (s: State, f: Fact): State => {
     case "proposal-committed":
       return { ...next, proposal: null, proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
     case "task-verified":
-      return answered.kind !== "verify-task" ? next : updateTask(next, answered.task, (t) => ({ ...t, standIns: f.standIns }));
+      return answered.kind !== "verify-task" ? next : updateTask(next, answered.task, (t) => ({ ...t, standIns: f.standIns, replaced: f.replaced ?? [] }));
     default:
       return next;
   }
@@ -232,13 +259,14 @@ const addStandIns = (known: StandIn[], added: StandIn[]): StandIn[] =>
 const taskChanged = (s: State, id: string, status: TaskStatus, notes: string[]): State => {
   const changed = updateTask(s, id, (t) => ({
     ...t, status, notes,
-    ...(status === "preparing" ? { attempts: t.attempts + 1, reviews: [], standIns: [] } : {}),
+    ...(status === "preparing" ? { attempts: t.attempts + 1, reviews: [], standIns: [], replaced: [] } : {}),
   }));
   const task = changed.tasks.find((t) => t.id === id);
   return status !== "merged" || task === undefined ? changed : {
     ...changed,
     proven: [...new Set([...changed.proven, ...task.behaviours])],
-    standIns: addStandIns(changed.standIns, task.standIns),
+    standIns: addStandIns(changed.standIns.filter((i) => !task.replaced.includes(i.id)), task.standIns),
+    items: changed.items.filter((i) => !task.replaced.some((r) => i.id === `stand-in:${r}`)),
   };
 };
 
@@ -257,15 +285,15 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "command-refused":
       return idle;
     case "phase-changed":
-      return e.phase !== "shaping" ? { ...idle, phase: e.phase } : {
+      return e.phase !== "shaping" ? { ...idle, phase: e.phase, stopped: e.stopped ?? null } : {
         // The decisions hold the answers from here on. The next proposal asks its own questions.
-        ...idle, phase: e.phase, round: s.round + 1, items: s.items.filter((i) => i.kind !== "question" && i.kind !== "approval"),
+        ...idle, phase: e.phase, stopped: null, round: s.round + 1, items: s.items.filter((i) => i.kind !== "question" && i.kind !== "approval"),
       };
     case "item-queued":
       // An item that is asked again replaces the earlier one.
       return { ...idle, items: [...s.items.filter((i) => i.id !== e.item.id), { ...e.item, answer: e.item.kept ?? null, answeredBy: null }] };
     case "tasks-accepted":
-      return { ...idle, tasks: e.tasks.map((t) => ({ ...t, status: "waiting", attempts: 0, notes: [], reviews: [], standIns: [] })) };
+      return { ...idle, tasks: e.tasks.map((t) => ({ ...t, status: "waiting", attempts: 0, notes: [], reviews: [], standIns: [], replaced: [] })) };
     case "task-changed":
       return taskChanged(idle, e.task, e.status, e.notes);
     case "structure-changed":

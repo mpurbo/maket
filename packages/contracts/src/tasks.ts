@@ -17,6 +17,9 @@ export const StandInSchema = z.strictObject({
   behaviours: z.array(z.string()),
   insteadOf: z.string(),
   todo: z.string(),
+  /** Two texts for the owner: what is used, and what it means. Logs of milestone 1 have none. */
+  title: z.string().exactOptional(),
+  effect: z.string().exactOptional(),
 });
 export type StandIn = z.infer<typeof StandInSchema>;
 

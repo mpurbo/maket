@@ -109,7 +109,7 @@ test("send returns the reason of a refused command", async () => {
   const runner = runnerFor(memory());
   await runner.start();
   await runner.send(request);
-  assert.deepEqual(await runner.send({ ...request, change: "c2" }), { ok: false, reason: "Another change is active." });
+  assert.deepEqual(await runner.send({ ...request, change: "c2" }), { ok: false, reason: "Another request is active." });
   await runner.idle();
   assert.deepEqual(await runner.send(answer("nothing", "yes")), { ok: false, reason: "There is no item nothing." });
 });
@@ -270,6 +270,70 @@ test("a proposal that was sent back is not built without an approval, also when 
   assert.ok(!m.calls.includes("commitDescription"));
 });
 
+test("the next proposal gets the text of the owner unchanged, and the pages of the latest proposal", async () => {
+  const wish = "Keep notes for one year.\nUse \"$HOME\" and `backticks`, <b>not</b> tags.";
+  const m = memory();
+  const runner = await waiting(m);
+  await runner.send(decide(1, { verdict: "changes-requested", text: wish }));
+  await runner.idle();
+  const prompt = m.requests.find((r) => r.id === "shape:2:1")!.prompt;
+  for (const part of [wish, "## The latest proposal", "### parts/service/part.md", "There is no description yet"]) assert.ok(prompt.includes(part), part);
+  assert.ok(!m.requests.find((r) => r.id === "shape:1:1")!.prompt.includes("## The latest proposal"));
+});
+
+test("the prompt for the next proposal says which pages were removed, and which questions were asked", async () => {
+  const question = { id: "color", text: "Which color?", options: ["Red", "Blue"], recommendation: "Red", effects: ["It is warm.", "It is cold."] };
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": { files: [{ path: "contracts/notes-api/examples/list.json", text: "" }], questions: [question] } }) });
+  const runner = await waiting(m);
+  await runner.send(decide(1, { answers: { color: "Blue" } }));
+  await runner.idle();
+  const latest = m.requests.find((r) => r.id === "shape:2:1")!.prompt.split("## The latest proposal")[1]!;
+  assert.match(latest, /### contracts\/notes-api\/examples\/list\.json\n\nThis page is removed\./);
+  assert.match(latest, /\[color\] Which color\? Choices: Red, Blue/);
+});
+
+test("a choice without an effect goes back to the agent", async () => {
+  const question = { id: "speed", text: "Which way?", options: ["Fast", "Safe"], recommendation: "Fast" };
+  for (const [effects, problem] of [[["Fast"], 'The choice "Safe" has no effect'], [["Fast", " "], 'The choice "Safe" has no effect'], [undefined, 'The choice "Fast" has no effect'], [["a", "b", "c"], "more effects than options"]] as const) {
+    const m = memory({ answer: answers({ "shape:1:1": { ...shaped, questions: [{ ...question, ...(effects === undefined ? {} : { effects }) }] } }) });
+    await waiting(m);
+    assert.ok(m.requests.find((r) => r.id === "shape:1:2")!.prompt.includes(problem), problem);
+  }
+});
+
+const temporary = { id: "store", title: "Notes are stored in memory", effect: "Notes are lost when the service stops.", behaviours: ["notes.add/1"], insteadOf: "a file", todo: "Write the file" };
+
+test("a temporary solution needs a title and an effect", async () => {
+  const { title: _title, ...untitled } = temporary;
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [{ ...untitled, effect: " " }] } }) });
+  const fact = factOf((await complete(m)).events(0), "verify:service-notes:1");
+  assert.ok(fact.kind === "task-verified" && !fact.report.ok);
+  const problems = fact.report.problems.map((p) => `${p.where}: ${p.what}`).join("\n");
+  assert.match(problems, /temporary solution store: It has no title/);
+  assert.match(problems, /no effect/);
+});
+
+test("a task can replace only a temporary solution that is in use", async () => {
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [temporary], replaced: ["other", "store"] } }) });
+  const fact = factOf((await complete(m)).events(0), "verify:service-notes:1");
+  assert.ok(fact.kind === "task-verified" && !fact.report.ok);
+  const problems = fact.report.problems.map((p) => p.what).join("\n");
+  assert.match(problems, /other is not in use/);
+  assert.match(problems, /store is both new and replaced/);
+});
+
+test("a task gets the temporary solutions in use, and the ones that it replaces leave the list", async () => {
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [temporary] }, "build:e2e-notes:1": { ...built, replaced: ["store"] } }) });
+  const runner = await complete(m);
+  assert.equal(phase(runner), "closed");
+  const promptOf = (id: string): string => m.requests.find((r) => r.id === id)!.prompt;
+  assert.match(promptOf("build:e2e-notes:1"), /\[store\] Notes are stored in memory\. To replace it: Write the file/);
+  assert.match(promptOf("build:e2e-notes:1"), /`replaced`/);
+  assert.ok(!promptOf("build:service-notes:1").includes("## Temporary solutions in use"));
+  assert.match(promptOf("build:service-notes:1"), /title and an effect/);
+  assert.deepEqual([runner.snapshot().standIns, runner.snapshot().items.filter((i) => i.kind === "stand-in")], [[], []]);
+});
+
 // The description
 
 const shapedFrom = (files: Record<string, string>, questions = shaped.questions) => ({ files: Object.entries(files).map(([path, text]) => ({ path, text })), questions });
@@ -381,7 +445,7 @@ test("the change is not closed when the end-to-end tests fail", async () => {
 });
 
 test("a stand-in for a behaviour that does not exist is a problem of the task", async () => {
-  const standIn = { id: "store", behaviours: ["notes.add/9"], insteadOf: "a file", todo: "Write the file" };
+  const standIn = { ...temporary, behaviours: ["notes.add/9"] };
   const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [standIn] } }) });
   const fact = factOf((await complete(m)).events(0), "verify:service-notes:1");
   assert.ok(fact.kind === "task-verified" && !fact.report.ok);
@@ -391,11 +455,10 @@ test("a stand-in for a behaviour that does not exist is a problem of the task", 
 // Rules that the engine keeps a second time
 
 test("the engine's stand-in item and choice of tasks are those of attention and planning", async () => {
-  const standIn = { id: "store", behaviours: ["notes.add/1"], insteadOf: "a file", todo: "Write the file" };
-  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [standIn] } }) });
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [temporary] } }) });
   const runner = await complete(m);
   const queued = runner.events(0).flatMap((e) => (e.data.kind === "item-queued" ? [e.data.item] : []));
-  assert.deepEqual(queued.find((i) => i.kind === "stand-in"), standInItem(standIn));
+  assert.deepEqual(queued.find((i) => i.kind === "stand-in"), standInItem(temporary));
   assert.equal(itemsBeforeRun([], [{ kind: "part-added", id: "cli", breaks: false }])[0]!.id, "approval:structure");
   const prepared = requested(runner.events(0)).filter((id) => id.startsWith("prepare:")).slice(0, MAX_PARALLEL);
   assert.deepEqual(prepared, readyTasks(tasks.map((t) => ({ ...t, status: "waiting" })), MAX_PARALLEL).map((id) => `prepare:${id}:1`));

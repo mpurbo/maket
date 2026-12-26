@@ -3,11 +3,15 @@ import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Harness, Outcome, Role, SessionEvent, SessionRequest } from "@maket/contracts";
 
-/** What one session does: it waits, writes its files and ends. `outcome` is "finished" when it is left out. */
+/**
+ * What one session does: it waits, writes its files and ends. `outcome` is "finished" when it is left out.
+ * A step with `when` fits only when the prompt contains this text. The first step that fits is played.
+ */
 export type FakeStep = {
   role: Role;
   task: string | null;
   attempt: number;
+  when?: string;
   files?: Record<string, string>;
   result?: unknown;
   outcome?: Outcome;
@@ -25,6 +29,9 @@ const writeFiles = async (cwd: string, files: Record<string, string>): Promise<v
   }
 };
 
+/** The words of the owner for each role. */
+const ROLES: Record<Role, string> = { shape: "proposal", plan: "plan", build: "build", review: "review" };
+
 const end = (outcome: Outcome, reason: string): SessionEvent => ({ kind: "ended", outcome, reason });
 
 /** A harness that plays prepared steps in place of a real agent. */
@@ -41,9 +48,9 @@ export const createFakeHarness = (steps: FakeStep[]): Harness => {
 
   const work = async function* (request: SessionRequest, signal: AbortSignal): AsyncIterable<SessionEvent> {
     const { role, task, attempt } = request;
-    const step = steps.find((s) => s.role === role && s.task === task && s.attempt === attempt);
+    const step = steps.find((s) => s.role === role && s.task === task && s.attempt === attempt && request.prompt.includes(s.when ?? ""));
     if (step === undefined) {
-      return yield end("failed", `The script has no step for the role ${role}, ${task === null ? "no task" : `the task ${task}`}, attempt ${attempt}.`);
+      return yield end("failed", `The script has no step for: ${ROLES[role]}${task === null ? "" : ` of the task ${task}`}, attempt ${attempt}.`);
     }
     // Stopping the session ends the wait early.
     await sleep(step.delayMs ?? 0, undefined, { signal }).catch(() => {});

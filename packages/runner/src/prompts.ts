@@ -1,4 +1,4 @@
-import type { Description, Files, Task } from "@maket/contracts";
+import type { Description, Files, ShapeResult, StandIn, Task } from "@maket/contracts";
 import { rulesFor } from "@maket/description";
 import { buildContext, MAX_STEPS } from "@maket/planning";
 
@@ -9,15 +9,26 @@ const notesSection = (heading: string, notes: string[]): string => (notes.length
 
 const page = ([path, text]: [string, string]): string => `### ${path}\n\n\`\`\`\`\n${text.trimEnd()}\n\`\`\`\``;
 
-export const shapePrompt = (i: { request: string; files: Files; notes: string[] }): string => paragraphs(
+/** The pages of a proposal that is not part of the description, and its questions with the ids that the agent must use again. */
+const latestSection = (p: ShapeResult | null): string => (p === null ? "" : [
+  "## The latest proposal",
+  ...p.files.map(({ path, text }) => (text === "" ? `### ${path}\n\nThis page is removed.` : page([path, text]))),
+  ...(p.questions.length === 0 ? [] : [`### Questions of the latest proposal\n\n${list(p.questions.map((q) => `[${q.id}] ${q.text} Choices: ${q.options.join(", ")}`))}\n\nA question that is asked again keeps its id.`]),
+].join("\n\n"));
+
+export const shapePrompt = (i: { request: string; files: Files; notes: string[]; latest: ShapeResult | null }): string => paragraphs(
   "Change the description of this system so that it covers the request below. The description says what the system is and does. You write no code.",
   `## Request\n\n${i.request}`,
   notesSection("Answers of the owner, and problems of the last attempt", i.notes),
   `## The description now\n\n${Object.keys(i.files).length === 0 ? "There is no description yet. Write all pages." : Object.entries(i.files).map(page).join("\n\n")}`,
+  latestSection(i.latest),
   `## What to return
 
 - In \`files\`, only the pages that are new or changed, each with its complete text. The path starts below maket/description. An empty text removes the page.
-- In \`questions\`, only choices that are costly to undo and that the owner has not answered yet. Each has at least two options, and the recommendation is one of them.`,
+- In \`questions\`, only choices that are costly to undo and that the owner has not answered yet. Each has at least two options, and the recommendation is one of them.
+- Each option of a question has an effect in \`effects\`, in the same order: one sentence that says what the person gets or loses.
+- Write the proposal for the answers of the owner. Where a question is open, write it for the answer that you recommend. A later answer replaces an earlier one.
+- The latest proposal is not part of the description yet. Return every page that differs from the description now, not only what differs from the latest proposal.`,
   `## Pages
 
 - \`system.md\`: title, purpose, rules, risks (area and paths) and end_to_end (paths, tests, commands).
@@ -33,7 +44,7 @@ export const planPrompt = (i: { description: Description; behaviours: string[]; 
   const { features, parts, system } = i.description;
   const wanted = features.flatMap((f) => f.behaviours).filter((b) => i.behaviours.includes(b.id));
   return paragraphs(
-    "Split the behaviours below into tasks. Each task is built in its own session. You write no code.",
+    "Split the behaviours below into tasks. Another agent builds each task. You write no code.",
     `## Behaviours to build\n\n${list(wanted.map((b) => `[${b.id}] (${b.part ?? "end to end"}) ${b.text}`))}`,
     `## Parts\n\n${list([
       ...parts.map((p) => `${p.id}: ${p.title}. Paths: ${p.paths.join(", ")}`),
@@ -52,16 +63,21 @@ export const planPrompt = (i: { description: Description; behaviours: string[]; 
 
 const contextOf = (task: Task, d: Description): string => buildContext(task, d, rulesFor(d, task)).trimEnd();
 
-export const buildPrompt = (i: { task: Task; description: Description; notes: string[] }): string => paragraphs(
+export const buildPrompt = (i: { task: Task; description: Description; notes: string[]; standIns: StandIn[] }): string => paragraphs(
   "Build the task below in this folder.",
   contextOf(i.task, i.description),
+  i.standIns.length === 0 ? "" : `## Temporary solutions in use
+
+${list(i.standIns.map((s) => `[${s.id}] ${s.title ?? `Used instead of ${s.insteadOf}`}. To replace it: ${s.todo}`))}
+
+When your task makes one of them unnecessary, remove it and put its id in \`replaced\`.`,
   notesSection("Problems of the last attempt", i.notes),
   `## How to work
 
 - ${i.task.part === null ? "Write the tests of the behaviours. The parts exist already, so the tests can pass at once." : "Write the failing test first. Then write the code that makes it pass. Maket runs the tests without your code, and they must fail there."}
 - The name of each test holds the id of the behaviour that it proves in brackets, such as [${i.task.behaviours[0] ?? "notes.add/1"}].
 - Do not remove, skip or weaken a test that exists.
-- When something can't be built here, such as an account or a sound, build against a stand-in behind the same interface and list it in \`standIns\`.
+- When something can't be built here, such as an account or a sound, build a temporary solution behind the same interface and list it in \`standIns\`. Give it a title and an effect: one sentence each, for a person who does not read code.
 - You need not commit.`,
 );
 
