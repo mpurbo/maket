@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { commandLine, DashboardSchema, TraceLineSchema } from "@maket/contracts";
 import type { DecisionBody } from "@maket/contracts";
@@ -29,10 +30,14 @@ Each command starts with: ${commandLine("node", PROGRAM)} <command>
       Show everything that happened to a task
   check <project>
       Check the description, and compare it with the code
+  delete-run-data <project> [--restore-main] [--yes]
+      Delete the log, the decisions and the working folders of a project. --restore-main also returns the
+      main branch to the commit before the first request. --yes deletes without a question
 
 <project> is the folder of a git repository. This version has no real agent, so it needs --simulated-agent.`;
 
-type Io = { out(text: string): void; err(text: string): void; env: Record<string, string | undefined> };
+/** `ask` gives what the person types. It is null when nobody can type. */
+type Io = { out(text: string): void; err(text: string): void; env: Record<string, string | undefined>; ask: ((question: string) => Promise<string>) | null };
 
 const DEFAULT_PORT = 4317;
 
@@ -152,6 +157,14 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
     io.out(lines.length === 0 ? `Nothing has happened to the task ${args[1]} yet.` : traceText(lines));
     return 0;
   },
+
+  "delete-run-data": async (args, io) => {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { "restore-main": { type: "boolean", default: false }, "yes": { type: "boolean", default: false } } });
+    if (positionals.length !== 1) throw new WrongUse();
+    // Loaded only here, for the same reason as in `serve`.
+    const { deleteRunData } = await import("./delete.ts");
+    return deleteRunData({ project: resolve(positionals[0]!), restoreMain: values["restore-main"], isAgreed: values.yes }, io);
+  },
 };
 
 /** Carries out one command, and gives the exit code. */
@@ -171,6 +184,19 @@ export const main = async (args: string[], io: Io): Promise<number> => {
   }
 };
 
+/** Asks in the terminal. An end of the input, or Ctrl+C, counts as an empty answer. */
+const askInTerminal = async (question: string): Promise<string> => {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  const ended = new Promise<null>((resolve) => terminal.once("close", () => resolve(null)));
+  const answer = await Promise.race([terminal.question(question), ended]);
+  terminal.close();
+  // The cursor still stands behind the question.
+  if (answer === null) console.log("");
+  return answer ?? "";
+};
+
 if (import.meta.main) {
-  process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(text), err: (text) => console.error(text), env: process.env });
+  process.exitCode = await main(process.argv.slice(2), {
+    out: (text) => console.log(text), err: (text) => console.error(text), env: process.env, ask: process.stdin.isTTY ? askInTerminal : null,
+  });
 }

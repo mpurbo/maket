@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -65,13 +65,26 @@ test("`check` does not load the server, so that it also works when the code of t
       return next(specifier, context);
     } });
     const { main } = await import(${JSON.stringify(pathToFileURL(MAIN).href)});
-    process.exitCode = await main(["check", ${JSON.stringify(finishedProject())}], { out: console.log, err: console.error, env: process.env });
+    process.exitCode = await main(["check", ${JSON.stringify(finishedProject())}], { out: console.log, err: console.error, env: process.env, ask: null });
   `;
   const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", program]);
   assert.match(stdout, /No problems/);
 });
 
 // Commands
+
+test("a folder that does not exist, or has no git repository, is named, and gets no run data", async () => {
+  const home = folder("home");
+  const missing = join(root, "not-there");
+  for (const args of [["status", missing], ["serve", missing, "--simulated-agent", join(EXAMPLE, "script.ts")]]) {
+    const { code, out } = await maket(home, ...args);
+    assert.equal(code, 1, out);
+    assert.ok(out.includes(`The folder ${missing} does not exist.`), out);
+  }
+  const { code, out } = await maket(home, "serve", folder("plain"), "--simulated-agent", join(EXAMPLE, "script.ts"));
+  assert.equal(code, 1, out);
+  assert.deepEqual(readdirSync(home), []);
+});
 
 test("an unknown command, or none, prints the list of commands and exits with 2", async () => {
   // `answer` was a command of milestone 1.

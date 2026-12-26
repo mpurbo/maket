@@ -11,7 +11,7 @@ import { createTypeScriptScanner } from "@maket/scanner-typescript";
 import { createEventNotifier, startServer } from "@maket/server";
 import { createFileStore } from "@maket/store-file";
 import { createGitProject, createGitWorkspace } from "@maket/workspace-git";
-import { ensureToken, lockProject, PROGRAM, projectData } from "./config.ts";
+import { ensureToken, lockProject, PROGRAM, projectData, requireFolder } from "./config.ts";
 import type { LastStart } from "./config.ts";
 import { openRunData } from "./run-data.ts";
 
@@ -35,13 +35,14 @@ const untilStopped = (): Promise<void> =>
 /** Runs the engine for one project until it is stopped. It continues from the log of the project. */
 export const serve = async (o: ServeOptions): Promise<void> => {
   const harness: Harness = createFakeHarness(await stepsOf(o.script));
+  await requireFolder(o.project);
   const data = await projectData(o.project, o.env);
+  // This fails now, before anything is written, when the folder can't be used.
+  await createGitWorkspace({ repo: o.project, dataDir: data.dir }).description("main");
   // Before anything reads the log: two engines on one project would damage it.
   const unlock = await lockProject(data.lockFile);
   const cleanUps: (() => Promise<unknown>)[] = [unlock];
   try {
-    // This fails now, before anything is written, when the folder can't be used.
-    await createGitWorkspace({ repo: o.project, dataDir: data.dir }).description("main");
     const store = createFileStore(data.log);
     const { notice } = await openRunData(data, createGitProject(o.project), await store.read());
     // The workspace must know the request that was open when Maket stopped.

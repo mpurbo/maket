@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { Event } from "@maket/contracts";
 import type { GitProject } from "@maket/workspace-git";
-import { readText } from "./config.ts";
+import { exists, readText } from "./config.ts";
 import type { ProjectData } from "./config.ts";
 
 /** The commits that the log names. */
@@ -24,8 +24,6 @@ const fits = async (events: Event[], project: GitProject): Promise<boolean> => {
 
 /** The folder for run data that is moved aside. */
 export const oldFolder = (data: ProjectData, n: number): string => `${data.dir}-old-${n}`;
-
-const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false);
 
 /** Moves everything except the lock, which this process holds, and gives the message about it. */
 const moveAside = async (data: ProjectData): Promise<void> => {

@@ -1,4 +1,4 @@
-import { projectData, readText } from "./config.ts";
+import { projectData, readText, requireFolder } from "./config.ts";
 
 export type Answer = { status: number; body: unknown };
 
@@ -15,6 +15,7 @@ export class NotRunning extends Error {
 
 /** The address and the token are in the data folder of the project. */
 export const clientFor = async (project: string, env: Record<string, string | undefined>): Promise<Client> => {
+  await requireFolder(project);
   const data = await projectData(project, env);
   const [address, token] = [await readText(data.addressFile), await readText(data.tokenFile)];
   if (address === null || token === null) throw new NotRunning(project);

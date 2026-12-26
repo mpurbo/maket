@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The full path of the program, for the commands that Maket shows. */
 export const PROGRAM = fileURLToPath(new URL("./main.ts", import.meta.url));
 
-type Env = Record<string, string | undefined>;
+export type Env = Record<string, string | undefined>;
 
 /** The folder for the data of all projects. */
 export const dataHome = (env: Env, platform: string = process.platform, home: string = homedir()): string => {
@@ -37,9 +37,28 @@ export type ProjectData = {
 /** What the start file holds. `script` is a full path. */
 export type LastStart = { script: string; port: number };
 
-/** Where the data of one project is: a folder named after the project and a short hash of its path. */
+const isMissing = (e: unknown): boolean => e instanceof Error && "code" in e && e.code === "ENOENT";
+
+export const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false);
+
+/** Fails with a sentence when there is no such folder. */
+export const requireFolder = async (project: string): Promise<void> => {
+  if (!(await exists(project))) throw new Error(`The folder ${resolve(project)} does not exist.`);
+};
+
+/** The real path of a folder. The folder may be gone. Then the folders above it still count. */
+const realPathOf = async (path: string): Promise<string> => {
+  try {
+    return await realpath(path);
+  } catch (e) {
+    if (!isMissing(e) || dirname(path) === path) throw e;
+    return join(await realPathOf(dirname(path)), basename(path));
+  }
+};
+
+/** Where the data of one project is, also when the project is gone: a folder named after the project and a short hash of its path. */
 export const projectData = async (project: string, env: Env): Promise<ProjectData> => {
-  const path = await realpath(project);
+  const path = await realPathOf(resolve(project));
   const name = basename(path).replace(/[^A-Za-z0-9._-]/g, "_") || "project";
   const dir = join(dataHome(env), `${name}-${createHash("sha256").update(path).digest("hex").slice(0, 8)}`);
   return {
@@ -47,8 +66,6 @@ export const projectData = async (project: string, env: Env): Promise<ProjectDat
     idFile: join(dir, "project-id"), noticeFile: join(dir, "notice"),
   };
 };
-
-const isMissing = (e: unknown): boolean => e instanceof Error && "code" in e && e.code === "ENOENT";
 
 /** The text of a file without the space around it, or null when there is no such file. */
 export const readText = async (file: string): Promise<string | null> => {
