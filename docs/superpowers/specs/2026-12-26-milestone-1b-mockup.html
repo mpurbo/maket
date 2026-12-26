@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maket 1b mock-ups</title>
+<title>Build Dashboard - mock-up of Maket 1b</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -33,7 +33,7 @@ body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.5 s
 p, h1, h2, h3, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }
 
-/* The strip of the mock-up. It is not part of the page. */
+/* The strip of the mock-up. It is not part of the Build Dashboard. */
 .strip { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; align-items: center; padding: .55rem 1.25rem; background: #0f172a; color: #cbd5e1; font-size: .82rem; }
 .strip strong { color: #fff; font-weight: 600; }
 .strip .group { display: flex; gap: .25rem; align-items: center; }
@@ -162,7 +162,7 @@ textarea { width: 100%; min-height: 5.5rem; padding: .6rem .7rem; border: 1px so
 </head>
 <body>
 <nav class="strip" aria-label="Mock-up controls">
-  <strong>Mock-up controls (not part of the page)</strong>
+  <strong>Mock-up controls (not part of the Build Dashboard)</strong>
   <span class="group" id="views"></span>
 </nav>
 <div class="page" id="page"></div>
@@ -601,7 +601,7 @@ const render = () => {
   const sys = SYSTEMS[state.view], keep = document.activeElement?.id === "comment";
   const showsDiagram = state.step !== "decision" && !(state.view === "small" && state.step === "proposal" && state.proposal === 1);
   document.getElementById("page").replaceChildren(...[
-    h("p", { class: "product" }, "Maket"), h("h1", {}, sys.title), h("p", { class: "purpose" }, sys.purpose),
+    h("p", { class: "product" }, "Maket Build Dashboard"), h("h1", {}, sys.title), h("p", { class: "purpose" }, sys.purpose),
     h("p", { class: "simulated" }, h("b", {}, "Simulated agent. "), "A script returns prepared results. It does not react to your comments."),
     requestCard(),
     state.step === "decision" && decisions(),

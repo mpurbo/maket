@@ -1,10 +1,12 @@
 # Maket: design
 
-- **Status:** approved by the owner on 2026-12-24
+- **Status:** approved by the owner on 2026-12-24. Changed on 2026-12-26 with the approved [design of milestone 1b](2026-12-26-milestone-1b-design.md)
 - **Date:** 2026-12-24
 - **Name:** Maket, Indonesian for an architect's scale model. **[owner]**
 
 Marks used below: **[owner]** is a decision the owner made. **[call]** is the author's proposal, open to correction.
+
+**Terms:** section 2 of the design of milestone 1b explains them. A *session* is one start of an agent in a harness. This word is used only where the harness itself is described. Names in the code and in the log keep their older words, such as `shape` and `stand-in`.
 
 ## 1. Intent
 
@@ -22,11 +24,11 @@ So Maket has two jobs of equal importance: build without supervision, and keep a
 **Goals**
 
 1. A run goes from an approved structure to merged, tested code with no further human step, unless something needs the owner (section 7). **[owner]**
-2. The owner can see at any time which parts exist, what passes between them, what is built, and what changed since they last looked. **[owner]**
+2. The owner can see at any time which parts exist, what passes between them, what is built, and what a proposal changes. **[owner]** From milestone 4 they also see what changed since they last looked.
 3. The system description is layered, from one overview page down to details. **[owner]**
 4. The description is easy to read for an engineer whose first language is not English, and it uses diagrams (section 4.2). **[owner]**
 5. New systems, existing code (adopt) and changes (intake) are all supported. **[owner]** They use one loop. **[call]**
-6. Every agent session is small, whatever the size of the system. **[owner]**
+6. The work of each agent is small, whatever the size of the system. **[owner]**
 7. Any module can be replaced, and a failure stays inside the module or task where it happened. **[owner]**
 8. Code does all processing that has one correct result. An agent is used only for judgement and writing, to save tokens (section 8.2). **[owner]**
 9. A person who operates the finished product has a guide that works (section 4.3). **[owner]**
@@ -59,7 +61,7 @@ Rejected: hosted agents, because the test project's iOS builds need a Mac, and C
 
 ## 4. The system description
 
-The description says what the system is and does **now**, plus the change in progress on a branch. It lives in the project's repository, in Markdown with a small YAML header. Scripts read facts from the header, never from the text. **[call]**
+The description says what the system is and does **now**, plus the request in progress on a branch. It lives in the project's repository, in Markdown with a small YAML header. Scripts read facts from the header, never from the text. **[call]**
 
 ### 4.1 Files
 
@@ -84,19 +86,23 @@ maket/
     guide/                      how to operate the product
   build/                        for agents and debugging; ignored by git
     tasks/                      the current tasks
-    context/                    exactly what each session was given
-    results/                    what each session and check returned
+    context/                    exactly what each agent was given
+    results/                    what each agent and check returned
 ```
 
 - **`description` is the only source of truth.** Agents use it too: the context of a task is assembled from these pages.
 - **`build` holds only derived files.** Scripts write it, nobody edits it, and deleting it loses nothing. Git ignores it, because HSDD committed such files and they became more than half of its text. **[call]**
-- **The log of a run is stored outside the repository,** so cleaning the repository can't destroy a run.
+- **Run data is stored outside the repository,** so cleaning the repository can't destroy a run. Run data is the log, the owner's decisions and the working folders.
 
-**Written by feature, viewed by part. [owner]** Feature pages are the source for behaviour. The view by part is generated, and it is the page that opens first, because it answers "what is being built". A part's page holds only what belongs to the part: its stack, code paths, commands and conventions.
+**Run data belongs to a project, not to a path.** Each project has a random id in its git folder. When a folder holds another project than before, Maket says so, moves the old run data aside and starts without it. **[call]**
+
+**A command deletes the run data of a project.** Only with an extra option it also returns `main` to the commit before the first request, and it keeps the old commits in a backup branch. **[owner]**
+
+**Written by feature, viewed by part. [owner]** Feature pages are the source for behaviour. The view by part is generated, and it is what the Build Dashboard shows first, because it answers "what is being built". A part's page holds only what belongs to the part: its stack, code paths, commands and conventions.
 
 **Features are layered.** Each page can be read alone and contains less detail than the pages below it. A script warns when a page is longer than about one screen, because it probably needs another level.
 
-**Parts are layered too.** The top level is what runs or ships separately, such as an app or a backend. Below it are its modules, each with its own code paths. The first page shows the top level, and each part can be opened. Structure approval (section 5) concerns the top-level parts and the contracts between them. Changes further down are shown, not asked. **[call]**
+**Parts are layered too.** The top level is what runs or ships separately, such as an app or a backend. Below it are its modules, each with its own code paths. The Build Dashboard shows the top level, and each part can be opened. The approval of a structure (section 5) concerns the top-level parts and the contracts between them. Changes further down are shown, not asked. **[call]**
 
 **Behaviours.** A feature page without child pages lists its behaviours. Each is one sentence that can be tested, with a stable id such as `play.player/3`. Tests carry the ids of the behaviours they prove.
 
@@ -109,7 +115,7 @@ maket/
 - A contract marked `deployed`, such as an API used by apps that are already on people's phones, can't be broken. The old version stays until nobody uses it.
 - A contract with an outside system is marked `external` and can't be changed.
 
-**The source document.** After shaping, the description replaces the document it came from. The source is kept unchanged for reference, and tasks never read it. To make sure nothing is lost, shaping also produces a coverage list: every requirement in the source is mapped to a behaviour or a rule, deferred, or dropped with a reason. A script checks that no requirement is missing from the list, and the owner sees what was deferred or dropped. Large content, such as session scripts, stays in its own files, and a page links to it. **[call]**
+**The source document.** When its proposal is approved, the description replaces the document it came from. The source is kept unchanged for reference, and tasks never read it. To make sure nothing is lost, the proposal also contains a coverage list: every requirement in the source is mapped to a behaviour or a rule, deferred, or dropped with a reason. A script checks that no requirement is missing from the list, and the owner sees what was deferred or dropped. Large content, such as session scripts, stays in its own files, and a page links to it. **[call]**
 
 **Status is never written in the description.** It is computed from tests and the log.
 
@@ -145,22 +151,23 @@ A script checks that every diagram renders and that each name in it exists. All 
 
 `guide/` tells a person how to operate what was built: set up, configure, start, stop, check that it works, update, back up, and solve known problems. It follows the same writing rules.
 
-**The guide is tested.** When a change closes, the engine runs the guide's commands on a clean copy of the project. A command that fails is a failed check. Steps that need a person, such as entering a store password, are marked and queued. A script adds the list of stand-ins that are still in use. **[call]**
+**The guide is tested.** When all tasks of a request are merged, the engine runs the guide's commands on a clean copy of the project. A command that fails is a failed check. Steps that need a person, such as entering a store password, are marked and queued. A script adds the list of temporary solutions that are still in use. **[call]**
 
 ## 5. One loop
 
 ```mermaid
 %%{init:{'theme':'base','themeVariables':{'primaryTextColor':'#1e293b','lineColor':'#475569','edgeLabelBackground':'#ffffff','tertiaryTextColor':'#1e293b'}}}%%
 flowchart LR
-    R["Request"] --> S["Shape<br/>change the description,<br/>ask questions"]
-    S --> D{"Does the<br/>structure change?"}
-    D -- "yes" --> A["The owner reads the<br/>structure and approves"]
+    R["Request"] --> S["Proposal<br/>change the description,<br/>ask questions"]
+    S --> D{"Is there a question,<br/>a changed structure,<br/>or an earlier proposal<br/>that was sent back?"}
+    D -- "yes" --> A{"The owner's decision"}
     D -- "no" --> P["Plan<br/>tasks, checked by code"]
-    A --> P
-    P --> B["Build and verify<br/>one session per task"]
+    A -- "approved" --> P
+    A -- "changes requested, or<br/>another answer than<br/>the recommended one" --> S
+    P --> B["Build and verify<br/>one agent per task"]
     B --> M["Merge"]
     M -- "more tasks" --> B
-    M -- "all merged" --> C["Close<br/>feature check, guide check,<br/>tasks deleted"]
+    M -- "all merged" --> C["Complete<br/>feature check,<br/>guide check,<br/>tasks deleted"]
 
     style R fill:#e0e7ff,stroke:#4f46e5,color:#1e293b
     style S fill:#f3e8ff,stroke:#7c3aed,color:#1e293b
@@ -174,14 +181,18 @@ flowchart LR
 
 | Way in | Starts with | What differs |
 |---|---|---|
-| New system | An empty description and a source document | The first change describes the whole system |
+| New system | An empty description and a source document | The first request describes the whole system |
 | Adopt | Existing code | Maket writes the description. There are no tasks |
-| Intake | A request on a described system | The change edits existing pages |
+| Intake | A request on a described system | The proposal edits existing pages |
 | Bug | Behaviour that is promised but wrong | The description does not change. The task adds a failing test and its fix |
 
-**Shape.** An agent session turns the request into a proposed change of the description. It asks its costly-to-undo questions in one batch, each with a recommendation. The conversation runs through the engine, like any other session, so that it works in a web page or a desktop app as well as in a terminal. **[call]**
+**Proposal.** An agent turns the request into a proposed change of the description. It asks its costly-to-undo questions in one batch. Each choice states its effect, and one is recommended. The conversation runs through the engine, like the work of any other agent, so that it works on the Build Dashboard or in a desktop app as well as in a terminal. **[call]**
 
-**Structure approval.** Before a run starts, it waits for the owner when the change adds or removes a top-level part, changes what a contract between them says, or changes a structural decision. The owner sees the diagram and the differences, not all the documents. A change with no structural difference starts at once. Section 7 covers structural changes during a run.
+**The owner's decision.** Before a run starts, it waits for the owner when the proposal asks a question, adds or removes a top-level part, changes what a contract between them says, or changes a structural decision. The owner sees the diagram and the differences, not all the documents. A proposal with none of these starts at once. Section 7 covers structural changes during a run.
+
+- The owner sends one decision: all answers, together with the approval or with a text that requests changes. **[owner]**
+- Requested changes, or another answer than the recommended one, lead to a new proposal. The agent receives the answers, the texts and the latest proposal.
+- After the owner sent a proposal back, or gave another answer while an approval waited, the next proposal always waits for approval. **[call]**
 
 **Plan.** An agent proposes tasks, and code checks them before any is accepted:
 
@@ -191,7 +202,7 @@ flowchart LR
 - tasks do not depend on each other in a circle;
 - no task is larger than the size limit. The starting limit is HSDD's: 8 steps and about 400 changed lines.
 
-**Build.** Each task gets its own git worktree and a fresh session. A script assembles its context: the behaviours, the rules above them, the part's page, the contracts it uses and the decisions they name.
+**Build.** Each task gets its own git worktree and a new agent. A script assembles its context: the behaviours, the rules above them, the part's page, the contracts it uses and the decisions they name.
 
 **Test first. [owner]** asked whether TDD applies throughout. It does, for the products and for Maket's own code **[call]**: every task that adds or changes behaviour starts with a failing test. Code proves it, because an agent's word is not evidence. Three kinds of task can't start with a failing test, so each has another proof:
 
@@ -209,15 +220,15 @@ flowchart LR
 4. Only allowed paths changed.
 5. No existing test was removed or weakened, unless its behaviour changed in the description.
 
-**Review.** An agent that did not write the code reviews every task that touches a risk area (section 7), and a random sample of the others. Risk areas get two independent reviews, because in the vanilla trials one review found a password defect in one run and missed the same defect in the next. The model and the harness are set per role (shaping, planning, building, reviewing), so that a reviewer from another company can be added later.
+**Review.** An agent that did not write the code reviews every task that touches a risk area (section 7), and a random sample of the others. Risk areas get two independent reviews, because in the vanilla trials one review found a password defect in one run and missed the same defect in the next. The model and the harness are set per role (proposal, plan, build, review), so that a reviewer from another company can be added later.
 
-**Merge.** One change is active at a time, and it has its own branch. **[call]** Tasks merge into it one at a time. All checks run after each merge. A merge that breaks them is reverted, and its task is opened again.
+**Merge.** One request is active at a time, and it has its own branch. **[call]** Tasks merge into it one at a time. All checks run after each merge. A merge that breaks them is reverted, and its task is opened again.
 
 **Merge groups.** A breaking contract change is correct only when the contract, the producer and every consumer change together. Each task still changes one part, but the group is checked and merged as one unit. Contract files are changed only by a contract task, which always belongs to such a group. **[call]**
 
 **Feature check.** When all tasks of a feature are merged, its behaviours run end to end across the real parts. These tests have their own folder and their own kind of task, because they belong to no single part.
 
-**Close.** The branch merges into the local main branch without asking. Maket never pushes to a remote repository: that is publishing, and it needs the owner. A change may close with stand-ins and queued human checks. If some tasks could not be finished, the owner chooses to wait or to close without them. In that case the behaviours that were not built move to a follow-up change, so that main describes only what exists. **[call]**
+**Complete.** The branch merges into the local main branch without asking. Maket never pushes to a remote repository: that is publishing, and it needs the owner. A request may complete with temporary solutions and queued human checks. If some tasks failed, the owner chooses to wait or to complete the request without them. In that case the behaviours that were not built move to a follow-up request, so that main describes only what exists. **[call]**
 
 ## 6. Keeping the description correct
 
@@ -225,18 +236,26 @@ After every merge, code compares the description with the repository:
 
 - each part imports only from its own paths, or goes through a contract;
 - the routes, events and tables found in the code appear in a contract or a part's page;
-- every behaviour has a test, a stand-in, a queued human check, or the status "observed" (see After adopt).
+- every behaviour has a test, a temporary solution, a queued human check, or the status "observed" (see After adopt).
 
 A difference is a structural alert.
 
 - **Routes, events, tables and schemas** are found by HSDD's scanner. It searches for patterns and can miss some.
 - **Imports are new work.** HSDD's scanner does not read them, and each language needs its own reader. TypeScript comes first, then the languages that the test project uses.
-- **Maket says what it did not check.** A part in a language without a reader shows "imports not checked" on the first page.
+- **Maket says what it did not check.** A part in a language without a reader shows "imports not checked" on the Build Dashboard.
 - **Replaying contract examples** is the stronger check and works in every language.
 
 **After adopt.** Existing tests carry no behaviour ids, and adopt changes no code. So an adopted behaviour has the status "observed", with the code or test it was read from, or "guessed". Neither causes an alert. The first change that touches such a behaviour adds its proof. Contracts found by adopt get examples from existing tests where there are any, and are marked "not replayed" otherwise.
 
-**The first page** shows the diagram of the parts, the status of each feature per part, the items that need the owner, and what changed in the structure since that person last looked.
+**The Build Dashboard** shows, from top to bottom:
+
+1. the request, its step, and who acts now;
+2. the action required, only when the owner must decide something;
+3. failed tasks, only when there are some;
+4. the structure: a diagram of the parts and their contracts, with the status of each part. While an approval waits, the diagram shows what the proposal adds, changes and removes;
+5. temporary solutions, only when there are some.
+
+The status of a part is Planned, Building, Temporary solution, Complete or No record. "No record" means that Maket has no test result, for example because the run data was deleted. The code may exist, so "Planned" would be wrong. **[call]** From milestone 4 the Build Dashboard also shows what changed in the structure since the owner last looked.
 
 ## 7. What reaches the owner
 
@@ -246,8 +265,8 @@ Whether the structure changed is **computed from the difference between two vers
 |---|---|
 | A costly-to-undo choice, before the run | Asks in the batch, with a recommendation |
 | The same, found during the run | Pauses the work that depends on it and continues the rest |
-| Any other structural change | Continues, and shows it under "changed since you last looked" |
-| Something only a person can do (approve a sound or an image, test on a phone, create an account) | Builds against a stand-in and queues it |
+| Any other structural change, from milestone 4 | Continues, and shows it under "Changed since you last looked" |
+| Something only a person can do (approve a sound or an image, test on a phone, create an account) | Builds with a temporary solution, and queues the step |
 | Harm that can't be undone (spending more than a limit, publishing, deleting real data, breaking a global rule) | Never does it without the owner |
 | Everything else | Decides, records the reason, and continues |
 
@@ -266,11 +285,13 @@ Code detects the first three. For the last one, an agent that did not make the c
 
 **Risk areas** at the start are sign-in and permissions, money, personal data, data migrations, deletion, contracts, and secrets. A project can edit the list.
 
-**Harm is prevented by missing access, not by instructions to the model.** Sessions run without deployment credentials or payment keys. A task that spends money gets a key only after the owner approves an amount. Section 14 describes the separate account that Maket should run in, and what is lost without it.
+**Harm is prevented by missing access, not by instructions to the model.** Agents run without deployment credentials or payment keys. A task that spends money gets a key only after the owner approves an amount. Section 14 describes the separate account that Maket should run in, and what is lost without it.
 
-**Stand-ins.** A stand-in is registered with an id, the behaviours it affects and the queue item that will replace it. It is used through the same interface as the real thing. A feature that uses one is shown as "works with a stand-in", never as done, and the release check fails while one is in use.
+**Temporary solutions.** A temporary solution is registered with an id, a title, its effect, the behaviours it affects and what must be done to replace it. It is used through the same interface as the real thing. A feature that uses one has the status "Temporary solution", never "Complete", and the release check fails while one is in use. Temporary solutions have their own list, because they require no action. **[owner]** An entry leaves the list when a merged task names it as replaced. **[call]**
 
-**Improving these rules.** Every item has two extra answers: "you didn't need to tell me" and "you should have told me". They are recorded, and the owner changes the rules from that evidence. Maket never relaxes them by itself.
+**Failed tasks.** A task that failed three times is not tried again. It has a list of its own, with the reason and the tasks that wait for it. Until milestone 4 the only way out is to delete the run data. **[call]**
+
+**Improving these rules.** Every action required has two extra answers: "you didn't need to tell me" and "you should have told me". They are recorded, and the owner changes the rules from that evidence. Maket never relaxes them by itself.
 
 ## 8. Architecture of Maket
 
@@ -288,7 +309,7 @@ State is computed by applying all events in order. The core reads no clock, file
 %%{init:{'theme':'base','themeVariables':{'primaryTextColor':'#1e293b','lineColor':'#475569','edgeLabelBackground':'#ffffff','tertiaryTextColor':'#1e293b'}}}%%
 flowchart LR
     subgraph clients ["Clients"]
-        WEB["web page"]
+        WEB["Build Dashboard"]
         CLI["cli"]
         LATER["later: desktop app,<br/>Telegram"]
     end
@@ -343,18 +364,18 @@ flowchart LR
 | `planning` | Check tasks, order them, assemble a task's context |
 | `engine` | `decide`: scheduling, retries, limits |
 | `attention` | The rules of section 7 |
-| `views` | The data shown on each page |
+| `views` | The data that the Build Dashboard shows, and the layout of its diagram |
 | `runner` | Carry out effects through the ports |
 | `server`, `cli`, `web` | The local API, and the clients that use only that API |
 
 | Port | First adapter |
 |---|---|
-| `Harness` | Claude Code, and a scripted fake for tests |
+| `Harness` | Claude Code, and a simulated agent for tests |
 | `Workspace` | git worktrees |
 | `Checks` | local commands named on the part's page |
 | `Store` | an append-only local log |
 | `Scanner` | HSDD's scanner, plus one import reader per language |
-| `Notifier` | browser notifications from the web page |
+| `Notifier` | browser notifications from the Build Dashboard |
 
 **Rules that keep modules independent**
 
@@ -372,7 +393,7 @@ flowchart LR
 | Parse, compare and check pages | Understand a request and ask questions |
 | Generate the view by part and the structure diagrams | Write behaviours, rules and reasons |
 | Check, order and size tasks | Propose tasks |
-| Assemble the context of a session | Write tests and code |
+| Assemble the context of an agent | Write tests and code |
 | Run tests, merge, revert | Review code |
 | Compute status, changes and alerts | Read a changed page as a new reader |
 | Run the guide's commands | Draw a flow |
@@ -383,11 +404,11 @@ A new use of an agent needs a reason why code can't do it. The health page shows
 
 | What fails | What happens |
 |---|---|
-| A session or its checks | Two more attempts in fresh sessions, with the failure as input. Then the task is split once, or set aside. Only the tasks that depend on it wait |
+| An agent or its checks | Two more attempts, each with a new agent and with the failure as input. Then the task is split once, or it becomes a failed task. Only the tasks that depend on it wait |
 | The network, or the Mac sleeps | Not counted as a failed attempt. Work continues by itself afterwards (section 14) |
-| A usage limit | Sessions on that sign-in pause until the reset time, then continue |
+| A usage limit | Agents on that sign-in pause until the reset time, then continue |
 | The harness itself, repeatedly | That harness is paused, and the owner is told |
-| The engine | After a restart it rebuilds its state from the log and checks which sessions are still running |
+| The engine | After a restart it rebuilds its state from the log and checks which agents are still running |
 | A client | Nothing. The engine is a separate process |
 
 ## 9. The harness port
@@ -436,9 +457,11 @@ So the engine relies on none of the optional ones:
 
 ## 10. Clients
 
-The engine is a local service with an API on `localhost`, protected by a token. The CLI and the web page use only that API, and so will every later client. Each command records who sent it.
+The engine is a local service with an API on `localhost`, protected by a token. The CLI and the Build Dashboard use only that API, and so will every later client. Each command records who sent it.
 
-The first project ships the web page in an ordinary browser. Its pages are: the first page (section 6), features, contracts, the guide, the queue, the conversation, and run health.
+**The Build Dashboard** runs in an ordinary browser. It opens with the content of section 6. Later milestones add views of features, contracts, the guide, the queue, the conversation, and run health.
+
+**Every command that Maket shows works when it is copied. [owner]** It contains the full path of the program and of the project.
 
 ## 11. Observability
 
@@ -455,16 +478,16 @@ New projects start with the same principles as default rules that can be edited:
 
 | # | Test | Passes when |
 |---|---|---|
-| S1 | The first user journey of a private product with a mobile app, a backend and a content pipeline, all in one repository | It runs unattended after the structure is approved. It continues by itself after a forced restart, a lost network, a closed lid and a usage limit. It ends with the app working in the iOS simulator and a list of the stand-ins in use. The Android app follows later as its own part |
-| S2 | A small feature of the same product, left out of S1 and brought in later as a change | Only the affected pages and parts change |
+| S1 | The first user journey of a private product with a mobile app, a backend and a content pipeline, all in one repository | It runs unattended after the structure is approved. It continues by itself after a forced restart, a lost network, a closed lid and a usage limit. It ends with the app working in the iOS simulator and a list of the temporary solutions in use. The Android app follows later as its own part |
+| S2 | A small feature of the same product, left out of S1 and brought in later as a request | Only the affected pages and parts change |
 | S3 | Adopt the meeting-rooms code with all HSDD documents removed | It finds the same top-level parts and the same contracts between them. Differences are listed and explained, and the owner judges the list |
-| S4 | The owner opens the first page after a day away | In five minutes and without reading code, they can say which parts exist, what passes between them, and what changed. The owner judges this |
+| S4 | The owner opens the Build Dashboard after a day away | In five minutes and without reading code, they can say which parts exist, what passes between them, and what changed (from milestone 4). The owner judges this |
 | S5 | Another engineer, not a native English speaker, reads the overview and one feature | They can explain both, and they mark every word or sentence they had to read twice |
 | S6 | The owner follows the guide in their own account | The product runs, with no help beyond the guide |
-| S7 | Replace Claude Code by the fake harness | Nothing outside the adapter changes |
+| S7 | Replace Claude Code by the simulated agent | Nothing outside the adapter changes |
 | S8 | Volume | The stored description has fewer words than the code |
 
-**Order of building [call]:** first a minimal version that passes through every module, with the fake harness and a very small project. Then Claude Code, then the description and the first page, the full build loop, intake, and adopt.
+**Order of building [call]:** first a minimal version that passes through every module, with the simulated agent and a very small project. Then Claude Code, then the description and the Build Dashboard, the full build loop, intake, and adopt.
 
 ## 13. Future directions
 
@@ -501,15 +524,15 @@ The rest of this section describes the separate account.
 %%{init:{'theme':'base','themeVariables':{'primaryTextColor':'#1e293b','lineColor':'#475569','edgeLabelBackground':'#ffffff','tertiaryTextColor':'#1e293b'}}}%%
 flowchart LR
     subgraph own ["Owner's account"]
-        BR["Browser<br/>status, queue, approval"]
+        BR["Build Dashboard<br/>in the browser"]
         CP["Copy of the project<br/>to read and run"]
     end
     subgraph mk ["Maket account, signed in, in the background"]
         EN["Engine"]
-        SE["Agent sessions,<br/>tests, builds"]
+        SE["Agents,<br/>tests, builds"]
         WK["Working repository"]
     end
-    SH["Shared folder<br/>main branch, updated<br/>when a change closes"]
+    SH["Shared folder<br/>main branch, updated<br/>when a request is complete"]
 
     BR <-- "localhost" --> EN
     EN --> SE
@@ -532,19 +555,19 @@ flowchart LR
 - The engine keeps running. Apple's documentation says that processes in a switched-out account "continue running as before". The Maket account must stay signed in: signing it out stops the run.
 - Restarting the Mac also stops the run. After a restart, signing in to the Maket account once starts the engine again, and the run continues.
 - The owner reads the status, answers the queue and approves structures in a browser in their own account. No switching is needed.
-- Notifications come from that browser page, because notifications of a background account may not appear on the owner's screen.
-- When a change closes, the engine copies the main branch to the shared folder that the owner has set. The owner reads and runs the product from there. Nothing goes from that folder back to Maket.
+- Notifications come from the Build Dashboard, because notifications of a background account may not appear on the owner's screen.
+- When a request is complete, the engine copies the main branch to the shared folder that the owner has set. The owner reads and runs the product from there. Nothing goes from that folder back to Maket.
 - Switching is needed only for the first setup, for signing in to Claude Code again, and for looking at the simulator that Maket itself uses.
 
 **Without a network, or with the lid closed**
 
 | Event | What Maket does |
 |---|---|
-| The network is lost | Running sessions end as `interrupted`, not as failed. No new session starts. Local work, such as tests and merges, continues. The engine tests the connection at increasing intervals |
+| The network is lost | Running agents end as `interrupted`, not as failed. No new agent starts. Local work, such as tests and merges, continues. The engine tests the connection at increasing intervals |
 | The network returns | It resumes each session by its id. If that is not possible, it starts the task again from its last commit |
 | The lid closes, or the Mac sleeps | Everything stops. macOS puts a laptop to sleep when its lid closes, unless it has power and an external display |
-| The Mac wakes up | The engine sees the gap in time, checks its sessions, and continues as after a lost network. Time limits count only the time the Mac was awake |
-| The battery is low | No new session starts below a level that the owner sets. **[call]** |
+| The Mac wakes up | The engine sees the gap in time, checks its agents, and continues as after a lost network. Time limits count only the time the Mac was awake |
+| The battery is low | No new agent starts below a level that the owner sets. **[call]** |
 
 While the lid is open, Maket keeps the Mac from sleeping only when it has power. **[call]**
 
@@ -553,7 +576,7 @@ While the lid is open, Maket keeps the Mac from sleeping only when it has power.
 - New packages come only from the normal registries, their install scripts are off by default, and each new package is logged.
 - The account holds no remote repository credentials, so it can't publish.
 
-**To confirm in the first week:** iOS builds and the simulator work while another account is in use, the page on `localhost` opens from the owner's account, and how long the Claude Code sign-in lasts. Using Claude Code does not extend its sign-in, so the page shows the end date and warns before it.
+**To confirm in the first week:** iOS builds and the simulator work while another account is in use, the Build Dashboard on `localhost` opens from the owner's account, and how long the Claude Code sign-in lasts. Using Claude Code does not extend its sign-in, so the Build Dashboard shows the end date and warns before it.
 
 ## 15. What comes from HSDD
 
@@ -580,12 +603,12 @@ While the lid is open, Maket keeps the Mac from sleeping only when it has power.
 | A wrong structure makes everything after it wrong | It is the one approval that always waits |
 | Defects that no check or review finds | Risk areas get two reviews, features are checked end to end, and later defects are traced to their task to show which check is weak |
 | Tests that prove little | New tests must fail first, and reviewers are asked whether the test proves the behaviour |
-| The scanner misses a connection, or can't read a language | The first page says what is not checked. Contract examples are replayed, and each miss becomes a test case for the scanner |
-| Mobile builds are slow or difficult to run unattended | The engine runs builds outside the agent's session. Phones are a queued human check |
-| The laptop is often closed, so runs take longer than expected | The first page shows how long the run worked and how long it was stopped, and why |
+| The scanner misses a connection, or can't read a language | The Build Dashboard says what is not checked. Contract examples are replayed, and each miss becomes a test case for the scanner |
+| Mobile builds are slow or difficult to run unattended | The engine runs builds outside the agent. Phones are a queued human check |
+| The laptop is often closed, so runs take longer than expected | The Build Dashboard shows how long the run worked and how long it was stopped, and why |
 | A program that an agent wrote damages the owner's files or publishes them | A separate account is recommended, and the README says what the owner's own account risks |
 | Too much design before anything runs | The first milestone runs end to end on a very small project |
 
 ## 18. Left to the builder
 
-Libraries, the storage format, the web framework, page layout, exact limits and retry times, prompt wording, file names inside modules, and how the scanner is packaged.
+Libraries, the storage format, the web framework, the layout of the Build Dashboard, exact limits and retry times, prompt wording, file names inside modules, and how the scanner is packaged.

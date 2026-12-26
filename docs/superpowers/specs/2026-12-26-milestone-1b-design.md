@@ -1,6 +1,6 @@
-# Milestone 1b: a page that is clear
+# Milestone 1b: a clear Build Dashboard
 
-- **Status:** proposed, waits for the owner's approval
+- **Status:** approved by the owner on 2026-12-26, with the name "Build Dashboard" added
 - **Date:** 2026-12-26
 - **Belongs to:** [the design of Maket](2026-12-24-maket-design.md), called "the main design" below. Section 11 lists what changes there.
 - **Mock-up:** [2026-12-26-milestone-1b-mockup.html](2026-12-26-milestone-1b-mockup.html). Open it in a browser. It shows the look and the texts that the owner saw.
@@ -9,31 +9,32 @@
 
 ## 1. Purpose
 
-The owner tried milestone 1 and could not tell what the page asked, what a button did, and how the parts are connected (`docs/feedback/milestone-1.md`). In milestone 2 the owner judges the work of a real agent through this page, so the page is repaired first.
+The owner tried milestone 1 and could not tell what Maket asked in the browser, what a button did, and how the parts are connected (`docs/feedback/milestone-1.md`). In milestone 2 the owner judges the work of a real agent through the Build Dashboard, so it is repaired first.
 
 **Goals**
 
 1. The owner can say, without an explanation: what am I asked, what happens when I press each button, which parts are connected. **[owner]**
-2. Each thing has one name, in formal and plain English, on the page, in the terminal and in the documents. **[owner]**
+2. Each thing has one name, in formal and plain English, on the Build Dashboard, in the terminal and in the documents. **[owner]**
 3. The structure is a picture, not sentences. **[owner]**
 4. The owner can repeat a run from a clean start. **[owner]**
 
-**Not in this milestone [owner]:** pages for features and contracts, the conversation about a request, the guide, the real agent.
+**Not in this milestone [owner]:** views of single features and contracts, the conversation about a request, the guide, the real agent.
 
 **It has failed, even if it works, when**
 
 - a button has an effect that the text next to it does not say;
-- the page shows something that is not true, such as "Planned" for code that exists;
+- the Build Dashboard shows something that is not true, such as "Planned" for code that exists;
 - a log of milestone 1 can't be opened.
 
 **Limits:** no new package at run time. No automatic test starts a real agent. The repository is public, so no private names.
 
 ## 2. Terms
 
-This table moves to `docs/terms.md`. The page, the command line, the messages and the documents use only these terms. **[owner]** asked for one table; the words are **[call]**.
+This table moves to `docs/terms.md`. The Build Dashboard, the command line, the messages and the documents use only these terms. **[owner]** asked for one table, and named the Build Dashboard; the other words are **[call]**. "Page" now means only a page of the description.
 
 | Term | Meaning | Replaces |
 |---|---|---|
+| Build Dashboard | What Maket shows in your browser: the request, the action required, and the structure with its status. It covers all five steps of a request, not only the step "Build" | web page, first page |
 | Request | What you ask Maket to build or change | change |
 | Proposal | New and changed pages of the description, and questions for you. An agent writes it for a request. Proposals of one request have numbers | shape, shaping |
 | Description | The pages in `maket/description` that say what the system is and does | |
@@ -55,7 +56,9 @@ This table moves to `docs/terms.md`. The page, the command line, the messages an
 
 **Names inside the code and the log do not change. [call]** The log of milestone 1 contains words such as `shape` and `stand-in`. Renaming them would need a conversion of every log and would change nothing that the owner sees. Only file names in `maket/build` keep the old words, such as `shape:2:1.md`.
 
-## 3. The page
+## 3. The Build Dashboard
+
+Its name stands in three places: in the line above the title, as "Maket Build Dashboard"; in the title of the browser tab, as "Notes - Build Dashboard"; and in the terminal, next to the address that `serve` prints. **[call]**
 
 From top to bottom:
 
@@ -92,7 +95,7 @@ The heading shows how many decisions wait, and the line below names the request.
 - each changed decision, with its title and its text on demand;
 - each contract that changes in a way that breaks its current users, with their names.
 
-**The buttons.** The page keeps your selection in the browser tab, also after a reload, until you press a button. Then it sends everything at once. **[owner]** Each button has its effect written below it.
+**The buttons.** The Build Dashboard keeps your selection in the browser tab, also after a reload, until you press a button. Then it sends everything at once. **[owner]** Each button has its effect written below it.
 
 The first row that fits counts.
 
@@ -133,7 +136,7 @@ flowchart TD
 
 **A new proposal says why it exists. [owner]** Above the questions stands, for example: "Proposal 2 replaces proposal 1. You answered “In a file”, so the agent wrote a new proposal." or "You requested changes: “…”".
 
-- A question that you answered is not asked again. The page shows the answer that is kept. It is asked again only when its text changed, or when your answer is no longer one of the choices, and the card then says so. **[call]**
+- A question that you answered is not asked again. The Build Dashboard shows the answer that is kept. It is asked again only when its text changed, or when your answer is no longer one of the choices, and the card then says so. **[call]**
 - A question that you left open is asked again, and the card says so.
 - While the agent writes the next proposal, the diagram has the title "Structure of proposal 1, which will be replaced".
 
@@ -162,7 +165,7 @@ The first row that fits counts. **[call]**
 | Temporary solution | Everything works, and at least one feature uses a temporary solution |
 | Complete | The tests prove every feature |
 
-"No record" is new. In the test, after the run data was deleted, the page showed finished parts as "Planned", which is not true. In this version a feature gets its record back only when a request changes it. That is a known limit for `docs/open-points.md`.
+"No record" is new. In the test, after the run data was deleted, finished parts were shown as "Planned", which is not true. In this version a feature gets its record back only when a request changes it. That is a known limit for `docs/open-points.md`.
 
 ### 3.4 Temporary solutions and failed tasks
 
@@ -172,7 +175,7 @@ Today an entry never leaves the list, also when a later request replaces it. Fro
 
 **Failed tasks** have their own list too, because in this version the owner can't answer them. **[call]** Each entry shows the task, the reason of the last attempt, and the tasks that wait for it. It also says that the only way out in this version is to delete the run data, with the command. Closing a request without its failed tasks stays in milestone 4. **[owner]**
 
-### 3.5 What the page no longer has
+### 3.5 What is no longer shown
 
 "Changed since you last looked" and its button. In this version the structure changes only when the owner approves a proposal, so the list repeats what the owner has just approved. The marks New, Changed and Removed replace it. The list returns in milestone 4, when the structure can change during a run. **[call]**, shown to the owner on 2026-12-26.
 
@@ -182,13 +185,13 @@ Today an entry never leaves the list, also when a later request replaces it. Fro
 |---|---|
 | `serve <project> --simulated-agent <script>` | As before. The old name `--fake` still works |
 | `request <project> <file>` | Sends a request. The old name `change` still works |
-| `status <project>` | The same content as the page, as text. It prints the complete command for each possible decision |
-| `decide <project> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision, with the same rules as the page. Replaces `answer` |
+| `status <project>` | The same content as the Build Dashboard, as text. It prints the complete command for each possible decision |
+| `decide <project> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision, with the same rules as the Build Dashboard. Replaces `answer` |
 | `retry <project>` | The same as the button "Try again" |
 | `delete-run-data <project> [--restore-main] [--yes]` | Section 5 |
 | `trace`, `check` | As before, with the terms of section 2 |
 
-**Commands in messages work when they are copied. [owner]** One function writes every command that Maket shows, on the page and in the terminal. It gives the full path of the program and of the project, and protects spaces: `node /path/to/maket/packages/cli/src/main.ts status /path/to/project`.
+**Commands in messages work when they are copied. [owner]** One function writes every command that Maket shows, in the browser and in the terminal. It gives the full path of the program and of the project, and protects spaces: `node /path/to/maket/packages/cli/src/main.ts status /path/to/project`.
 
 - "Maket does not run for this project" shows the `serve` command with the script of the last start. If there was none, the message says in words what to add. **[call]**
 - The git commands that solve a refused merge stand on separate lines and name the project folder.
@@ -203,7 +206,7 @@ Today the run data belongs to a path. A new project in the same folder gets the 
 - At each start, Maket compares the two. When they differ, or the project has none, the folder holds another project.
 - Run data of milestone 1 has no id. It belongs to the project when both are true: every commit that its log names exists in the repository, and the first commit of the repository is older than the first event of the log. The second test also works for a log that names no commit yet. **[call]**
 
-**For another project,** Maket moves the old run data aside and starts without it. The terminal and the page say: "This folder holds another project than at the last start. Maket starts without run data. The old run data is in `<folder>`." The page shows this until the first request. **[owner]** asked for the message; moving instead of deleting is **[call]**.
+**For another project,** Maket moves the old run data aside and starts without it. The terminal and the Build Dashboard say: "This folder holds another project than at the last start. Maket starts without run data. The old run data is in `<folder>`." The Build Dashboard shows this until the first request. **[owner]** asked for the message; moving instead of deleting is **[call]**.
 
 ### 5.2 The command that deletes run data
 
@@ -243,7 +246,7 @@ Today the answer "In a file" gives the same proposal again, because the script h
 
 - The script gets a second prepared proposal, plan and service for "In a file": the notes are still there after a restart, and there is no temporary solution.
 - For this, a step of the simulated agent can name a text that the instructions to the agent must contain. The first step that fits is played. **[call]**
-- After "Request changes" the script returns the same proposal as before. The line about the simulated agent at the top of the page says why.
+- After "Request changes" the script returns the same proposal as before. The line about the simulated agent at the top of the Build Dashboard says why.
 - Every choice of the question has its effect, and the temporary solution has a title and an effect.
 
 ## 7. The text of `maket/description` and `README.md`
@@ -252,7 +255,7 @@ Each step of a run says who acts, what goes in and what comes out. **[owner]** T
 
 > This version has no real agent. A simulated agent returns prepared results from a script.
 >
-> You send a request, and Maket turns it into tested code in the main branch of your project.
+> You send a request, and Maket turns it into tested code in the main branch of your project. You follow the request and make your decisions on the Build Dashboard, in your browser.
 >
 > | Step | Who acts | What goes in | What comes out |
 > |---|---|---|---|
@@ -269,7 +272,7 @@ Each step of a run says who acts, what goes in and what comes out. **[owner]** T
 > - **When a task fails,** a new agent tries again with the reason. After three failed attempts, the task stops and is shown as failed.
 > - **Maket never pushes** to a remote repository.
 
-`README.md` describes the example in the same words. The pages of the parts use the terms of section 2, also in their titles: "Fake harness" becomes "Simulated agent".
+`README.md` describes the example in the same words. The pages of the parts use the terms of section 2, also in their titles: "Fake harness" becomes "Simulated agent", and "Web page" becomes "Build Dashboard".
 
 ## 8. How it is built
 
@@ -283,7 +286,7 @@ This section is for the session that writes the plan.
 | `views` | The layout of the diagram, the status of each part, what a proposal changes, and the terms in the trace. All pure |
 | `runner` | Gives the views three things: the description in main, the description to show, and the behaviours that the open request must build. Gives the agent its instructions |
 | `server` | Addresses for requests, decisions and "try again". The addresses for single items and for "looked" go away |
-| `web` | The page of the mock-up |
+| `web` | The Build Dashboard, as in the mock-up |
 | `cli` | Sections 4 and 5 |
 | `workspace-git` | Id of the project, the mark of the first request, backup branch, deleting branches |
 
@@ -300,13 +303,13 @@ A decision is complete in itself. Answers that milestone 1 stored one by one are
 
 **What the agent receives for the next proposal:** all answers, every text of "Request changes" for this request, and the pages of the latest proposal. Today a new proposal starts from main and does not contain the earlier one, so the agent could not know what "change this" means. The instructions also say that a proposal is written for the recommended answers, or for the given ones. The result still holds every page that differs from main, not only what differs from the latest proposal. **[call]**
 
-**New results are checked more strictly.** A choice without an effect, or a temporary solution without a title and an effect, goes back to the agent as a problem. In old logs these fields are missing, and the page leaves them out.
+**New results are checked more strictly.** A choice without an effect, or a temporary solution without a title and an effect, goes back to the agent as a problem. In old logs these fields are missing, and the Build Dashboard leaves them out.
 
 **Logs of milestone 1.** All old kinds of events stay readable, and they lead to the same decisions as before. Nothing is converted. A log that milestone 1b has written can't be opened with milestone 1. `item-answered` stays for old logs and for "Try again"; the server and the command line do not use it for questions and approvals.
 
-**The layout of the diagram** is one pure function: parts and contracts in, positions and lines out. The page only draws them, so a library can replace the function later. The mock-up contains a working version of 114 lines. It must change in one point: it tries every order of the boxes in a column, and with 8 boxes in one column this took 1 second. The number of tries needs a limit.
+**The layout of the diagram** is one pure function: parts and contracts in, positions and lines out. The browser only draws them, so a library can replace the function later. The mock-up contains a working version of 114 lines. It must change in one point: it tries every order of the boxes in a column, and with 8 boxes in one column this took 1 second. The number of tries needs a limit.
 
-**The page and its tests.** What does not need the browser is computed in `views`. The rules of the buttons depend on what is selected, so they are in a script of the page that does not touch the page itself, and Node can test it. A refresh never removes the text that the owner is typing, or moves the cursor.
+**Tests of the Build Dashboard.** What does not need the browser is computed in `views`. The rules of the buttons depend on what is selected, so they are in a script of their own that does not use the document of the browser, and Node can test it. A refresh never removes the text that the owner is typing, or moves the cursor.
 
 ## 9. Approaches
 
@@ -315,7 +318,7 @@ A decision is complete in itself. Answers that milestone 1 stored one by one are
 | | Trade-off |
 |---|---|
 | **1. Own layout code** | The picture of the mock-up, no new package, can be tested. Not tried with more than eight parts |
-| 2. ELK | Made for large diagrams, and supports rows. Adds 1.6 MB to the page and the first package for drawing |
+| 2. ELK | Made for large diagrams, and supports rows. Adds 1.6 MB to the download and the first package for drawing |
 | 3. Dagre | 51 KB. No rows, so the name of a contract stands on each line and repeats |
 
 **Sending a decision [owner picked A on 2026-12-26]**
@@ -349,25 +352,25 @@ A decision is complete in itself. Answers that milestone 1 stored one by one are
 - Deleting run data, with and without the option, each refusal, and an interruption after each step.
 - A folder that was deleted and made again, and run data of milestone 1 with and without its project, also when its log names no commit.
 - Every command in a message runs in a shell, also when a path contains a space.
-- These words do not occur on the page, in the output of the command line, in `README.md` or in `maket/description`, except in names of files and options: shape, shaping, stand-in, needs you, last looked, set aside, fake. The other replaced words, such as "change" and "session", are ordinary English too, so a person or an agent reads for them.
+- These words do not occur on the Build Dashboard, in the output of the command line, in `README.md` or in `maket/description`, except in names of files and options: shape, shaping, stand-in, needs you, last looked, set aside, fake, web page. The other replaced words, such as "change" and "session", are ordinary English too, so a person or an agent reads for them.
 
-**By new readers:** a session that sees only `system.md` answers eight questions. Who writes the proposal, and from what? What does the owner decide, and when is step 2 left out? What does Maket check, and when? What happens when a test fails? And after three failures? What is a temporary solution? Where is the result, and is it published? Is there a real agent? A second session sees only a picture of the page while it waits, and answers the three questions of goal 1. A wrong answer means that the text or the page changes.
+**By new readers:** a session that sees only `system.md` answers eight questions. Who writes the proposal, and from what? What does the owner decide, and when is step 2 left out? What does Maket check, and when? What happens when a test fails? And after three failures? What is a temporary solution? Where is the result, and is it published? Is there a real agent? A second session sees only a picture of the Build Dashboard while it waits, and answers the three questions of goal 1. A wrong answer means that the text or the Build Dashboard changes.
 
 **By the owner:** the table in part 6b.4 of `RUNBOOK.md`. "Run the example again in the same folder" needs `--restore-main`, so that line of the runbook names the option.
 
 ## 11. Changes to the main design
 
-They are made after the owner approves this document.
+Made on 2026-12-26, after the approval.
 
 | Section | Change |
 |---|---|
-| All | The terms of section 2 |
-| 2, goal 2, and 12, S4 | The page shows what a proposal changes. "What changed since they last looked" follows in milestone 4 |
+| All | The terms of section 2, with the name Build Dashboard |
+| 2, goal 2, and 12, S4 | The Build Dashboard shows what a proposal changes. "What changed since they last looked" follows in milestone 4 |
 | 5 | The step "Shape" is called "Proposal". The owner sends one decision with all answers. "Request changes" with a text is new |
-| 6, the first page | The content of section 3, with the status "No record" |
+| 6, "The first page" | The content of section 3, with the status "No record" |
 | 7 | Temporary solutions and failed tasks have their own lists. The row "Any other structural change" applies from milestone 4 |
 | 8.1 | `views` also computes the layout of the diagram |
-| 10 | The list of the page's sections, and the rules for commands in messages |
+| 10 | The list of what the Build Dashboard contains, and the rules for commands in messages |
 | 4.1 | Run data: the id of a project, another project in the same folder, and the command that deletes run data |
 
 ## 12. Left to the builder
