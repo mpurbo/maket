@@ -15,6 +15,16 @@ Plan: `docs/superpowers/plans/2026-12-24-milestone-1.md`
 6. **The removed progress file is still in the git history. (final review)** Commits 9ef1d42 and 90d0141 added and removed it. Check once that it holds no private name before the branch becomes public.
 7. **The author name of four commits. (final review)** Commits 90d0141, 4f04e16, d8b3a6e and 5d73ed2 have the author name "Purbo M", which is the git setting of this computer. The plan says "Purbo Mohamad". The email is right. Changing it means rewriting these commits.
 
+## Answers of the owner
+
+1. Yes, acceptable until milestone 4.
+2. Ok.
+3. No button. Show temporary solution ion their own list as per 6b.
+4. Recommended is marked.
+5. No. Failed review does not count as a failed atempt, retry the review. Build this in milestone 2.
+6. Checked, no issue found.
+7. Either name is fine. I prefer "Purbo M", but both is me.
+
 ## Known limits
 
 ### Reading imports
