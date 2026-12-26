@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { ProblemSchema } from "./description.ts";
 
+/** How often a task, a proposal or a plan is tried. */
+export const MAX_ATTEMPTS = 3;
+
 export const TaskSchema = z.strictObject({
   id: z.string(),
   title: z.string(),

@@ -1,15 +1,10 @@
 import type { Behaviour, CellStatus, Description, FeaturePage, Overview, Snapshot, TaskStatus } from "@maket/contracts";
+import { topOf } from "./status.ts";
 
 const OUTSIDE = "an outside system";
 const NOT_ACTIVE: readonly TaskStatus[] = ["waiting", "merged", "set-aside"];
 
 type Cell = Overview["parts"][number]["features"][number];
-
-/** The top-level part that a part is inside. */
-const topOf = (d: Description, id: string, seen: string[] = []): string => {
-  const parent = d.parts.find((p) => p.id === id)?.parent ?? null;
-  return parent === null || seen.includes(id) ? id : topOf(d, parent, [...seen, id]);
-};
 
 const statusOf = (ids: string[], s: Snapshot): { status: CellStatus; note: string | null } => {
   const isProven = (id: string): boolean => s.proven.includes(id);

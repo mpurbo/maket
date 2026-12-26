@@ -1,4 +1,6 @@
-import type { Effect, Event, Fact, Problem, TraceLine } from "@maket/contracts";
+import { MAX_ATTEMPTS } from "@maket/contracts";
+import type { Effect, Event, Fact, NewItem, Problem, StandIn, TraceLine } from "@maket/contracts";
+import { titleOf } from "./request.ts";
 
 const list = (problems: Problem[]): string => problems.map((p) => `\n- ${p.where}: ${p.what}`).join("");
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
@@ -7,10 +9,10 @@ const because = (reason: string | null): string => (reason === null ? "" : `: ${
 const requestText = (e: Effect, attempt: number): string => {
   switch (e.kind) {
     case "prepare-task": return `Attempt ${attempt}: prepare a clean folder`;
-    case "run-session": return e.role === "review" ? `Start review ${e.id.split(":")[3] ?? ""}`.trimEnd() : `Start the ${e.role} session`;
+    case "run-session": return e.role === "review" ? `Review ${e.id.split(":")[3] ?? ""} starts` : "The agent builds the task";
     case "verify-task": return "Run the checks";
-    case "merge-task": return "Merge into the change";
-    case "wait-for-harness": return "Wait until the harness is ready";
+    case "merge-task": return "Merge into the branch of the request";
+    case "wait-for-harness": return "Wait until the agent is available";
     default: return e.id;
   }
 };
@@ -18,22 +20,31 @@ const requestText = (e: Effect, attempt: number): string => {
 const factText = (f: Fact): string => {
   switch (f.kind) {
     case "task-prepared": return "The folder is ready";
-    case "session-ended": return `The session ${f.outcome === "failed" || f.outcome === "finished" ? f.outcome : `was ${f.outcome}`} after ${count(f.tokens, "token")}${because(f.reason)}`;
+    case "session-ended": return `The agent ${f.outcome === "failed" || f.outcome === "finished" ? f.outcome : `was ${f.outcome}`} after ${count(f.tokens, "token")}${because(f.reason)}`;
     case "task-verified": return f.report.ok
       ? `All checks passed${f.risks.length === 0 ? "" : `. A review is needed for: ${f.risks.join(", ")}`}`
       : `The checks found ${count(f.report.problems.length, "problem")}${list(f.report.problems)}`;
     case "task-merged": return `Merged as ${f.commit.slice(0, 7)}`;
     case "merge-refused": return `The merge was refused${list(f.problems)}`;
-    case "harness-ready": return "The harness is ready";
+    case "harness-ready": return "The agent is available";
     case "effect-failed": return `This could not be carried out: ${f.reason}`;
     default: return f.kind;
   }
+};
+
+/** The words come from the kind of the item and not from its text, because an old log has old words. */
+const itemText = (i: NewItem, standIns: StandIn[]): string => {
+  if (i.kind === "set-aside") return `The task failed ${MAX_ATTEMPTS} times`;
+  if (i.kind !== "stand-in") return "Maket waits for your decision";
+  const standIn = standIns.findLast((s) => i.id === `stand-in:${s.id}`);
+  return standIn === undefined ? "Temporary solution" : `Temporary solution: ${titleOf(standIn)}`;
 };
 
 /** Everything that happened to one task. Each line is indented below its cause, and each attempt starts at the left. */
 export const trace = (events: Event[], task: string): TraceLine[] => {
   type Seen = { lines: TraceLine[]; depths: Map<number, number>; attempts: number };
   const start: Seen = { lines: [], depths: new Map(), attempts: 0 };
+  const standIns = events.flatMap(({ data }) => (data.kind === "task-verified" ? data.standIns : []));
 
   return events.reduce<Seen>((seen, { seq, at, cause, data }) => {
     const above = cause === null ? undefined : seen.depths.get(cause);
@@ -53,7 +64,7 @@ export const trace = (events: Event[], task: string): TraceLine[] => {
     }
     // The cause of a fact is the request of its effect.
     if ("effect" in data) return above === undefined ? seen : add(factText(data), depth);
-    if (data.kind === "item-queued") return above === undefined ? seen : add(data.item.text.split("\n")[0]!, depth);
+    if (data.kind === "item-queued") return above === undefined ? seen : add(itemText(data.item, standIns), depth);
     return seen;
   }, start).lines;
 };

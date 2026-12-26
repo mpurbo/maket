@@ -5,10 +5,11 @@ import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { HealthSchema, OverviewSchema, TraceLineSchema } from "@maket/contracts";
+import { DashboardSchema, HealthSchema, OverviewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
-import { memory } from "../../runner/src/memory.ts";
+import { dashboard } from "@maket/views";
+import { memory, milestone1Log, runnerFor, shaped } from "../../runner/src/memory.ts";
 import { createEventNotifier, startServer } from "./index.ts";
 
 const TOKEN = "a-secret-token";
@@ -228,4 +229,26 @@ test("a method that a route does not know gives 405", async () => {
   const { port } = await start();
   assert.equal((await call(port, "/api/overview", { method: "POST", headers: bearer })).status, 405);
   assert.equal((await call(port, "/api/changes", { headers: bearer })).status, 405);
+});
+
+test("the dashboard can show the recorded logs of milestone 1", async () => {
+  const shown = async (name: Parameters<typeof milestone1Log>[0]) => {
+    const runner = runnerFor(memory({ log: milestone1Log(name), ...(name === "complete" ? { main: Object.fromEntries(shaped.files.map((f) => [f.path, f.text])) } : {}) }));
+    await runner.start();
+    await runner.idle();
+    const { main, shown: description, required } = await runner.views();
+    assert.ok(description.ok);
+    const d = dashboard({ main: main.ok ? main.value : null, shown: description.value, required, snapshot: runner.snapshot(), isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/notes" });
+    assert.deepEqual(DashboardSchema.parse(d), d);
+    await runner.stop();
+    return d;
+  };
+  const complete = await shown("complete");
+  assert.deepEqual(complete.structure.boxes.map((b) => [b.title, b.words]), [["Command line tool", "Complete"], ["Notes service", "Temporary solution"]]);
+  assert.deepEqual([complete.request?.decided.length, complete.temporary.map((t) => [t.title, t.effect])], [1, [["Used instead of a file store", null]]]);
+  for (const [name, selected] of [["waiting", null], ["one-answer", "In memory for now"]] as const) {
+    const { decision, structure } = await shown(name);
+    assert.deepEqual([decision?.count, decision?.questions[0]?.selected, decision?.questions[0]?.choices.map((c) => c.effect)], [2, selected, [null, null]], name);
+    assert.deepEqual([decision?.approval?.counts, structure.boxes.map((b) => b.words)], ["2 new parts, 1 new contract", ["New, 2 features", "New, 2 features"]], name);
+  }
 });

@@ -1,11 +1,9 @@
-import { BuildResultSchema, PlanResultSchema, ShapeResultSchema } from "@maket/contracts";
+import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Command, Effect, EventData, Fact, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
 import { apply, attemptIn, isWaiting, nameOf, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
-export const MAX_ATTEMPTS = 3;
 export const MAX_PARALLEL = 2;
-export const MAX_PLAN_ATTEMPTS = 3;
 
 type Decided = { events: EventData[]; effects: Effect[] };
 type Step = (s: State) => Decided;
@@ -53,11 +51,11 @@ const STOPPED: Record<Stopped["step"], string> = {
 
 const stop = (step: Stopped["step"], problems: string[]): Decided => both(
   emit({ kind: "phase-changed", phase: "stopped", stopped: { step, problems } }),
-  notify("stopped", `The request has stopped, because ${STOPPED[step]} in ${MAX_PLAN_ATTEMPTS} attempts.\n${lines(problems)}`),
+  notify("stopped", `The request has stopped, because ${STOPPED[step]} in ${MAX_ATTEMPTS} attempts.\n${lines(problems)}`),
 );
 
 const shapeAgain = (failed: number, problems: string[]): Step =>
-  failed >= MAX_PLAN_ATTEMPTS ? () => stop("proposal", problems) : shape(failed + 1, problems);
+  failed >= MAX_ATTEMPTS ? () => stop("proposal", problems) : shape(failed + 1, problems);
 
 const commit = (attempt: number): Step => (s) =>
   s.proposal === null ? nothing : ask({ id: `commit-proposal:${s.round}:${attempt}`, kind: "commit-proposal", result: s.proposal.result });
@@ -81,7 +79,7 @@ const plan = (attempt: number, notes: string[]): Decided =>
   ask({ id: `plan:${attempt}`, kind: "run-session", role: "plan", task: null, attempt, notes });
 
 const planAgain = (failed: number, problems: string[]): Decided =>
-  failed >= MAX_PLAN_ATTEMPTS ? stop("plan", problems) : plan(failed + 1, problems);
+  failed >= MAX_ATTEMPTS ? stop("plan", problems) : plan(failed + 1, problems);
 
 // Building
 
@@ -198,7 +196,7 @@ const effectFailed = (f: Extract<Fact, { kind: "effect-failed" }>, effect: Effec
   switch (effect.kind) {
     case "run-session": return sessionEnded(f, effect, task)(s);
     case "check-proposal": return shapeAgain(attemptIn(effect.id), notes)(s);
-    case "commit-proposal": return attemptIn(effect.id) >= MAX_PLAN_ATTEMPTS ? stop("description", notes) : commit(attemptIn(effect.id) + 1)(s);
+    case "commit-proposal": return attemptIn(effect.id) >= MAX_ATTEMPTS ? stop("description", notes) : commit(attemptIn(effect.id) + 1)(s);
     case "check-plan": return planAgain(attemptIn(effect.id), notes);
     case "prepare-task":
     case "verify-task":

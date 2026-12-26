@@ -364,22 +364,48 @@ test("a proposal with a broken page, a page outside the description or a bad que
   assert.equal(phase(runner), "closed");
 });
 
-test("before the approval the description is the proposal, and afterwards it is that of the change", async () => {
+/** The titles of the parts in the description to show, and the behaviours that must be built. */
+const shownBy = async (runner: Runner): Promise<{ main: boolean; shown: string[] | null; required: string[] }> => {
+  const { main, shown, required } = await runner.views();
+  return { main: main.ok, shown: shown.ok ? shown.value.parts.map((p) => p.id) : null, required };
+};
+const allBehaviours = tasks.flatMap((t) => t.behaviours).sort();
+
+test("while a request is open, the views get its proposal and then its description, and otherwise main", async () => {
   const m = memory({ answer: (r, message) => (r.id === "plan:1" ? "hangs" : answers()(r, message)) });
   const runner = runnerFor(m);
   await runner.start();
-  assert.equal((await runner.description()).ok, false);
+  assert.deepEqual(await shownBy(runner), { main: false, shown: null, required: [] });
   await runner.send(request);
   await runner.idle();
-  assert.equal(phase(runner), "waiting-for-owner");
   assert.deepEqual(m.calls, []);
-  const proposal = await runner.description();
-  assert.ok(proposal.ok);
-  await runner.send(answer("approval:structure", "approve"));
+  const proposal = await shownBy(runner);
+  assert.deepEqual([proposal.main, proposal.shown, proposal.required.sort()], [false, ["cli", "service"], allBehaviours]);
+  await runner.send(decide(1, { verdict: "approved" }));
   while (phase(runner) !== "planning") await new Promise((done) => setTimeout(done, 5));
   assert.deepEqual(m.main, {});
-  assert.deepEqual(await runner.description(), proposal);
+  const committed = await shownBy(runner);
+  assert.deepEqual([committed.main, committed.shown, committed.required.sort()], [false, ["cli", "service"], allBehaviours]);
   await runner.stop();
+});
+
+test("when a request is complete or has stopped, the views get main, and nothing must be built", async () => {
+  const { required, ...rest } = await shownBy(await complete(memory()));
+  assert.deepEqual([rest, required], [{ main: true, shown: ["cli", "service"] }, []]);
+
+  const change = shapedFrom({ "features/notes/add.md": notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note"), "parts/docs/part.md": notesFiles["parts/cli/part.md"]!.replaceAll("cli", "docs") });
+  // The planning fails, so the request stops after its proposal is in the description of the request.
+  const planless = await complete(memory({ main: notesFiles, answer: answers({ "shape:1:1": change, "plan:1": 1, "plan:2": 1, "plan:3": 1 }) }));
+  assert.equal(phase(planless), "stopped");
+  assert.deepEqual(await shownBy(planless), { main: true, shown: ["cli", "service"], required: [] });
+  // No second proposal is valid, so the request stops while the first one is still known.
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": change, "shape:2:1": 1, "shape:2:2": 1, "shape:2:3": 1 }) });
+  const proposalless = await waiting(m);
+  assert.deepEqual(await shownBy(proposalless), { main: true, shown: ["cli", "docs", "service"], required: ["notes.add/1"] });
+  await proposalless.send(decide(1, { verdict: "changes-requested", text: "No new part." }));
+  await proposalless.idle();
+  assert.equal(phase(proposalless), "stopped");
+  assert.deepEqual(await shownBy(proposalless), { main: true, shown: ["cli", "service"], required: [] });
 });
 
 test("the build folder is ignored by git, and what .gitignore holds already stays", async () => {

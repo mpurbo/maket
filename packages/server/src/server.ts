@@ -126,7 +126,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
 
     if (arg === null) {
       switch (name) {
-        case "overview": return expects("GET") ?? json(200, overview(shown(await runner.description()), runner.snapshot()) satisfies Overview);
+        case "overview": return expects("GET") ?? json(200, overview(shown((await runner.views()).shown), runner.snapshot()) satisfies Overview);
         case "health": return expects("GET") ?? json(200, health(runner.events(0)));
         case "stream": {
           const refused = expects("GET");

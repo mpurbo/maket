@@ -50,7 +50,8 @@ test("each line is indented below its cause, and each attempt starts at the left
   ]);
 });
 
-test("an interruption, the wait for the harness and a task that is set aside are in the trace", () => {
+test("an interruption, the wait for the agent and a task that failed are in the trace", () => {
+  // The text of the item is that of milestone 1. The trace shows the words of today.
   const item: EventData = { kind: "item-queued", item: { id: "set-aside:a", kind: "set-aside", text: "The task was set aside.\n- a long list", options: [], recommendation: null, blocks: false } };
   const lines = trace(log(
     [0, null, build("a", 3)],
@@ -61,10 +62,25 @@ test("an interruption, the wait for the harness and a task that is set aside are
     [4, 5, { kind: "effect-failed", effect: "build:a:3:r1", reason: "The disk is full" }],
     [4, 6, item],
   ), "a");
-  assert.deepEqual(lines.map((l) => l.seq), [1, 2, 3, 4, 5, 6, 7]);
-  const text = lines.map((l) => l.text).join("\n");
-  for (const part of ["interrupted", "The network was lost.", "The disk is full", "The task was set aside."]) assert.ok(text.includes(part), part);
-  assert.ok(!text.includes("a long list"));
+  assert.deepEqual(lines.map((l) => l.text), [
+    "The agent builds the task", "The agent was interrupted after 7 tokens: The network was lost.", "Wait until the agent is available", "The agent is available",
+    "The agent builds the task", "This could not be carried out: The disk is full", "The task failed 3 times",
+  ]);
+});
+
+test("the trace uses the terms of the Build Dashboard", () => {
+  const lines = trace(log(
+    [0, null, verify("a", 1)],
+    [1, 1, { kind: "task-verified", effect: "verify:a:1", risks: ["money"], report: { ok: true, problems: [], proven: [] }, standIns: [{ id: "store", behaviours: [], insteadOf: "a file store", todo: "Write it" }] }],
+    [1, 2, { kind: "effect-requested", request: { id: "review:a:1:1", kind: "run-session", role: "review", task: "a", attempt: 1, notes: [] } }],
+    [2, 3, ended("review:a:1:1", 1)],
+    [2, 4, merge("a", 1)],
+    [3, 5, merged("a", 1)],
+    [3, 6, { kind: "item-queued", item: { id: "stand-in:store", kind: "stand-in", text: "A stand-in is used instead of a file store.", options: [], recommendation: null, blocks: false } }],
+  ), "a");
+  assert.deepEqual(lines.slice(2).map((l) => l.text), [
+    "Review 1 starts", "The agent finished after 1 token", "Merge into the branch of the request", "Merged as c0ffee1", "Temporary solution: Used instead of a file store",
+  ]);
 });
 
 test("a later change that uses the same task id starts again with attempt 1", () => {

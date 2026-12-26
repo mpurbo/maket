@@ -21,6 +21,100 @@ export const OverviewSchema = z.strictObject({
 });
 export type Overview = z.infer<typeof OverviewSchema>;
 
+export const PartStatusSchema = z.enum(["No features", "Planned", "Building", "No record", "Temporary solution", "Complete"]);
+export type PartStatus = z.infer<typeof PartStatusSchema>;
+
+/** What a proposal does to a part or a contract. */
+export const MarkSchema = z.enum(["New", "Changed", "Removed", "No change"]);
+export type Mark = z.infer<typeof MarkSchema>;
+
+/** A part, or an external system, in the diagram. */
+export const BoxSchema = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  isExternal: z.boolean(),
+  kind: z.union([PartStatusSchema, MarkSchema, z.literal("External system")]),
+  /** What the box shows below its title. */
+  words: z.string(),
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+  /** The contracts that the part provides. */
+  rows: z.array(z.strictObject({ contract: z.string(), title: z.string(), mark: MarkSchema.nullable(), y: z.number() })),
+  /** The rest is shown below the diagram when the box is selected. */
+  text: z.string(),
+  features: z.array(z.strictObject({ title: z.string(), words: z.string() })),
+  uses: z.array(z.strictObject({ title: z.string(), from: z.string() })),
+  provides: z.array(z.strictObject({ title: z.string(), to: z.array(z.string()) })),
+});
+export type Box = z.infer<typeof BoxSchema>;
+
+const StepSchema = z.strictObject({
+  name: z.enum(["Proposal", "Your decision", "Plan", "Build", "Complete"]),
+  state: z.enum(["done", "current", "next", "not needed", "stopped"]),
+});
+const KeptAnswerSchema = z.strictObject({ question: z.string(), choice: z.string() });
+
+/** Everything that the Build Dashboard shows, and that `status` prints. */
+export const DashboardSchema = z.strictObject({
+  title: z.string(),
+  purpose: z.string(),
+  simulated: z.string().nullable(),
+  notice: z.string().nullable(),
+  request: z.strictObject({
+    id: z.string(),
+    /** The first line of the request. */
+    title: z.string(),
+    text: z.string(),
+    steps: z.array(StepSchema),
+    /** Who acts now, and whether the owner must act. */
+    now: z.string(),
+    action: z.string(),
+    tasks: z.strictObject({
+      complete: z.int(),
+      all: z.int(),
+      current: z.array(z.strictObject({ title: z.string(), attempt: z.int(), attempts: z.int(), reasons: z.array(z.string()) })),
+    }).nullable(),
+    decided: z.array(z.strictObject({ proposal: z.int(), answers: z.array(KeptAnswerSchema), verdict: z.string().nullable(), text: z.string().nullable() })),
+    /** The problems of the last attempt, when the request has stopped. */
+    problems: z.array(z.string()),
+  }).nullable(),
+  decision: z.strictObject({
+    proposal: z.int(),
+    count: z.int(),
+    /** Why this proposal replaces an earlier one. */
+    reason: z.string().nullable(),
+    kept: z.array(KeptAnswerSchema),
+    questions: z.array(z.strictObject({
+      id: z.string(),
+      text: z.string(),
+      again: z.string().nullable(),
+      selected: z.string().nullable(),
+      choices: z.array(z.strictObject({ name: z.string(), effect: z.string().nullable(), isRecommended: z.boolean() })),
+    })),
+    approval: z.strictObject({
+      counts: z.string(),
+      decisions: z.array(z.strictObject({ title: z.string(), text: z.string() })),
+      breaks: z.array(z.strictObject({ contract: z.string(), users: z.array(z.string()) })),
+    }).nullable(),
+  }).nullable(),
+  retry: z.strictObject({ text: z.string(), reasons: z.array(z.string()), wayOut: z.string().nullable() }).nullable(),
+  failed: z.array(z.strictObject({ id: z.string(), title: z.string(), reasons: z.array(z.string()), waiting: z.array(z.string()) })),
+  structure: z.strictObject({
+    title: z.string(),
+    shows: z.enum(["status", "changes"]),
+    width: z.number(),
+    height: z.number(),
+    boxes: z.array(BoxSchema),
+    lines: z.array(z.strictObject({ user: z.string(), provider: z.string(), contract: z.string(), mark: MarkSchema.nullable(), path: z.string(), head: z.string() })),
+  }),
+  temporary: z.array(z.strictObject({ id: z.string(), title: z.string(), effect: z.string().nullable(), parts: z.array(z.string()), todo: z.string() })),
+  /** Complete commands that a shell can run. */
+  commands: z.strictObject({ request: z.string(), deleteRunData: z.string() }),
+});
+export type Dashboard = z.infer<typeof DashboardSchema>;
+
 export const TraceLineSchema = z.strictObject({ seq: z.int(), at: z.iso.datetime(), depth: z.int(), text: z.string() });
 export type TraceLine = z.infer<typeof TraceLineSchema>;
 

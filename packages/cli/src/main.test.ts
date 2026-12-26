@@ -181,8 +181,8 @@ test("`change`, `status`, `answer` and `trace` use the engine that `serve` start
   assert.match(twice.out, /already has an answer/);
   assert.equal((await maket(home, "answer", repo, "approval:structure", "approve")).code, 0);
 
-  const trace = await until(() => maket(home, "trace", repo, "service-notes"), (t) => t.out.includes("Start the build session"), "the build of the service");
-  assert.match(trace.out, /^Attempt 1: prepare a clean folder\n {2}The folder is ready\n {4}Start the build session/);
+  const trace = await until(() => maket(home, "trace", repo, "service-notes"), (t) => t.out.includes("The agent builds the task"), "the build of the service");
+  assert.match(trace.out, /^Attempt 1: prepare a clean folder\n {2}The folder is ready\n {4}The agent builds the task/);
   assert.match((await maket(home, "trace", repo, "no-such-task")).out, /Nothing has happened to the task no-such-task/);
 
   await engine.stop();

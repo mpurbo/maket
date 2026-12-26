@@ -1,0 +1,106 @@
+import { MAX_ATTEMPTS } from "@maket/contracts";
+import type { Dashboard, Item, OwnerDecision, Snapshot, StandIn, Stopped } from "@maket/contracts";
+import { inWork } from "./status.ts";
+
+type Request = NonNullable<Dashboard["request"]>;
+type Step = Request["steps"][number];
+
+const STEPS: Step["name"][] = ["Proposal", "Your decision", "Plan", "Build", "Complete"];
+const [PROPOSAL, DECISION, PLAN, BUILD, COMPLETE] = [0, 1, 2, 3, 4];
+
+/** What the latest proposal asks the owner. */
+export const asked = (s: Snapshot): Item[] => s.items.filter((i) => s.proposal?.items.includes(i.id));
+
+/** Whether a proposal waits for the owner's decision. */
+export const isWaiting = (s: Snapshot): boolean => asked(s).some((i) => i.answer === null);
+/** An approval that milestone 1 stored alone still belongs to the decision, so it waits as long as the proposal does. */
+export const isApprovalOpen = (s: Snapshot): boolean => isWaiting(s) && asked(s).some((i) => i.kind === "approval");
+
+/** The question whether Maket tries again to finish the request. */
+export const refusedEnd = (s: Snapshot): Item | null => s.items.find((i) => i.id.startsWith("close:") && i.answer === null) ?? null;
+
+export const titleOf = (s: StandIn): string => s.title ?? `Used instead of ${s.insteadOf}`;
+
+export const firstLine = (text: string): string => text.trim().split(/\r?\n/)[0]!.trimEnd();
+
+/** What the owner did, so that the agent writes another proposal. Only an answer that was not recommended is a reason. */
+export const causeOf = (d: OwnerDecision): string => {
+  if (d.verdict === "changes-requested") return d.text === null ? "you requested changes." : `you requested changes: “${d.text}”`;
+  return `you answered ${d.answers.filter((a) => !a.isRecommended).map((a) => `“${a.choice}”`).join(" and ")}`;
+};
+
+const STOPPED: Record<Stopped["step"], string> = {
+  proposal: `Stopped. The agent could not write a valid proposal in ${MAX_ATTEMPTS} attempts.`,
+  description: `Stopped. Maket could not save the description in ${MAX_ATTEMPTS} attempts.`,
+  plan: `Stopped. The agent could not write a valid plan in ${MAX_ATTEMPTS} attempts.`,
+};
+
+type Moment = { step: number; now: string; action: string };
+const NO_ACTION = "No action is required.";
+
+const momentOf = (s: Snapshot): Moment => {
+  const phase = s.change!.phase;
+  switch (phase) {
+    case "shaping":
+    case "waiting-for-owner": {
+      if (refusedEnd(s) !== null) return { step: COMPLETE, now: "Maket waits, because it could not finish the request.", action: "Action is required." };
+      if (isWaiting(s)) return { step: DECISION, now: "Maket waits for your decision.", action: "Action is required. Nothing is built before you decide." };
+      // The run has no phase of its own for this moment.
+      if (s.proposal?.number === s.round) return { step: PLAN, now: "Maket saves the proposal in the description.", action: NO_ACTION };
+      const last = s.decisions.at(-1);
+      const cause = last === undefined ? "" : ` Reason for the new proposal: ${causeOf(last)}${last.verdict === null ? "." : ""}`;
+      return { step: PROPOSAL, now: `The agent writes proposal ${s.round}.`, action: `${NO_ACTION} You decide when the proposal is ready.${cause}` };
+    }
+    case "planning": return { step: PLAN, now: "The agent divides the proposal into tasks.", action: NO_ACTION };
+    case "building":
+      return inWork(s).length === 0 && s.tasks.some((t) => t.status === "set-aside")
+        ? { step: BUILD, now: "The build stands still, because a task failed.", action: 'See "Failed tasks".' }
+        : { step: BUILD, now: "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", action: NO_ACTION };
+    case "closing": return { step: COMPLETE, now: "Maket runs the tests across all parts, and updates the main branch.", action: NO_ACTION };
+    case "closed": return {
+      step: COMPLETE, action: NO_ACTION,
+      now: s.tasks.length === 0
+        ? "Complete. The proposal added no new behaviour, so nothing was built."
+        : "Complete. All tasks are built and tested, and the result is in the main branch.",
+    };
+    case "stopped": {
+      // A log of milestone 1 does not say where the request stopped. A plan that was written shows how far it came.
+      const step = s.stopped === null ? (s.tokens.some((t) => t.role === "plan") ? PLAN : PROPOSAL) : s.stopped.step === "proposal" ? PROPOSAL : PLAN;
+      return { step, now: s.stopped === null ? `Stopped after ${MAX_ATTEMPTS} failed attempts.` : STOPPED[s.stopped.step], action: "To try again, send a new request." };
+    }
+  }
+};
+
+const stepsOf = (s: Snapshot, current: number): Step[] => {
+  const { phase } = s.change!;
+  // A step that the request never needed is not "done".
+  const isLeftOut = (i: number): boolean =>
+    (i === DECISION && current > DECISION && s.decisions.length === 0) || ((i === PLAN || i === BUILD) && current === COMPLETE && s.tasks.length === 0);
+  const stateOf = (i: number): Step["state"] => {
+    if (isLeftOut(i)) return "not needed";
+    if (i !== current) return i < current ? "done" : "next";
+    return phase === "stopped" ? "stopped" : phase === "closed" ? "done" : "current";
+  };
+  return STEPS.map((name, i) => ({ name, state: stateOf(i) }));
+};
+
+const VERDICTS = { "approved": "Approved", "changes-requested": "Changes requested" };
+
+/** The request: its step, who acts now, the progress of the build and what was decided. */
+export const requestView = (s: Snapshot): Dashboard["request"] => {
+  if (s.change === null) return null;
+  const { step, now, action } = momentOf(s);
+  return {
+    id: s.change.id, title: firstLine(s.change.text), text: s.change.text,
+    steps: stepsOf(s, step), now, action,
+    tasks: s.tasks.length === 0 ? null : {
+      complete: s.tasks.filter((t) => t.status === "merged").length,
+      all: s.tasks.length,
+      current: inWork(s).map((t) => ({ title: t.title, attempt: t.attempts, attempts: MAX_ATTEMPTS, reasons: t.notes })),
+    },
+    decided: s.decisions.map((d) => ({
+      proposal: d.proposal, answers: d.answers.map((a) => ({ question: a.text, choice: a.choice })), verdict: d.verdict === null ? null : VERDICTS[d.verdict], text: d.text,
+    })),
+    problems: s.stopped?.problems ?? [],
+  };
+};
