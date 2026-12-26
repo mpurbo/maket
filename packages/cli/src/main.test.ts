@@ -9,23 +9,13 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { dataHome, ensureToken, projectData } from "./config.ts";
-import { commandsIn, emptyProject, EXAMPLE, finishedProject, folder, git, MAIN, maket, root, serve, serveWith, shell, write } from "./project.ts";
+import { commandsIn, emptyProject, EXAMPLE, finishedProject, folder, git, MAIN, maket, root, serve, serveWith, shell, statusWith, until, write } from "./project.ts";
 import type { Engine } from "./project.ts";
 
 const engines: Engine[] = [];
 after(async () => {
   for (const engine of engines) await engine.stop();
 });
-
-/** Asks again until `isDone` accepts the answer. */
-const until = async <T>(ask: () => Promise<T>, isDone: (value: T) => boolean, what: string): Promise<T> => {
-  for (let i = 0; i < 600; i += 1) {
-    const value = await ask();
-    if (isDone(value)) return value;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error(`Waited too long for: ${what}`);
-};
 
 // check
 
@@ -175,10 +165,6 @@ test("a command that needs the engine says how to start it, when it does not run
   assert.deepEqual(commandsIn(later.out, "serve"), [`node ${MAIN} serve ${repo} --simulated-agent ${join(EXAMPLE, "script.ts")} --port 0`]);
   assert.doesNotMatch(later.out, /Add --simulated-agent/);
 });
-
-/** The text of `status` when it holds these words. */
-const statusWith = async (home: string, repo: string, words: string): Promise<string> =>
-  (await until(() => maket(home, "status", repo), (s) => s.out.includes(words), words)).out;
 
 test("every command in a message runs in a shell, also when the path of the project holds a space and a quote", async () => {
   const { repo, home } = emptyProject(`it's my "notes"`);

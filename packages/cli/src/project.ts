@@ -7,6 +7,8 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { projectData } from "./config.ts";
+import type { ProjectData } from "./config.ts";
 import { notesFiles } from "../../description/src/fixture.ts";
 
 // Test helper: temporary projects, and the command `maket` as a person runs it.
@@ -55,6 +57,47 @@ export const emptyProject = (name = "repo"): { repo: string; home: string } => {
 
 /** The words that section 2 of the design replaced. Names such as --fake, harness-fake and shape:2:1.md are allowed. */
 export const OLD_WORDS = /(?<![\w/-])(shape|shaping|stand-ins?|needs you|last looked|set aside|fake|web page)(?![\w/-]|:\d)/i;
+
+/** Asks again until `isDone` accepts the answer. */
+export const until = async <T>(ask: () => Promise<T>, isDone: (value: T) => boolean, what: string): Promise<T> => {
+  let last: T | undefined;
+  for (const end = Date.now() + 60_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 50))) {
+    last = await ask();
+    if (isDone(last)) return last;
+  }
+  throw new Error(`Waited too long for: ${what}\n${JSON.stringify(last)}`);
+};
+
+/** The text of `status` when it holds these words. */
+export const statusWith = async (home: string, repo: string, words: string): Promise<string> =>
+  (await until(() => maket(home, "status", repo), (s) => s.out.includes(words), words)).out;
+
+/** Sends the request of the example, decides as the script expects it, and waits for the end. */
+export const runExample = async (home: string, repo: string): Promise<string> => {
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const [approve] = commandsIn(await statusWith(home, repo, "Action required"), "decide");
+  await shell(home, approve!);
+  return statusWith(home, repo, "  Complete. ");
+};
+
+let example: Promise<{ repo: string; home: string }> | null = null;
+
+/** A project whose first request is complete, with its run data. The run happens once, and each call gives a copy of it. */
+export const completeProject = async (name = "repo"): Promise<{ repo: string; home: string; data: ProjectData }> => {
+  example ??= (async () => {
+    const made = emptyProject();
+    const engine = await serve(made.repo, made.home);
+    await runExample(made.home, made.repo);
+    await engine.stop();
+    return made;
+  })();
+  const from = await example;
+  const [repo, home] = [folder(name), folder("home")];
+  cpSync(from.repo, repo, { recursive: true });
+  const data = await projectData(repo, { MAKET_HOME: home });
+  cpSync((await projectData(from.repo, { MAKET_HOME: from.home })).dir, data.dir, { recursive: true });
+  return { repo, home, data };
+};
 
 export type Ran = { code: number; out: string };
 

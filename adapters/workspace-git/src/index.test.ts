@@ -207,5 +207,5 @@ test("closing removes the worktrees and keeps the branch of the change", async (
   await workspace.mergeTask("a", accept);
   await workspace.closeChange();
   assert.equal(git(repo, "worktree", "list").split("\n").length, 1);
-  assert.equal(git(repo, "for-each-ref", "--format=%(refname)"), "refs/heads/main\nrefs/heads/maket/c1");
+  assert.equal(git(repo, "for-each-ref", "--format=%(refname)"), "refs/heads/main\nrefs/heads/maket/c1\nrefs/maket/start");
 });

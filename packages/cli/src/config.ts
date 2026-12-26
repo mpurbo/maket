@@ -28,6 +28,10 @@ export type ProjectData = {
   lockFile: string;
   /** Holds how the engine was started last. It stays when the engine stops. */
   startFile: string;
+  /** Holds the id of the project that this data belongs to. */
+  idFile: string;
+  /** Holds the message about run data that was moved, until the first request. */
+  noticeFile: string;
 };
 
 /** What the start file holds. `script` is a full path. */
@@ -38,7 +42,10 @@ export const projectData = async (project: string, env: Env): Promise<ProjectDat
   const path = await realpath(project);
   const name = basename(path).replace(/[^A-Za-z0-9._-]/g, "_") || "project";
   const dir = join(dataHome(env), `${name}-${createHash("sha256").update(path).digest("hex").slice(0, 8)}`);
-  return { dir, log: join(dir, "log.jsonl"), tokenFile: join(dir, "token"), addressFile: join(dir, "address"), lockFile: join(dir, "lock"), startFile: join(dir, "start.json") };
+  return {
+    dir, log: join(dir, "log.jsonl"), tokenFile: join(dir, "token"), addressFile: join(dir, "address"), lockFile: join(dir, "lock"), startFile: join(dir, "start.json"),
+    idFile: join(dir, "project-id"), noticeFile: join(dir, "notice"),
+  };
 };
 
 const isMissing = (e: unknown): boolean => e instanceof Error && "code" in e && e.code === "ENOENT";

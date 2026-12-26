@@ -10,9 +10,10 @@ import { createRunner } from "@maket/runner";
 import { createTypeScriptScanner } from "@maket/scanner-typescript";
 import { createEventNotifier, startServer } from "@maket/server";
 import { createFileStore } from "@maket/store-file";
-import { createGitWorkspace } from "@maket/workspace-git";
+import { createGitProject, createGitWorkspace } from "@maket/workspace-git";
 import { ensureToken, lockProject, PROGRAM, projectData } from "./config.ts";
 import type { LastStart } from "./config.ts";
+import { openRunData } from "./run-data.ts";
 
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
 
@@ -39,13 +40,13 @@ export const serve = async (o: ServeOptions): Promise<void> => {
   const unlock = await lockProject(data.lockFile);
   const cleanUps: (() => Promise<unknown>)[] = [unlock];
   try {
+    // This fails now, before anything is written, when the folder can't be used.
+    await createGitWorkspace({ repo: o.project, dataDir: data.dir }).description("main");
     const store = createFileStore(data.log);
+    const { notice } = await openRunData(data, createGitProject(o.project), await store.read());
     // The workspace must know the request that was open when Maket stopped.
     const change = (await store.read()).reduce((s, e) => apply(s, e.seq, e.data), initial).change?.id;
     const workspace = createGitWorkspace({ repo: o.project, dataDir: data.dir, ...(change === undefined ? {} : { change }) });
-    // This fails now, and not during the first request, when the folder can't be used.
-    await workspace.description("main");
-
     const notifications = createEventNotifier();
     const runner = createRunner({
       repo: o.project,
@@ -59,7 +60,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
     // The port is taken before the run continues, so that a port in use stops Maket before it does any work.
     const server = await startServer({
       runner, port: o.port, token, publicDir: PUBLIC, notifications,
-      isSimulated: true, notice: null, program: PROGRAM, project: o.project,
+      isSimulated: true, notice, program: PROGRAM, project: o.project,
     }).catch((e: unknown) => {
       if (e instanceof Error && "code" in e && e.code === "EADDRINUSE") throw new Error(`The port ${o.port} is in use. Choose another one with --port.`);
       throw e;
@@ -72,6 +73,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
     await writeFile(data.startFile, `${JSON.stringify({ script: resolve(o.script), port: o.port } satisfies LastStart)}\n`);
 
     o.print(`Maket runs for ${o.project}`);
+    if (notice !== null) o.print(notice);
     o.print(`Open the Build Dashboard: ${server.url}/?token=${token}`);
     o.print("Stop it with Ctrl+C. When you start it again, it continues where it stopped.");
 

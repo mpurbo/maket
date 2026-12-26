@@ -4,8 +4,11 @@ import { dirname, join, posix, relative, sep } from "node:path";
 import { commandLine } from "@maket/contracts";
 import type { Files, Problem, Workspace } from "@maket/contracts";
 import { GitError, gitFor } from "./git.ts";
+import { MAIN, START } from "./project.ts";
 
-const MAIN = "refs/heads/main";
+export { createGitProject } from "./project.ts";
+export type { GitProject } from "./project.ts";
+
 const DESCRIPTION = "maket/description";
 
 type Place = {
@@ -191,6 +194,8 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
     openChange: async (name) => {
       change = checkName("change", name);
       const c = await current();
+      // The first request marks the commit before it, so that main can go back there.
+      if (!(await exists(headOf(c, START)))) await c.git(c.repo, "update-ref", START, MAIN);
       if (!(await exists(headOf(c)))) await c.git(c.repo, "update-ref", c.branch, MAIN);
       await resetTo(c, await changeDir(c), await headOf(c));
     },
