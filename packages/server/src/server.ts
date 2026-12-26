@@ -4,14 +4,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DecisionBodySchema } from "@maket/contracts";
-import type { Dashboard, Description, Notifier, Overview, Result } from "@maket/contracts";
+import type { Dashboard, Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
-import { dashboard, health, overview, trace } from "@maket/views";
+import { dashboard, health, trace } from "@maket/views";
 import { cookieName, isLocal, sameToken, senderOf } from "./auth.ts";
 
 export type EventNotifier = Notifier & { subscribe(f: (text: string) => void): () => void };
 
-/** A notifier that hands each text to the pages that are open. */
+/** A notifier that hands each text to the dashboards that are open. */
 export const createEventNotifier = (): EventNotifier => {
   const subscribers = new Set<(text: string) => void>();
   return {
@@ -44,8 +44,8 @@ export type ServerOptions = {
 const SIGN_IN = "Open the address that the command serve printed in the terminal. It holds the token.";
 
 const MAX_BODY = 1024 * 1024;
-const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
-const FILE = /^[A-Za-z0-9_-]+\.(html|js|css)$/;
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", svg: "image/svg+xml" };
+const FILE = /^[A-Za-z0-9_-]+\.(html|js|css|svg)$/;
 
 type Answer = { status: number; type: string; body: string; headers?: Record<string, string> };
 
@@ -82,7 +82,7 @@ const decoded = (part: string): string | null => {
 const noPages = (title: string, purpose: string): Description =>
   ({ system: { title, purpose, rules: [], risks: [], endToEnd: null, body: "" }, features: [], parts: [], contracts: [], decisions: [] });
 
-/** The description to show. A project that has none yet, or one that can't be read, still gets a first page. */
+/** The description to show. A project that has none yet, or one that can't be read, still gets a dashboard. */
 const shown = (d: Result<Description>): Description => {
   if (d.ok) return d.value;
   const isEmpty = d.problems.length === 1 && d.problems[0]!.where === "system.md" && d.problems[0]!.what === "The page is missing";
@@ -91,7 +91,7 @@ const shown = (d: Result<Description>): Description => {
     : noPages("The description can't be read", d.problems.map((p) => `${p.where}: ${p.what}`).join("\n"));
 };
 
-/** A name for a change that no earlier run of this project has used. It becomes a branch and a folder. */
+/** A name for a request that no earlier run of this project has used. It becomes a branch and a folder. */
 const changeId = (count: number, now: Date): string => `${now.toISOString().replace(/\D/g, "").slice(0, 14)}-${count + 1}`;
 
 export const startServer = async (o: ServerOptions): Promise<{ url: string; close(): Promise<void> }> => {
@@ -173,7 +173,6 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
 
     if (arg === null) {
       switch (name) {
-        case "overview": return expects("GET") ?? json(200, overview(shown((await runner.views()).shown), runner.snapshot()) satisfies Overview);
         case "dashboard": return expects("GET") ?? json(200, await currentDashboard());
         case "health": return expects("GET") ?? json(200, health(runner.events(0)));
         case "stream": {
@@ -181,23 +180,13 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
           if (refused === null) stream(req, res);
           return refused;
         }
-        case "requests":
-        case "changes": return expects("POST") ?? requested(req, by);
+        case "requests": return expects("POST") ?? requested(req, by);
         case "decisions": return expects("POST") ?? decided(req, by);
         case "retry": return expects("POST") ?? retried(by);
-        case "looked":
-          return expects("POST") ?? commandAnswer(await runner.send({ kind: "viewer-looked", by }));
         default: return notFound;
       }
     }
     if (name === "trace") return expects("GET") ?? json(200, trace(runner.events(0), arg));
-    if (name === "items") {
-      const refused = expects("POST");
-      if (refused !== null) return refused;
-      const answer = (await readBody(req))?.["answer"];
-      if (typeof answer !== "string" || answer === "") return text(400, `The body must be JSON such as { "answer": "one of the options" }.`);
-      return commandAnswer(await runner.send({ kind: "item-answered", item: arg, answer, by }));
-    }
     return notFound;
   };
 

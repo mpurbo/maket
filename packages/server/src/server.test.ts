@@ -5,7 +5,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { DashboardSchema, HealthSchema, OverviewSchema, TraceLineSchema } from "@maket/contracts";
+import { DashboardSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard } from "@maket/contracts";
 import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
@@ -19,6 +19,7 @@ const TOKEN = "a-secret-token";
 const publicDir = mkdtempSync(join(tmpdir(), "maket-web-"));
 writeFileSync(join(publicDir, "index.html"), "<!doctype html><title>Maket</title>");
 writeFileSync(join(publicDir, "app.js"), "// the page");
+writeFileSync(join(publicDir, "icon.svg"), "<svg/>");
 after(() => rmSync(publicDir, { recursive: true, force: true }));
 
 type Started = { runner: Runner; port: number; url: string; notifications: ReturnType<typeof createEventNotifier> };
@@ -67,18 +68,18 @@ const signIn = async (port: number): Promise<string> => {
 
 /** Sends a request and waits until the run waits for the approval of the structure. */
 const requestChange = async (s: Started): Promise<void> => {
-  assert.equal((await post(s.port, "/api/changes", { text: "Save notes" })).status, 200);
+  assert.equal((await post(s.port, "/api/requests", { text: "Save notes" })).status, 200);
   await s.runner.idle();
 };
 
 test("a request without the token gets 401", async () => {
   const { port } = await start();
-  for (const path of ["/", "/app.js", "/api/overview", "/api/health", "/api/stream"]) {
+  for (const path of ["/", "/app.js", "/api/dashboard", "/api/health", "/api/stream"]) {
     assert.equal((await call(port, path)).status, 401, path);
   }
-  assert.equal((await call(port, "/api/overview", { headers: { authorization: "Bearer wrong" } })).status, 401);
+  assert.equal((await call(port, "/api/dashboard", { headers: { authorization: "Bearer wrong" } })).status, 401);
   assert.equal((await call(port, "/?token=wrong")).status, 401);
-  assert.equal((await post(port, "/api/changes", { text: "Save notes" }, {})).status, 401);
+  assert.equal((await post(port, "/api/requests", { text: "Save notes" }, {})).status, 401);
 });
 
 test("the address with the token sets a cookie that scripts and other sites can't use, and leads to the page", async () => {
@@ -100,45 +101,29 @@ test("the address with the token sets a cookie that scripts and other sites can'
 test("a request with a wrong Host gets 403", async () => {
   const { port } = await start();
   for (const host of ["example.com", `example.com:${port}`, "127.0.0.1:1", `localhost.example.com:${port}`]) {
-    assert.equal((await call(port, "/api/overview", { headers: { ...bearer, host } })).status, 403, host);
+    assert.equal((await call(port, "/api/dashboard", { headers: { ...bearer, host } })).status, 403, host);
   }
-  assert.equal((await call(port, "/api/overview", { headers: { ...bearer, host: `localhost:${port}` } })).status, 200);
+  assert.equal((await call(port, "/api/dashboard", { headers: { ...bearer, host: `localhost:${port}` } })).status, 200);
 });
 
 test("a POST from another website gets 403 and sends no command, also with a valid cookie", async () => {
   const s = await start();
   const cookie = await signIn(s.port);
   const before = s.runner.events(0).length;
-  const answer = await post(s.port, "/api/changes", { text: "Save notes" }, { cookie, origin: "https://example.com" });
+  const answer = await post(s.port, "/api/requests", { text: "Save notes" }, { cookie, origin: "https://example.com" });
   assert.equal(answer.status, 403);
   await s.runner.idle();
   assert.equal(s.runner.events(0).length, before);
   assert.equal(s.runner.snapshot().change, null);
 
-  const own = await post(s.port, "/api/changes", { text: "Save notes" }, { cookie, origin: `http://127.0.0.1:${s.port}` });
+  const own = await post(s.port, "/api/requests", { text: "Save notes" }, { cookie, origin: `http://127.0.0.1:${s.port}` });
   assert.equal(own.status, 200);
-});
-
-test("the overview answers 200 and matches its schema, before and after a request", async () => {
-  const s = await start();
-  const empty = await call(s.port, "/api/overview", { headers: bearer });
-  assert.equal(empty.status, 200);
-  assert.deepEqual(OverviewSchema.parse(JSON.parse(empty.text)).parts, []);
-
-  await requestChange(s);
-  const answer = await call(s.port, "/api/overview", { headers: bearer });
-  assert.equal(answer.status, 200);
-  assert.match(String(answer.headers["content-type"]), /application\/json/);
-  const overview = OverviewSchema.parse(JSON.parse(answer.text));
-  assert.equal(overview.title, "Notes");
-  assert.deepEqual(overview.parts.map((p) => p.id), ["cli", "service"]);
-  assert.deepEqual(overview.needsYou.map((i) => i.id), ["approval:structure"]);
 });
 
 test("the trace of a task and the health of the run match their schemas", async () => {
   const s = await start();
   await requestChange(s);
-  await post(s.port, "/api/items/approval%3Astructure", { answer: "approve" });
+  await post(s.port, "/api/decisions", approve);
   await s.runner.idle();
 
   const trace = await call(s.port, "/api/trace/cli-notes", { headers: bearer });
@@ -151,22 +136,10 @@ test("the trace of a task and the health of the run match their schemas", async 
   assert.equal(HealthSchema.parse(JSON.parse(health.text)).mergedTasks, 3);
 });
 
-test("answering an item twice gives 200, then 409 with the reason", async () => {
+test("a second request while another one is active gives 409", async () => {
   const s = await start();
   await requestChange(s);
-  const first = await post(s.port, "/api/items/approval%3Astructure", { answer: "approve" });
-  assert.equal(first.status, 200);
-  const second = await post(s.port, "/api/items/approval%3Astructure", { answer: "approve" });
-  assert.equal(second.status, 409);
-  assert.match(JSON.parse(second.text).reason, /already has an answer/);
-  const event = s.runner.events(0).find((e) => e.data.kind === "item-answered");
-  assert.equal(event?.data.kind === "item-answered" && event.data.by, "cli");
-});
-
-test("a second request while a change is active gives 409", async () => {
-  const s = await start();
-  await requestChange(s);
-  const second = await post(s.port, "/api/changes", { text: "Something else" });
+  const second = await post(s.port, "/api/requests", { text: "Something else" });
   assert.equal(second.status, 409);
   assert.equal(JSON.parse(second.text).reason, "Another request is active.");
 });
@@ -174,24 +147,12 @@ test("a second request while a change is active gives 409", async () => {
 test("a body that is not the expected JSON gives 400 and sends no command", async () => {
   const s = await start();
   const wrong = [
-    await call(s.port, "/api/changes", { method: "POST", headers: bearer, body: "{" }),
-    await post(s.port, "/api/changes", { text: "  " }),
-    await post(s.port, "/api/changes", { words: "Save notes" }),
-    await post(s.port, "/api/items/x", { answer: 1 }),
+    await call(s.port, "/api/requests", { method: "POST", headers: bearer, body: "{" }),
+    await post(s.port, "/api/requests", { text: "  " }),
+    await post(s.port, "/api/requests", { words: "Save notes" }),
   ];
-  assert.deepEqual(wrong.map((a) => a.status), [400, 400, 400, 400]);
+  assert.deepEqual(wrong.map((a) => a.status), [400, 400, 400]);
   assert.equal(s.runner.events(0).length, 0);
-});
-
-test("looking at the changes empties the list of changes", async () => {
-  const s = await start();
-  await requestChange(s);
-  await post(s.port, "/api/items/approval%3Astructure", { answer: "approve" });
-  await s.runner.idle();
-  const changed = async (): Promise<number> => OverviewSchema.parse(JSON.parse((await call(s.port, "/api/overview", { headers: bearer })).text)).changed.length;
-  assert.ok((await changed()) > 0);
-  assert.equal((await post(s.port, "/api/looked", {})).status, 200);
-  assert.equal(await changed(), 0);
 });
 
 test("the stream delivers `changed` after a command, and `notify` with the text of a notification", async () => {
@@ -227,10 +188,22 @@ test("a path that leaves the folder of the page gives 404", async () => {
   assert.equal((await call(port, "/app.js", { headers: bearer })).status, 200);
 });
 
+test("the icon of the browser tab has the type of a picture", async () => {
+  const { port } = await start();
+  const icon = await call(port, "/icon.svg", { headers: bearer });
+  assert.deepEqual([icon.status, icon.headers["content-type"]], [200, "image/svg+xml"]);
+});
+
+test("the addresses of milestone 1 are gone", async () => {
+  const { port } = await start();
+  assert.equal((await call(port, "/api/overview", { headers: bearer })).status, 404);
+  for (const path of ["/api/changes", "/api/items/approval%3Astructure", "/api/looked"]) assert.equal((await post(port, path, { text: "Save notes", answer: "approve" })).status, 404, path);
+});
+
 test("a method that a route does not know gives 405", async () => {
   const { port } = await start();
-  assert.equal((await call(port, "/api/overview", { method: "POST", headers: bearer })).status, 405);
-  assert.equal((await call(port, "/api/changes", { headers: bearer })).status, 405);
+  assert.equal((await call(port, "/api/dashboard", { method: "POST", headers: bearer })).status, 405);
+  assert.equal((await call(port, "/api/requests", { headers: bearer })).status, 405);
 });
 
 test("the dashboard can show the recorded logs of milestone 1", async () => {
@@ -277,15 +250,6 @@ test("a decision is accepted once, and a second one is refused with a reason", a
   const second = await post(s.port, "/api/decisions", body);
   assert.equal(second.status, 409);
   assert.match(JSON.parse(second.text).reason, /No proposal waits for a decision/);
-});
-
-test("a request can be sent to its new address, and only one can be active", async () => {
-  const s = await start();
-  assert.equal((await post(s.port, "/api/requests", { text: "Save notes" })).status, 200);
-  await s.runner.idle();
-  const second = await post(s.port, "/api/requests", { text: "Something else" });
-  assert.deepEqual([second.status, JSON.parse(second.text).reason], [409, "Another request is active."]);
-  assert.equal((await post(s.port, "/api/requests", { text: " " })).status, 400);
 });
 
 test("the text of a decision reaches the log unchanged, with the name of the client", async () => {
@@ -343,7 +307,7 @@ test("retry is refused when nothing was refused, and otherwise continues the run
   assert.equal((await post(s.port, "/api/retry", {})).status, 409);
 });
 
-test("a new address accepts only its method, no other website and no client without the token", async () => {
+test("an address that sends a command accepts only its method, no other website and no client without the token", async () => {
   const s = await start();
   const cookie = await signIn(s.port);
   for (const path of ["/api/requests", "/api/decisions", "/api/retry"]) {

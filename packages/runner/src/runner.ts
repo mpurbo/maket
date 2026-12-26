@@ -20,7 +20,7 @@ export interface Runner {
   stop(): Promise<void>;
   /** Waits until nothing runs. The run is then complete, or it waits for the owner. */
   idle(): Promise<void>;
-  send(c: Command | { kind: "viewer-looked"; by: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  send(c: Command): Promise<{ ok: true } | { ok: false; reason: string }>;
   snapshot(): Snapshot;
   /** The events whose `seq` is greater than `after`. */
   events(after: number): Event[];

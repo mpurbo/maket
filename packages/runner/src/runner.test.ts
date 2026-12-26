@@ -114,12 +114,6 @@ test("send returns the reason of a refused command", async () => {
   assert.deepEqual(await runner.send(answer("nothing", "yes")), { ok: false, reason: "There is no item nothing." });
 });
 
-test("a viewer who looked is stored", async () => {
-  const runner = await complete(memory());
-  assert.deepEqual(await runner.send({ kind: "viewer-looked", by: "owner" }), { ok: true });
-  assert.equal(runner.snapshot().lookedAt, runner.events(0).length);
-});
-
 // Failures
 
 test("an adapter that throws gives effect-failed with its message, and the run continues with a new attempt", async () => {
@@ -558,7 +552,7 @@ test("a runner that is stopped records nothing more, and the next one completes 
   const stored = m.log.length;
   await new Promise((done) => setTimeout(done, 50));
   assert.equal(m.log.length, stored);
-  assert.equal((await first.send({ kind: "viewer-looked", by: "owner" })).ok, false);
+  assert.equal((await first.send(request)).ok, false);
 
   const second = runnerFor(m);
   await second.start();

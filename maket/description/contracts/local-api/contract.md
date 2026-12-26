@@ -24,4 +24,3 @@ HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the ans
 - `POST /api/retry` tries again to finish a request whose end was refused.
 - Every request except the first needs the cookie, or the header `Authorization: Bearer <token>`. Without it the answer is 401.
 - A request with another `Host` or another `Origin` than the server's own gets 403.
-- Until the new Build Dashboard replaces the old page, the old addresses also work: `GET /api/overview`, `POST /api/changes`, `POST /api/items/<id>` and `POST /api/looked`.

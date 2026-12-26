@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { changesBody, firstButton } from "../public/decision.js";
+
+const storage = { id: "storage", choices: [{ name: "In memory", isRecommended: true }, { name: "In a file", isRecommended: false }] };
+const size = { id: "size", choices: [{ name: "80", isRecommended: false }, { name: "200", isRecommended: true }] };
+const decision = (questions, hasApproval = true) => ({ proposal: 3, questions, approval: hasApproval ? { counts: "1 new part" } : null });
+
+const BUILD = "Maket then plans, builds and tests, and merges the result into the main branch.";
+const NEXT = "The agent writes a new proposal. Nothing is built before you approve it.";
+const NEXT_QUESTIONS = "The agent writes a new proposal. Maket asks you again only if it changes the structure or has a new question.";
+
+// what waits, the selected answers -> label, effect, and the verdict that is sent. A button that is not active sends nothing.
+const rows = [
+  ["a question without an answer", decision([storage]), {}, "Approve", "Answer the question above first.", undefined],
+  ["two questions, one without an answer", decision([storage, size]), { storage: "In a file" }, "Approve", "Answer all questions above first.", undefined],
+  ["only a question, without an answer", decision([storage], false), {}, "Send answer", "Answer the question above first.", undefined],
+  ["only two questions, one without an answer", decision([storage, size], false), { size: "200" }, "Send answers", "Answer all questions above first.", undefined],
+  ["an approval without a question", decision([]), {}, "Approve", `Sends your approval. ${BUILD}`, "approved"],
+  ["an approval and the recommended answer", decision([storage]), { storage: "In memory" }, "Approve", `Sends your answer and your approval. ${BUILD}`, "approved"],
+  ["an approval and two recommended answers", decision([storage, size]), { storage: "In memory", size: "200" }, "Approve", `Sends your answers and your approval. ${BUILD}`, "approved"],
+  ["an approval and another answer", decision([storage]), { storage: "In a file" }, "Send answer", NEXT, null],
+  ["an approval, one of two answers is another", decision([storage, size]), { storage: "In memory", size: "80" }, "Send answers", NEXT, null],
+  ["only a question, with the recommended answer", decision([storage], false), { storage: "In memory" }, "Send answer", `Sends your answer. ${BUILD}`, null],
+  ["only two questions, with the recommended answers", decision([storage, size], false), { storage: "In memory", size: "200" }, "Send answers", `Sends your answers. ${BUILD}`, null],
+  ["only a question, with another answer", decision([storage], false), { storage: "In a file" }, "Send answer", NEXT_QUESTIONS, null],
+  ["only two questions, one with another answer", decision([storage, size], false), { storage: "In a file", size: "200" }, "Send answers", NEXT_QUESTIONS, null],
+];
+
+for (const [name, waits, answers, label, effect, verdict] of rows) {
+  test(`the first button for ${name}`, () => {
+    const { notice, ...button } = firstButton(waits, answers);
+    const isActive = verdict !== undefined;
+    assert.deepEqual(button, { label, isActive, effect, body: isActive ? { proposal: 3, answers, verdict, text: null } : null });
+    assert.equal(notice !== null, effect === NEXT);
+  });
+}
+
+test("an approval with another answer says for which answer the structure was proposed", () => {
+  assert.equal(
+    firstButton(decision([storage]), { storage: "In a file" }).notice,
+    "This structure was proposed for the answer “In memory”. With “In a file”, the agent writes a new proposal, and you approve that one.",
+  );
+  assert.equal(
+    firstButton(decision([storage, size]), { storage: "In a file", size: "200" }).notice,
+    "This structure was proposed for the answers “In memory” and “200”. With “In a file” and “200”, the agent writes a new proposal, and you approve that one.",
+  );
+});
+
+test("an answer that is not one of the choices, or belongs to no question, does not count", () => {
+  assert.equal(firstButton(decision([storage]), { storage: "On paper" }).isActive, false);
+  assert.deepEqual(firstButton(decision([storage]), { storage: "In memory", color: "Blue" }).body.answers, { storage: "In memory" });
+});
+
+test("requested changes hold the text unchanged and only the questions that have an answer", () => {
+  const text = "  Use \"SQLite\", not $HOME.\n<b>Please</b> ";
+  assert.deepEqual(changesBody(decision([storage, size]), { size: "80", color: "Blue" }, text), { proposal: 3, answers: { size: "80" }, verdict: "changes-requested", text });
+});
+
+test("requested changes without a text can't be sent", () => {
+  for (const text of ["", "  \n\t "]) assert.equal(changesBody(decision([storage]), { storage: "In memory" }, text), null);
+});
