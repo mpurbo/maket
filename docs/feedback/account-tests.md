@@ -1,0 +1,1 @@
+All tests A, B, C, D are giving results as expected.
