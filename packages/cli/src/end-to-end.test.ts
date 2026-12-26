@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { DashboardSchema, EventSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, Effect, Event } from "@maket/contracts";
 import { projectData } from "./config.ts";
-import { emptyProject, env, EXAMPLE, git, maket, serve } from "./project.ts";
+import { emptyProject, env, EXAMPLE, folder, git, maket, serve } from "./project.ts";
 import type { Engine } from "./project.ts";
 
 const run = promisify(execFile);
@@ -64,22 +64,28 @@ const hasEnded = (d: Dashboard): boolean => isComplete(d) || d.request?.steps.so
 const tasksOnMain = (repo: string): string[] =>
   git(repo, "log", "main", "--format=%(trailers:key=Maket-Task,valueonly)").split("\n").filter((line) => line !== "").sort();
 
-/** Starts the service from the code in `repo`, adds notes with the tool and lists them. */
-const useNotes = async (repo: string): Promise<string> => {
-  const service = spawn(process.execPath, [join(repo, "service/src/main.ts")], { env: { ...process.env, NOTES_PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
+type Notes = (...args: string[]) => Promise<string>;
+
+/** Starts the service from the code in `repo`, and gives `use` the command line tool. The version that keeps notes in memory ignores `file`. */
+const withService = async <T>(repo: string, file: string, use: (notes: Notes) => Promise<T>): Promise<T> => {
+  const service = spawn(process.execPath, [join(repo, "service/src/main.ts")], { env: { ...process.env, NOTES_PORT: "0", NOTES_FILE: file }, stdio: ["ignore", "pipe", "inherit"] });
   try {
     const [line] = (await once(createInterface(service.stdout), "line")) as [string];
     const url = /http:\S+/.exec(line)?.[0];
     assert.ok(url !== undefined, line);
-    const notes = async (...args: string[]): Promise<string> =>
-      (await run(process.execPath, [join(repo, "cli/src/main.ts"), ...args], { env: { ...process.env, NOTES_URL: url } })).stdout;
-    await notes("add", "Water the plants");
-    await notes("add", "Call Ana");
-    return await notes("list");
+    return await use(async (...args) => (await run(process.execPath, [join(repo, "cli/src/main.ts"), ...args], { env: { ...process.env, NOTES_URL: url } })).stdout);
   } finally {
     service.kill();
   }
 };
+
+/** Adds two notes and lists them. */
+const useNotes = (repo: string, file = join(folder("notes"), "notes.json")): Promise<string> =>
+  withService(repo, file, async (notes) => {
+    await notes("add", "Water the plants");
+    await notes("add", "Call Ana");
+    return notes("list");
+  });
 
 test("the example goes from a request to merged, tested code, through the API only", async () => {
   const { repo, home } = emptyProject();
@@ -120,6 +126,50 @@ test("the example goes from a request to merged, tested code, through the API on
   assert.deepEqual(tasksOnMain(repo), ["cli-notes", "e2e-notes", "service-notes"]);
   const checked = await maket(home, "check", repo);
   assert.equal(checked.code, 0, checked.out);
+});
+
+// The other answers
+
+const proposal = (engine: Engine, number: number): Promise<Dashboard> =>
+  until(() => dashboardOf(engine), (d) => d.decision?.proposal === number, `proposal ${number}`);
+
+test('the answer "In a file" gives a second proposal, and notes that survive a restart', async () => {
+  const { repo, home } = emptyProject();
+  const engine = await started(repo, home);
+  await sendRequest(engine);
+  await proposal(engine, 1);
+  await api(engine)("POST", "/api/decisions", { proposal: 1, answers: { storage: "In a file" }, verdict: null, text: null });
+
+  const second = await proposal(engine, 2);
+  assert.deepEqual(second.decision!.kept, [{ question: "Where should notes be stored?", choice: "In a file" }]);
+  assert.deepEqual(second.decision!.questions, []);
+  assert.match(second.decision!.reason!, /“In a file”/);
+  await decideAll(engine, second);
+
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
+  assert.deepEqual(end.temporary, []);
+  assert.deepEqual(end.structure.boxes.flatMap((b) => b.features.map((f) => f.words)), ["Complete", "Complete", "Complete", "Complete"]);
+
+  const file = join(folder("notes"), "notes.json");
+  assert.equal(await useNotes(repo, file), "1 Water the plants\n2 Call Ana\n");
+  assert.equal(await withService(repo, file, (notes) => notes("list")), "1 Water the plants\n2 Call Ana\n");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+});
+
+test('after "Request changes" the example proposes the same again, and can still be approved', async () => {
+  const { repo, home } = emptyProject();
+  const engine = await started(repo, home);
+  await sendRequest(engine);
+  const first = await proposal(engine, 1);
+  await api(engine)("POST", "/api/decisions", { proposal: 1, answers: {}, verdict: "changes-requested", text: "Use a database." });
+
+  const second = await proposal(engine, 2);
+  assert.deepEqual(second.structure, first.structure);
+  assert.match(second.decision!.reason!, /“Use a database\.”/);
+  assert.equal(second.decision!.questions[0]!.again, "You did not answer it for proposal 1.");
+  await decideAll(engine, second);
+  await until(() => dashboardOf(engine), (d) => d.request?.tasks !== null, "the tasks");
 });
 
 // Restart

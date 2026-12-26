@@ -4,7 +4,7 @@
   "simulated": "Simulated agent. A script returns prepared results. It does not react to your comments.",
   "notice": null,
   "request": {
-    "id": "20261226111900-1",
+    "id": "20261226113914-1",
     "title": "Save short notes from the terminal and list them later.",
     "text": "Save short notes from the terminal and list them later.\n\n- `notes add <text>` saves a note and prints its id.\n- `notes list` prints all notes, oldest first, one note per line.\n- A note without text is refused.\n\nA small service keeps the notes. The command line tool talks to it over HTTP, and never reads its data in another way.\n",
     "steps": [
@@ -48,7 +48,7 @@
         "selected": null,
         "choices": [
           {
-            "name": "In memory for now",
+            "name": "In memory",
             "effect": "Notes are lost when the service stops. This is a temporary solution.",
             "isRecommended": true
           },

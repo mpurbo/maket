@@ -233,7 +233,7 @@ test("`status` shows what the Build Dashboard shows, before a request, while a p
 
   const waiting = await statusWith(home, repo, "Action required (2)");
   assert.match(waiting, /Question about proposal 1: Where should notes be stored\?/);
-  assert.match(waiting, /In memory for now \(recommended\): Notes are lost when the service stops\. This is a temporary solution\./);
+  assert.match(waiting, /In memory \(recommended\): Notes are lost when the service stops\. This is a temporary solution\./);
   assert.match(waiting, /In a file: Notes are kept when the service stops\./);
   assert.match(waiting, /2 new parts, 1 new contract/);
   assert.match(waiting, /Notes service: New, 2 features/);
@@ -241,10 +241,10 @@ test("`status` shows what the Build Dashboard shows, before a request, while a p
   // The diagram is part of the approval, and stands there only once.
   assert.equal(waiting.match(/Notes service: New/g)?.length, 1);
 
-  const wrong = await maket(home, "decide", repo, "--proposal", "7", "--answer", "storage=In memory for now", "--approve");
+  const wrong = await maket(home, "decide", repo, "--proposal", "7", "--answer", "storage=In memory", "--approve");
   assert.equal(wrong.code, 1);
   assert.match(wrong.out, /proposal 1/i);
-  assert.equal((await maket(home, "decide", repo, "--proposal", "1", "--answer", "storage=In memory for now", "--approve")).code, 0);
+  assert.equal((await maket(home, "decide", repo, "--proposal", "1", "--answer", "storage=In memory", "--approve")).code, 0);
 
   const trace = await until(() => maket(home, "trace", repo, "service-notes"), (t) => t.out.includes("The agent builds the task"), "the build of the service");
   assert.match(trace.out, /^Attempt 1: prepare a clean folder\n {2}The folder is ready\n {4}The agent builds the task/);
@@ -252,7 +252,7 @@ test("`status` shows what the Build Dashboard shows, before a request, while a p
 
   const end = await statusWith(home, repo, "Complete. All tasks");
   assert.match(end, /3 of 3 tasks complete/);
-  assert.match(end, /Where should notes be stored\? In memory for now/);
+  assert.match(end, /Where should notes be stored\? In memory/);
   assert.match(end, /Notes service: Temporary solution/);
   assert.match(end, /Temporary solutions \(1\)/);
   assert.match(end, /Notes are stored in memory/);

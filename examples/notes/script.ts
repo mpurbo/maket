@@ -5,31 +5,42 @@ import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../packages/description/src/fixture.ts";
 
 // What a real agent would do for the request in request.md, written down as steps.
-// The code that the build sessions "write" is in the folder files.
+// The code that the agents "write" is in the folder files. For the answer "In a file", three files of the service
+// come from the folder files-in-a-file.
 
 const FILES = join(import.meta.dirname, "files");
+const FILES_IN_A_FILE = join(import.meta.dirname, "files-in-a-file");
 
-/** How long a build or a review takes, so that a person can watch the page change. NOTES_DELAY_MS=0 makes the run fast. */
+/** How long a build or a review takes, so that a person can watch the Build Dashboard change. NOTES_DELAY_MS=0 makes the run fast. */
 const delayMs = Number(process.env["NOTES_DELAY_MS"] ?? 1500);
 
 /** The files below a folder of the finished project: path -> text. */
-const filesOf = (folder: string): Record<string, string> =>
-  Object.fromEntries(readdirSync(join(FILES, folder), { recursive: true, withFileTypes: true })
+const filesOf = (folder: string, root = FILES): Record<string, string> =>
+  Object.fromEntries(readdirSync(join(root, folder), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name))
     .sort()
-    .map((path) => [path.slice(FILES.length + 1).replaceAll("\\", "/"), readFileSync(path, "utf8")]));
+    .map((path) => [path.slice(root.length + 1).replaceAll("\\", "/"), readFileSync(path, "utf8")]));
 
 const shaped: ShapeResult = {
   files: Object.entries(notesFiles).map(([path, text]) => ({ path, text })),
   questions: [{
     id: "storage",
     text: "Where should notes be stored?",
-    options: ["In memory for now", "In a file"],
-    recommendation: "In memory for now",
+    options: ["In memory", "In a file"],
+    recommendation: "In memory",
     effects: ["Notes are lost when the service stops. This is a temporary solution.", "Notes are kept when the service stops."],
   }],
 };
+
+const LIST_PAGE = "features/notes/list.md";
+const KEPT = `  - { id: 3, part: service, text: "After a restart, the service still lists the notes that it saved before." }\n`;
+/** The proposal for the answer "In a file". It has one behaviour more. */
+const shapedInAFile: ShapeResult = {
+  ...shaped,
+  files: shaped.files.map((f) => (f.path === LIST_PAGE ? { ...f, text: f.text.replace(/---\n$/, `${KEPT}---\n`) } : f)),
+};
+if (!shapedInAFile.files.some((f) => f.text.includes(KEPT))) throw new Error(`The script can't find the place for a behaviour in ${LIST_PAGE}.`);
 
 const task = (id: string, title: string, part: string | null, behaviours: string[], needs: string[] = []): Task =>
   ({ id, title, part, behaviours, paths: [`${part ?? "e2e"}/**`], needs, steps: 3 });
@@ -42,10 +53,16 @@ const planned: PlanResult = {
   ],
 };
 
+const plannedInAFile: PlanResult = {
+  tasks: planned.tasks.map((t) => (t.id === "service-notes" ? { ...t, behaviours: [...t.behaviours, "notes.list/3"] } : t)),
+};
+
 const built = (summary: string, more: Partial<BuildResult> = {}): BuildResult => ({ summary, decisions: [], standIns: [], ...more });
 
+const ids = { what: "The ids of notes are 1, 2, 3 and so on.", why: "The examples of the contract use these ids." };
+
 const service = built("The service saves and lists notes. Its tests replay the examples of the notes API.", {
-  decisions: [{ what: "The ids of notes are 1, 2, 3 and so on.", why: "The examples of the contract use these ids." }],
+  decisions: [ids],
   standIns: [{
     id: "memory-store",
     title: "Notes are stored in memory",
@@ -56,6 +73,8 @@ const service = built("The service saves and lists notes. Its tests replay the e
   }],
 });
 
+const serviceInAFile = built("The service saves notes in a file and lists them, also after a restart.", { decisions: [ids] });
+
 const approved: ReviewResult = { approved: true, findings: [] };
 
 const cli = filesOf("cli");
@@ -65,6 +84,14 @@ if (!cli["cli/src/notes.ts"]?.includes(LIST)) throw new Error("The script can't 
 const cliWithMistake = { ...cli, "cli/src/notes.ts": cli["cli/src/notes.ts"].replace(LIST, `.join(", ")`) };
 
 export const script: FakeStep[] = [
+  // The first step that fits is played, so the steps for the answer "In a file" come first.
+  { role: "shape", task: null, attempt: 1, when: "Answer: In a file", result: shapedInAFile, tokens: 5400 },
+  { role: "plan", task: null, attempt: 1, when: "[notes.list/3]", result: plannedInAFile, tokens: 1900 },
+  {
+    role: "build", task: "service-notes", attempt: 1, when: "[notes.list/3]",
+    files: { ...filesOf("service"), ...filesOf("service", FILES_IN_A_FILE) }, result: serviceInAFile, tokens: 9900, delayMs,
+  },
+
   { role: "shape", task: null, attempt: 1, result: shaped, tokens: 5200 },
   { role: "plan", task: null, attempt: 1, result: planned, tokens: 1800 },
   { role: "build", task: "service-notes", attempt: 1, files: filesOf("service"), result: service, tokens: 9400, delayMs },
