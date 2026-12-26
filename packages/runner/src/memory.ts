@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { EventSchema } from "@maket/contracts";
-import type { BuildResult, Event, Files, Harness, PlanResult, Problem, Role, SessionEvent, SessionRequest, ShapeResult, Task, TestRun } from "@maket/contracts";
+import type { BuildResult, Command, Event, Files, Harness, PlanResult, Problem, Role, SessionEvent, SessionRequest, ShapeResult, Task, TestRun } from "@maket/contracts";
 import { notesFiles } from "../../description/src/fixture.ts";
 import { createRunner } from "./index.ts";
 import type { Options, Ports, Runner } from "./index.ts";
@@ -143,3 +143,16 @@ export const runnerFor = (m: Memory, limits: Options["limits"] = {}): Runner => 
 /** The log of a run of the example, recorded with milestone 1: complete, before any answer, or after the first of two answers. */
 export const milestone1Log = (name: "complete" | "waiting" | "one-answer"): Event[] =>
   readFileSync(new URL(`./logs/milestone-1-${name}.jsonl`, import.meta.url), "utf8").trimEnd().split("\n").map((line) => EventSchema.parse(JSON.parse(line)));
+
+/** The owner's decision about a proposal. What is left out is empty. */
+export const decide = (proposal: number, o: { answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
+  ({ kind: "decision-sent", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });
+
+/** A runner that got the request, and has done everything that it can do before a decision. */
+export const waiting = async (m: Memory): Promise<Runner> => {
+  const runner = runnerFor(m);
+  await runner.start();
+  await runner.send({ kind: "change-requested", change: "c1", text: "Save notes", by: "owner" });
+  await runner.idle();
+  return runner;
+};

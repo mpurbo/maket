@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { memory, milestone1Log, runnerFor } from "./memory.ts";
+import { decide, memory, milestone1Log, runnerFor } from "./memory.ts";
 
 // Logs that milestone 1 wrote. They must stay readable, and a run that waits must be able to continue.
 
@@ -22,4 +22,17 @@ test("a waiting run of milestone 1 continues after its answers", async () => {
   assert.deepEqual(await runner.send({ kind: "item-answered", item: "approval:structure", answer: "approve", by: "owner" }), { ok: true });
   await runner.idle();
   assert.equal(runner.snapshot().change?.phase, "closed");
+});
+
+test("a waiting run of milestone 1 continues after one decision, which replaces an earlier single answer", async () => {
+  for (const name of ["waiting", "one-answer"] as const) {
+    const runner = runnerFor(memory({ log: milestone1Log(name) }));
+    await runner.start();
+    const incomplete = await runner.send(decide(1, { verdict: "approved" }));
+    assert.ok(!incomplete.ok, name);
+    assert.match(incomplete.reason, /question storage has no answer/);
+    assert.deepEqual(await runner.send(decide(1, { answers: { storage: "In memory for now" }, verdict: "approved" })), { ok: true }, name);
+    await runner.idle();
+    assert.equal(runner.snapshot().change?.phase, "closed", name);
+  }
 });

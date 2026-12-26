@@ -1,6 +1,6 @@
 import { BuildResultSchema, PlanResultSchema, ShapeResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, NewItem, Phase, StandIn, TaskStatus } from "@maket/contracts";
-import { apply, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
+import type { Command, Effect, EventData, Fact, NewItem, OwnerDecision, Phase, StandIn, TaskStatus } from "@maket/contracts";
+import { apply, isWaiting, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
 export const MAX_ATTEMPTS = 3;
@@ -40,11 +40,13 @@ const again = (session: Session): Effect => {
 
 // Shaping
 
-const answersSoFar = (s: State): string[] =>
-  s.items.filter((i) => (i.kind === "question" || i.kind === "approval") && i.answer !== null).map((i) => `${i.text}\nAnswer: ${i.answer}`);
+const notesOf = (d: OwnerDecision): string[] => [
+  ...d.answers.map((a) => `Proposal ${d.proposal}, question: ${a.text}\nAnswer: ${a.choice}`),
+  ...(d.verdict === "changes-requested" ? [`Proposal ${d.proposal}, requested changes: ${d.text ?? "The owner did not write what should change."}`] : []),
+];
 
 const shape = (attempt: number, problems: string[]): Step => (s) =>
-  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...answersSoFar(s), ...problems] });
+  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...s.decisions.flatMap(notesOf), ...problems] });
 
 const stop = (what: string, notes: string[]): Decided =>
   both(phase("stopped"), notify("stopped", `The run has stopped, because ${what} failed ${MAX_PLAN_ATTEMPTS} times.\n${lines(notes)}`));
@@ -142,11 +144,14 @@ const onCommand = (c: Command): Step => (s) => {
   if (s.latest.refused !== null) return emit({ kind: "command-refused", reason: s.latest.refused });
   if (c.kind === "change-requested") return inOrder(() => phase("shaping"), shape(1, []))(s);
 
-  if (!s.items.some((i) => i.id === c.item && i.blocks)) return nothing;
-  if (s.proposal === null) return close(s);
-  const asked = s.items.filter((i) => s.proposal!.items.includes(i.id));
-  if (asked.some((i) => i.answer === null)) return nothing;
-  return asked.every((i) => i.answer === i.recommendation || i.answer === "approve")
+  if (c.kind === "item-answered") {
+    if (!s.items.some((i) => i.id === c.item && i.blocks)) return nothing;
+    if (s.proposal === null) return close(s);
+    if (isWaiting(s)) return nothing;
+  }
+  const decision = s.decisions.at(-1)!;
+  // The proposal was written for the recommended answers.
+  return decision.verdict !== "changes-requested" && decision.answers.every((a) => a.isRecommended)
     ? accept(s)
     : inOrder(() => phase("shaping"), shape(1, []))(s);
 };
@@ -235,6 +240,7 @@ export const decide = (s: State, e: EventData): Decided => {
   switch (e.kind) {
     case "change-requested":
     case "item-answered":
+    case "decision-sent":
       return onCommand(e)(s);
     case "viewer-looked":
     case "effect-requested":

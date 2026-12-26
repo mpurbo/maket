@@ -97,7 +97,7 @@ const proposalChecked = async (s: Shell, e: EffectOf<"check-proposal">): Promise
   const checked = checkProposal(await s.ports.workspace.description("main"), e.result);
   if (!checked.ok) return { effect: e.id, kind: "proposal-checked", problems: checked.problems, changes: [], items: [] };
   const changes = structuralChanges(await descriptionOfMain(s), checked.value);
-  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes) };
+  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes, s.state().decisions) };
 };
 
 const commitProposal = async (s: Shell, e: EffectOf<"commit-proposal">): Promise<Fact> => {

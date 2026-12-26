@@ -1,5 +1,5 @@
 import { ReviewResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, Item, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Command, Effect, EventData, Fact, Item, OwnerDecision, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
@@ -15,10 +15,12 @@ export type TaskState = Task & {
 export type State = {
   change: { id: string; text: string } | null;
   phase: Phase;
-  /** How often shaping started for this change. A new round starts when the owner's answer differs. */
+  /** The number of the proposal. A new round starts when the owner's decision needs another proposal. */
   round: number;
-  /** The checked proposal, until it is committed. `items` holds the ids of what the owner must answer for it. */
-  proposal: { result: ShapeResult; changes: StructuralChange[]; items: string[] } | null;
+  /** The latest checked proposal, until it is committed. It stays while the next one is written. `items` holds the ids of what the owner must answer for it. */
+  proposal: { number: number; result: ShapeResult; changes: StructuralChange[]; items: string[] } | null;
+  /** What the owner decided for this change, one entry for each proposal. */
+  decisions: OwnerDecision[];
   tasks: TaskState[];
   items: Item[];
   pending: Effect[];
@@ -39,7 +41,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, tasks: [], items: [], pending: [], interrupted: [],
+  change: null, phase: "closed", round: 0, proposal: null, decisions: [], tasks: [], items: [], pending: [], interrupted: [],
   proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -47,8 +49,47 @@ export const TRY_AGAIN = "try again";
 
 const isActive = (s: State): boolean => s.change !== null && s.phase !== "closed" && s.phase !== "stopped";
 
+type Sent = Extract<Command, { kind: "decision-sent" }>;
+
+const QUESTION = "question:";
+const questionId = (i: Item): string => i.id.slice(QUESTION.length);
+
+/** What the proposal asks the owner. An answer that was kept from an earlier proposal is not in it. */
+const asked = (s: State): Item[] => s.items.filter((i) => s.proposal?.items.includes(i.id));
+
+/** Whether the proposal waits for a decision. */
+export const isWaiting = (s: State): boolean => asked(s).some((i) => i.answer === null);
+
+const chosen = (c: Sent, i: Item): string | null => (Object.hasOwn(c.answers, questionId(i)) ? c.answers[questionId(i)]! : null);
+
+/** Why a decision is refused. The order gives the reason that helps most. */
+const refusalOfDecision = (s: State, c: Sent): string | null => {
+  if (s.proposal === null || !isWaiting(s)) return "No proposal waits for a decision.";
+  const { number } = s.proposal;
+  if (c.proposal !== number) return `Proposal ${c.proposal} does not wait for a decision. Proposal ${number} does.`;
+
+  const items = asked(s);
+  const questions = items.filter((i) => i.kind === "question");
+  const unknown = Object.keys(c.answers).find((id) => !questions.some((q) => questionId(q) === id));
+  if (unknown !== undefined) return `Proposal ${number} asks no question ${unknown}.`;
+  const wrong = questions.find((q) => chosen(c, q) !== null && !q.options.includes(chosen(c, q)!));
+  if (wrong !== undefined) return `"${chosen(c, wrong)}" is not a choice of the question ${questionId(wrong)}. The choices are: ${wrong.options.join(", ")}`;
+
+  if (c.verdict === "changes-requested") return c.text === null || c.text.trim() === "" ? "Write what should change." : null;
+  const open = questions.find((q) => chosen(c, q) === null);
+  if (open !== undefined) return `The question ${questionId(open)} has no answer.`;
+  const other = questions.find((q) => chosen(c, q) !== q.recommendation);
+  if (c.verdict === "approved" && other !== undefined) {
+    return `Proposal ${number} was written for the answer "${other.recommendation}" to the question ${questionId(other)}. Send your answers without an approval, and the agent writes a new proposal.`;
+  }
+  return c.verdict === null && other === undefined && items.some((i) => i.kind === "approval")
+    ? "All answers are the recommended ones, so approve the proposal, or request changes."
+    : null;
+};
+
 const refusal = (s: State, c: Command): string | null => {
   if (c.kind === "change-requested") return isActive(s) ? "Another change is active." : null;
+  if (c.kind === "decision-sent") return refusalOfDecision(s, c);
   const item = s.items.find((i) => i.id === c.item);
   if (item === undefined) return `There is no item ${c.item}.`;
   if (item.answer !== null) return `The item ${c.item} already has an answer: ${item.answer}`;
@@ -58,13 +99,47 @@ const refusal = (s: State, c: Command): string | null => {
   return item.options.length > 0 && !item.options.includes(c.answer) ? `The item ${c.item} can be answered only with one of these: ${item.options.join(", ")}` : null;
 };
 
+/** The decision that the answers of the items add up to. */
+const decisionOf = (s: State, verdict: OwnerDecision["verdict"], text: string | null): OwnerDecision => {
+  const items = asked(s);
+  const questions = items.filter((i) => i.kind === "question");
+  return {
+    proposal: s.proposal!.number,
+    answers: questions.flatMap((q) => (q.answer === null ? [] : [{ question: questionId(q), text: q.text, choice: q.answer, isRecommended: q.answer === q.recommendation }])),
+    open: questions.filter((q) => q.answer === null).map(questionId),
+    verdict, text,
+    hadApproval: items.some((i) => i.kind === "approval"),
+  };
+};
+
+const decisionSent = (s: State, c: Sent): State => {
+  const answerTo = (i: Item): string | null => (i.kind === "approval" ? (c.verdict === "approved" ? "approve" : "change it") : chosen(c, i));
+  // The decision is complete in itself, so it also replaces an answer that was given alone.
+  const answered = { ...s, items: s.items.map((i) => (asked(s).includes(i) ? { ...i, answer: answerTo(i), answeredBy: c.by } : i)) };
+  return { ...answered, decisions: [...s.decisions, decisionOf(answered, c.verdict, c.text)] };
+};
+
+/** One answer alone, as milestone 1 sent it. The last one completes the decision. */
+const itemAnswered = (s: State, c: Extract<Command, { kind: "item-answered" }>): State => {
+  const next = { ...s, items: s.items.map((i) => (i.id === c.item ? { ...i, answer: c.answer, answeredBy: c.by } : i)) };
+  if (!isWaiting(s) || isWaiting(next)) return next;
+  const approval = asked(next).find((i) => i.kind === "approval");
+  const verdict = approval === undefined ? null : approval.answer === "approve" ? "approved" : "changes-requested";
+  return { ...next, decisions: [...s.decisions, decisionOf(next, verdict, null)] };
+};
+
 const command = (s: State, c: Command): State => {
   const refused = refusal(s, c);
   if (refused !== null) return { ...s, latest: { answered: null, refused } };
-  return c.kind === "change-requested"
-    // What the system does and which stand-ins it uses outlive a change. The rest belongs to one change.
-    ? { ...initial, change: { id: c.change, text: c.text }, items: s.items.filter((i) => i.kind === "stand-in"), pending: s.pending, proven: s.proven, standIns: s.standIns, structure: s.structure, lookedAt: s.lookedAt }
-    : { ...s, latest: nothing, items: s.items.map((i) => (i.id === c.item ? { ...i, answer: c.answer, answeredBy: c.by } : i)) };
+  switch (c.kind) {
+    case "change-requested":
+      // What the system does and which stand-ins it uses outlive a change. The rest belongs to one change.
+      return { ...initial, change: { id: c.change, text: c.text }, items: s.items.filter((i) => i.kind === "stand-in"), pending: s.pending, proven: s.proven, standIns: s.standIns, structure: s.structure, lookedAt: s.lookedAt };
+    case "item-answered":
+      return itemAnswered({ ...s, latest: nothing }, c);
+    case "decision-sent":
+      return decisionSent({ ...s, latest: nothing }, c);
+  }
 };
 
 /** Which effect each fact can answer. `effect-failed` can answer all of them. */
@@ -138,7 +213,7 @@ const fact = (s: State, f: Fact): State => {
     case "proposal-checked":
       return answered.kind !== "check-proposal" || f.problems.length > 0
         ? next
-        : { ...next, proposal: { result: answered.result, changes: f.changes, items: f.items.filter((i) => i.blocks).map((i) => i.id) } };
+        : { ...next, proposal: { number: s.round, result: answered.result, changes: f.changes, items: f.items.filter((i) => i.blocks).map((i) => i.id) } };
     case "proposal-committed":
       return { ...next, proposal: null, proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
     case "task-verified":
@@ -173,6 +248,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
   switch (e.kind) {
     case "change-requested":
     case "item-answered":
+    case "decision-sent":
       return command(s, e);
     case "viewer-looked":
       return { ...idle, lookedAt: seq };
@@ -181,10 +257,13 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "command-refused":
       return idle;
     case "phase-changed":
-      return { ...idle, phase: e.phase, round: e.phase === "shaping" ? s.round + 1 : s.round };
+      return e.phase !== "shaping" ? { ...idle, phase: e.phase } : {
+        // The decisions hold the answers from here on. The next proposal asks its own questions.
+        ...idle, phase: e.phase, round: s.round + 1, items: s.items.filter((i) => i.kind !== "question" && i.kind !== "approval"),
+      };
     case "item-queued":
       // An item that is asked again replaces the earlier one.
-      return { ...idle, items: [...s.items.filter((i) => i.id !== e.item.id), { ...e.item, answer: null, answeredBy: null }] };
+      return { ...idle, items: [...s.items.filter((i) => i.id !== e.item.id), { ...e.item, answer: e.item.kept ?? null, answeredBy: null }] };
     case "tasks-accepted":
       return { ...idle, tasks: e.tasks.map((t) => ({ ...t, status: "waiting", attempts: 0, notes: [], reviews: [], standIns: [] })) };
     case "task-changed":

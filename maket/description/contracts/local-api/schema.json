@@ -73,6 +73,18 @@
               "string",
               "null"
             ]
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kept": {
+            "type": "string"
+          },
+          "again": {
+            "type": "string"
           }
         },
         "required": [

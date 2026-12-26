@@ -18,16 +18,38 @@ export const ItemSchema = z.strictObject({
   blocks: z.boolean(),
   answer: z.string().nullable(),
   answeredBy: z.string().nullable(),
+  /** What each option means for the owner, in the order of the options. */
+  effects: z.array(z.string()).exactOptional(),
+  /** The answer to the same question for an earlier proposal. It still counts, so the question does not wait. */
+  kept: z.string().exactOptional(),
+  /** Why a question of an earlier proposal is asked again. */
+  again: z.string().exactOptional(),
 });
 export type Item = z.infer<typeof ItemSchema>;
 
 export const NewItemSchema = ItemSchema.omit({ answer: true, answeredBy: true });
 export type NewItem = z.infer<typeof NewItemSchema>;
 
+export const VerdictSchema = z.enum(["approved", "changes-requested"]);
+
+/** What the owner decided about one proposal. `open` holds the ids of the questions without an answer. */
+export const OwnerDecisionSchema = z.strictObject({
+  proposal: z.int(),
+  answers: z.array(z.strictObject({ question: z.string(), text: z.string(), choice: z.string(), isRecommended: z.boolean() })),
+  open: z.array(z.string()),
+  verdict: VerdictSchema.nullable(),
+  text: z.string().nullable(),
+  /** Whether an approval waited for this proposal. */
+  hadApproval: z.boolean(),
+});
+export type OwnerDecision = z.infer<typeof OwnerDecisionSchema>;
+
 /** What a person asks for. */
 export const CommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("change-requested"), change: z.string(), text: z.string(), by: z.string() }),
   z.strictObject({ kind: z.literal("item-answered"), item: z.string(), answer: z.string(), by: z.string() }),
+  // `answers`: the id of a question, without "question:" -> the choice.
+  z.strictObject({ kind: z.literal("decision-sent"), proposal: z.int(), answers: z.record(z.string(), z.string()), verdict: VerdictSchema.nullable(), text: z.string().nullable(), by: z.string() }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
 
@@ -90,6 +112,12 @@ export type Event = z.infer<typeof EventSchema>;
 
 export const SnapshotSchema = z.strictObject({
   change: z.strictObject({ id: z.string(), text: z.string(), phase: PhaseSchema }).nullable(),
+  /** The number of the proposal that is written now, or that was written last. */
+  round: z.int(),
+  /** Every decision of the active request. */
+  decisions: z.array(OwnerDecisionSchema),
+  /** The latest valid proposal, until it is in the description. `items` holds what the owner must answer for it. */
+  proposal: z.strictObject({ number: z.int(), changes: z.array(StructuralChangeSchema), items: z.array(z.string()) }).nullable(),
   tasks: z.array(z.strictObject({
     id: z.string(),
     title: z.string(),

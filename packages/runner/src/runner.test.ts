@@ -3,11 +3,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { itemsBeforeRun, standInItem } from "@maket/attention";
-import type { Command, Event, EventData, Fact, Harness } from "@maket/contracts";
+import type { Command, Event, EventData, Fact, Harness, ShapeResult } from "@maket/contracts";
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
 import { notesFiles } from "../../description/src/fixture.ts";
-import { answers, built, memory, planned, runnerFor, shaped, tasks } from "./memory.ts";
+import { answers, built, decide, memory, planned, runnerFor, shaped, tasks, waiting } from "./memory.ts";
 import type { Memory } from "./memory.ts";
 import type { Options, Runner } from "./index.ts";
 
@@ -252,6 +252,22 @@ test("the prompt of the planning session names every behaviour that has no code 
   await complete(m);
   const { prompt } = m.requests.find((r) => r.id === "plan:1")!;
   for (const id of tasks.flatMap((t) => t.behaviours)) assert.ok(prompt.includes(`[${id}]`), id);
+});
+
+// Decisions
+
+test("a proposal that was sent back is not built without an approval, also when the structure stays the same", async () => {
+  const [page, title] = ["parts/service/part.md", "Notes service"];
+  const text = notesFiles[page]!;
+  const onlyWords: ShapeResult = { files: [{ path: "features/notes/add.md", text: notesFiles["features/notes/add.md"]!.replace("saves nothing", "keeps nothing") }], questions: [] };
+  const newPart: ShapeResult = { files: [{ path: "parts/docs/part.md", text: text.replaceAll("service", "docs").replace(title, "Docs") }], questions: [] };
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": newPart, "shape:2:1": onlyWords }) });
+  const runner = await waiting(m);                       // starts, sends the request, waits until idle
+  await runner.send(decide(1, { verdict: "changes-requested", text: "No new part." }));
+  await runner.idle();
+  assert.equal(phase(runner), "waiting-for-owner");
+  assert.deepEqual(runner.snapshot().proposal, { number: 2, changes: [], items: ["approval:structure"] });
+  assert.ok(!m.calls.includes("commitDescription"));
 });
 
 // The description

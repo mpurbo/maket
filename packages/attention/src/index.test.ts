@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Question } from "@maket/contracts";
+import type { OwnerDecision, Question } from "@maket/contracts";
 import { itemsBeforeRun, riskAreas, standInItem } from "@maket/attention";
 
 const storageQuestion: Question = { id: "storage", text: "Where should notes be stored?", options: ["In memory for now", "In a file"], recommendation: "In memory for now" };
@@ -39,4 +39,35 @@ test("a stand-in is queued without stopping the run", () => {
   const item = standInItem({ id: "memory-store", behaviours: ["notes.add/1"], insteadOf: "a file store", todo: "Write the notes to a file." });
   assert.deepEqual([item.id, item.kind, item.blocks], ["stand-in:memory-store", "stand-in", false]);
   assert.match(item.text, /a file store/); assert.match(item.text, /Write the notes to a file\./);
+});
+
+// Later proposals of the same request
+
+const before = (o: Partial<OwnerDecision>): OwnerDecision => ({ proposal: 1, answers: [], open: [], verdict: null, text: null, hadApproval: false, ...o });
+const answered = (choice: string, text = storageQuestion.text): OwnerDecision => before({ answers: [{ question: "storage", text, choice, isRecommended: false }] });
+
+test("a question that has an answer is not asked again", () => {
+  const [item] = itemsBeforeRun([storageQuestion], [], [answered("In a file"), before({ proposal: 2 })]);
+  assert.deepEqual([item!.kept, item!.blocks, item!.again], ["In a file", false, undefined]);
+});
+test("a question is asked again when it changed, lost the choice or was left open, and says why", () => {
+  for (const [d, why] of [
+    [answered("In a file", "Where are notes stored?"), /changed since you answered/], [answered("In a cloud"), /"In a cloud" is no longer one of the choices/], [before({ open: ["storage"] }), /did not answer it for proposal 1/],
+  ] as const) {
+    const [item] = itemsBeforeRun([storageQuestion], [], [d]);
+    assert.equal(item!.blocks, true);
+    assert.match(item!.again!, why);
+  }
+});
+test("a proposal that was sent back always needs an approval", () => {
+  for (const d of [before({ verdict: "changes-requested", text: "No" }), before({ hadApproval: true })]) {
+    const items = itemsBeforeRun([], [], [d, before({ proposal: 2 })]);
+    assert.deepEqual(items.map((i) => i.id), ["approval:structure"]);
+    assert.match(items[0]!.text, /structure does not change/);
+  }
+  assert.deepEqual(itemsBeforeRun([], [], [answered("In a file")]), []);
+});
+test("the latest decision about a question counts", () => {
+  const [item] = itemsBeforeRun([storageQuestion], [], [answered("In a cloud"), { ...answered("In a file"), proposal: 2 }]);
+  assert.equal(item!.kept, "In a file");
 });

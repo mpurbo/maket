@@ -28,7 +28,7 @@ export const task = (id: string, behaviours: string[], status: TaskStatus): Snap
   ({ id, title: id, part: null, behaviours, status, attempts: 1, notes: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, tasks: [], items: [], proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, tasks: [], items: [], proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], ...o });
 
 /** Numbers the events. Each is [seconds after the start, cause, data]. */
 export const log = (...entries: [number, number | null, EventData][]): Event[] =>
