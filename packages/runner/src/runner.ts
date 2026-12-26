@@ -7,9 +7,11 @@ import type { State } from "@maket/engine";
 import { buildFolder } from "./build-folder.ts";
 import { carryOut } from "./effects.ts";
 import type { Limits, Ports, Shell } from "./effects.ts";
-import { withProposal } from "./pages.ts";
+import { newBehaviours, withProposal } from "./pages.ts";
 
 export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Partial<Limits> };
+
+export type Views = { main: Result<Description>; shown: Result<Description>; required: string[] };
 
 export interface Runner {
   /** Reads the log and continues where it ends. */
@@ -18,12 +20,15 @@ export interface Runner {
   stop(): Promise<void>;
   /** Waits until nothing runs. The run is then complete, or it waits for the owner. */
   idle(): Promise<void>;
-  send(c: Command | { kind: "viewer-looked"; by: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
+  send(c: Command): Promise<{ ok: true } | { ok: false; reason: string }>;
   snapshot(): Snapshot;
   /** The events whose `seq` is greater than `after`. */
   events(after: number): Event[];
-  /** The proposal that waits for approval, otherwise the description of the open change, otherwise that of main. */
-  description(): Promise<Result<Description>>;
+  /**
+   * The description in main, the one to show, and the behaviours that the open change must build.
+   * The one to show is that of the proposal until it is committed, then that of the change until it is complete or has stopped, and otherwise main.
+   */
+  views(): Promise<Views>;
   subscribe(f: (e: Event) => void): () => void;
 }
 
@@ -203,10 +208,17 @@ export const createRunner = (o: Options): Runner => {
     },
     snapshot: () => snapshot(state),
     events: (after) => events.slice(Math.max(0, after)),
-    description: async () => {
-      if (shell.isOpen()) return parseDescription(await ports.workspace.description("change"));
-      const main = await ports.workspace.description("main");
-      return parseDescription(state.proposal === null ? main : withProposal(main, state.proposal.result));
+    views: async () => {
+      // The state of this moment, also when it changes while the files are read.
+      const { proposal, phase } = state;
+      const [isOpen, required] = [shell.isOpen() && phase !== "stopped", shell.required()];
+      const files = await ports.workspace.description("main");
+      const main = parseDescription(files);
+      if (proposal !== null && phase !== "stopped") {
+        const shown = parseDescription(withProposal(files, proposal.result));
+        return { main, shown, required: shown.ok ? newBehaviours(main.ok ? main.value : null, shown.value) : [] };
+      }
+      return isOpen ? { main, shown: parseDescription(await ports.workspace.description("change")), required } : { main, shown: main, required: [] };
     },
     subscribe: (f) => {
       // Each call gets its own entry, also when the same function subscribes twice.

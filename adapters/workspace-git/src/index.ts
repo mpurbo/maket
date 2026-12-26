@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, sep } from "node:path";
+import { commandLine } from "@maket/contracts";
 import type { Files, Problem, Workspace } from "@maket/contracts";
 import { GitError, gitFor } from "./git.ts";
+import { MAIN, START } from "./project.ts";
 
-const MAIN = "refs/heads/main";
+export { createGitProject } from "./project.ts";
+export type { GitProject } from "./project.ts";
+
 const DESCRIPTION = "maket/description";
 
 type Place = {
@@ -71,7 +75,7 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
     // A failed search is repeated the next time.
     found ??= findPlace(o.repo, o.dataDir).catch((e: unknown) => { found = null; throw e; });
     const place = await found;
-    if (change === null) throw new Error("No change is open.");
+    if (change === null) throw new Error("No request is open.");
     const folder = join(place.worktrees, checkName("change", change));
     return {
       ...place,
@@ -190,6 +194,8 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
     openChange: async (name) => {
       change = checkName("change", name);
       const c = await current();
+      // The first request marks the commit before it, so that main can go back there.
+      if (!(await exists(headOf(c, START)))) await c.git(c.repo, "update-ref", START, MAIN);
       if (!(await exists(headOf(c)))) await c.git(c.repo, "update-ref", c.branch, MAIN);
       await resetTo(c, await changeDir(c), await headOf(c));
     },
@@ -283,7 +289,11 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
       if (!(await contains(head, MAIN))) {
         if (!(await contains(MAIN, head))) {
           const name = c.branch.replace("refs/heads/", "");
-          return refuse("main", `The main branch has commits that the change does not have. Bring them into the change with these commands: git switch ${name}, git merge main, git switch main.`);
+          const command = (...words: string[]): string => commandLine("git", "-C", c.repo, ...words);
+          return refuse("main", [
+            "The main branch has commits that the request does not have. Bring them into the branch of the request with these commands:",
+            command("switch", name), command("merge", "main"), command("switch", "main"),
+          ].join("\n"));
         }
         const problems = await updateMain(c, head);
         if (problems.length > 0) return { problems };

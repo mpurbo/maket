@@ -1,15 +1,16 @@
 # Maket
 
-Maket turns a request into working software with coding agents, and keeps you informed about the structure while it happens: which parts exist, what passes between them, what is built, and what changed since you last looked.
+Maket turns a request into tested code with coding agents, and shows you the structure of your system while it happens: which parts exist, how they are connected, and what is built.
 
 The name is Indonesian for an architect's scale model.
 
 ## Status
 
-Maket is at **milestone 1**. Every module exists in its smallest useful form, and one run goes from a request to merged, tested code. **It works only with a fake harness:** a script plays the sessions in place of a real agent. A real agent comes with milestone 2.
+Maket is at **milestone 1b**. One run goes from a request to tested code in the main branch of your project. **This version has no real agent.** A simulated agent returns prepared results from a script. A real agent comes with milestone 2.
 
 - Design: [docs/superpowers/specs/2026-12-24-maket-design.md](docs/superpowers/specs/2026-12-24-maket-design.md)
 - Maket's description of itself: [maket/description/system.md](maket/description/system.md)
+- The terms that Maket uses: [docs/terms.md](docs/terms.md)
 - What is open, and the known limits: [docs/open-points.md](docs/open-points.md)
 
 ## What you need
@@ -48,11 +49,11 @@ chmod 700 ~
 
 Part 5 of [RUNBOOK.md](RUNBOOK.md) describes the setup and four tests. A virtual machine can also protect your files without a second account, but nobody has tried Maket in one.
 
-The example below plays a script and starts no agent, so you can run it in your own account.
+The example below uses the simulated agent and starts no real one, so you can run it in your own account.
 
 ## Run the example
 
-The example project `notes` is a small service that keeps notes, and a command line tool that talks to it. The script in `examples/notes/script.ts` plays the agent.
+The example project `notes` is a small service that keeps notes, and a command line tool that talks to it. The script `examples/notes/script.ts` holds the prepared results of the simulated agent.
 
 **1. Make an empty project outside this repository.**
 
@@ -61,24 +62,33 @@ mkdir -p ~/tmp/maket-notes && cd ~/tmp/maket-notes
 git init -b main && git commit --allow-empty -m "start"
 ```
 
-**2. Start Maket** from the folder of this repository, and open the address that it prints.
+**2. Start Maket** from the folder of this repository, and open the address that it prints. This is the Build Dashboard.
 
 ```bash
-node packages/cli/src/main.ts serve ~/tmp/maket-notes --fake examples/notes/script.ts
+node packages/cli/src/main.ts serve ~/tmp/maket-notes --simulated-agent examples/notes/script.ts
 ```
 
 **3. Send the request** from a second terminal, also from the folder of this repository.
 
 ```bash
-node packages/cli/src/main.ts change ~/tmp/maket-notes examples/notes/request.md
+node packages/cli/src/main.ts request ~/tmp/maket-notes examples/notes/request.md
 ```
 
-**4. In the browser,** answer the question about storage and approve the structure. Then watch the parts change until the page says that the change is complete. This takes about 15 seconds.
+**4. Make your decision on the Build Dashboard.** Answer the question about storage. With the recommended answer, press **Approve**. With the other answer, press **Send answer**: the agent then writes a second proposal, and you approve that one.
 
-- The task for the command line tool fails its first attempt on purpose, and passes the second.
-- One item stays in your list: the stand-in for the file store. That is correct.
+**5. Watch the build.** It takes less than half a minute.
 
-**5. Use what was built.**
+| Step | Who acts | What goes in | What comes out |
+|---|---|---|---|
+| 1. Proposal | The agent | The text in `request.md`, and an empty description | Pages for two parts, one contract and the features, and the question "Where should notes be stored?" |
+| 2. Your decision | You | The question, and a diagram with the command line tool, the service and the API between them | Your answer and your approval |
+| 3. Plan | The agent | The approved description | Three tasks: the service, the command line tool, and the tests of both together |
+| 4. Build | One agent for each task | The task, and the pages that it needs | Tests and code. The first attempt of the command line tool fails on purpose, and the second one succeeds |
+| 5. Complete | Maket | The tested code of the three tasks | An updated main branch on your computer |
+
+With the answer "In memory", the list "Temporary solutions" has one entry at the end. That is correct: the notes are lost when the service stops.
+
+**6. Use what was built.**
 
 ```bash
 cd ~/tmp/maket-notes
@@ -89,7 +99,19 @@ node cli/src/main.ts list
 kill %1
 ```
 
+With the answer "In a file", the service keeps the notes in the file `notes.json` in the folder where you start it. `NOTES_FILE` names another file.
+
 Stop Maket with Ctrl+C. When you start it again with the same command, it continues where it stopped, also in the middle of a run.
+
+**7. Start again from the beginning.** Stop Maket first. Then run this from the folder of this repository, and continue with step 2.
+
+```bash
+node packages/cli/src/main.ts delete-run-data ~/tmp/maket-notes --restore-main
+```
+
+It deletes what Maket stored about the project, and returns main to the commit before the first request. The commits that leave main are kept in a branch, such as `maket-backup-1`. Without `--restore-main`, it deletes only the run data, and your code stays in main.
+
+When you delete the project folder and make a new project there, Maket notices it at the next start. It then says so, and starts without the old run data.
 
 ## Commands
 
@@ -97,12 +119,14 @@ Run them as `node packages/cli/src/main.ts <command>`. `<project>` is the folder
 
 | Command | What it does |
 |---|---|
-| `serve <project> [--port 4317] --fake <script>` | Starts the engine, and prints the address of its page with the token |
-| `change <project> <file>` | Sends the request in a file to the running engine |
-| `status <project>` | Shows the parts, their features and what needs you |
-| `answer <project> <item> <answer>` | Answers an item that needs you |
+| `serve <project> --simulated-agent <script> [--port 4317]` | Starts Maket for a project, and prints the address of the Build Dashboard |
+| `request <project> <file>` | Sends the request in a file |
+| `status <project>` | Shows what the Build Dashboard shows, with a complete command for each possible decision |
+| `decide <project> --request <id> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision about a proposal. Repeat `--answer` for each question. `status` prints complete commands |
+| `retry <project>` | Tries again to finish a request, after Maket could not finish it |
 | `trace <project> <task>` | Shows everything that happened to a task |
 | `check <project>` | Checks the description, and compares it with the imports in the code. The exit code is 1 when there is a problem |
+| `delete-run-data <project> [--restore-main] [--yes]` | Deletes what Maket stored about a project. It says what it deletes, and asks for the name of the project. `--yes` leaves out the question |
 
 ## Where Maket keeps things
 
@@ -110,9 +134,11 @@ Run them as `node packages/cli/src/main.ts <command>`. `<project>` is the folder
 |---|---|
 | The description of a project | `maket/description` in the project, committed |
 | Files for debugging | `maket/build` in the project, ignored by git |
-| The log of a run, the token and the working folders | `$MAKET_HOME`. The default is `~/Library/Application Support/Maket` on macOS and `~/.local/share/maket` elsewhere |
+| Run data: the log, your decisions, the sign-in token and the working folders | `$MAKET_HOME`. The default is `~/Library/Application Support/Maket` on macOS and `~/.local/share/maket` elsewhere |
+| The id of the project, which connects it with its run data | The setting `maket.projectid` in the git settings of the project, not committed |
+| The mark of the commit before the first request | `refs/maket/start` in the git data of the project, not committed |
 
-Maket commits to the branch `maket/<change>` and merges it into the local `main` when the change is complete. It never pushes.
+Maket commits to the branch `maket/<request>` and merges it into the local `main` when the request is complete. It never pushes.
 
 ## Work on Maket
 

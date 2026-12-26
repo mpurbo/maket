@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Snapshot } from "@maket/contracts";
+import { answered, approval, decided, inPhase, question, refusedEnd, snapshot, task, waitsFor } from "./fixture.ts";
+import { requestView } from "./request.ts";
+
+const view = (s: Snapshot) => requestView(s)!;
+/** The states of the five steps, each with its first letter: done, current, next, stopped, or - for "not needed". */
+const steps = (s: Snapshot): string => view(s).steps.map((x) => (x.state === "not needed" ? "-" : x.state[0]!)).join("");
+const approved = [decided({ verdict: "approved" })];
+const saved = { proposal: { number: 1, changes: [], items: [] } };
+const merged = [task("a", [], "merged")];
+
+const rows: [string, Snapshot, RegExp | string, RegExp | string, string][] = [   // what, snapshot, now, action, steps
+  ["the first proposal is written", inPhase("shaping"), "The agent writes proposal 1.", "No action is required. You decide when the proposal is ready.", "cnnnn"],
+  ["a later proposal is written", inPhase("shaping", { round: 2, ...saved, decisions: [decided({ answers: [answered("In a file", false)] })] }),
+    "The agent writes proposal 2.", "No action is required. You decide when the proposal is ready. Reason for the new proposal: you answered “In a file”.", "cnnnn"],
+  ["a proposal waits", waitsFor([question, approval]), "Maket waits for your decision.", "Action is required. Nothing is built before you decide.", "dcnnn"],
+  ["the approved proposal is saved", inPhase("waiting-for-owner", { proposal: { number: 1, changes: [], items: ["approval:structure"] }, items: [{ ...approval, answer: "approve" }], decisions: approved }),
+    "Maket saves the proposal in the description.", "No action is required.", "ddcnn"],
+  ["a proposal is saved that needed no decision", inPhase("shaping", saved), "Maket saves the proposal in the description.", "No action is required.", "d-cnn"],
+  ["the end was refused", refusedEnd("README.md: It has changes"), "Maket waits, because it could not finish the request.", "Action is required.", "d-ddc"],
+  ["planning", inPhase("planning", { decisions: approved }), "The agent divides the proposal into tasks.", "No action is required.", "ddcnn"],
+  ["building", inPhase("building", { decisions: approved, tasks: [task("a", [], "building"), task("b", [], "set-aside")] }), "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", "No action is required.", "dddcn"],
+  ["the build stands still", inPhase("building", { decisions: approved, tasks: [task("a", [], "waiting"), task("b", [], "set-aside")] }), "The build stands still, because a task failed.", 'See "Failed tasks".', "dddcn"],
+  ["closing", inPhase("closing", { decisions: approved, tasks: merged }), "Maket runs the tests across all parts, and updates the main branch.", "No action is required.", "ddddc"],
+  ["complete", inPhase("closed", { decisions: approved, tasks: merged }), "Complete. All tasks are built and tested, and the result is in the main branch.", "No action is required.", "ddddd"],
+  ["complete without a decision and without tasks", inPhase("closed"), "Complete. The proposal added no new behaviour, so nothing was built.", "No action is required.", "d---d"],
+  ["no valid proposal", inPhase("stopped", { stopped: { step: "proposal", problems: ["a: b"] } }), "Stopped. The agent could not write a valid proposal in 3 attempts.", "To try again, send a new request.", "snnnn"],
+  ["no valid plan", inPhase("stopped", { decisions: approved, stopped: { step: "plan", problems: [] } }), "Stopped. The agent could not write a valid plan in 3 attempts.", "To try again, send a new request.", "ddsnn"],
+  ["the description was not saved", inPhase("stopped", { stopped: { step: "description", problems: [] } }), "Stopped. Maket could not save the description in 3 attempts.", "To try again, send a new request.", "d-snn"],
+  ["stopped in a log of milestone 1", inPhase("stopped"), "Stopped after 3 failed attempts.", "To try again, send a new request.", "snnnn"],
+  ["stopped while planning, in a log of milestone 1", inPhase("stopped", { decisions: approved, tokens: [{ role: "plan", task: null, tokens: 1 }] }), "Stopped after 3 failed attempts.", "To try again, send a new request.", "ddsnn"],
+];
+
+test("each moment of a request says who acts, whether the owner must act, and which step it is", () => {
+  for (const [what, s, now, action, expected] of rows) {
+    assert.deepEqual([view(s).now, view(s).action, steps(s)], [now, action, expected], what);
+  }
+});
+
+test("no request gives nothing", () => assert.equal(requestView(snapshot({ change: null })), null));
+
+test("the title is the first line of the request, and the text is complete", () => {
+  assert.deepEqual([view(inPhase("shaping")).id, view(inPhase("shaping")).title, view(inPhase("shaping")).text], ["c1", "Save notes", "Save notes\n\nMore words"]);
+  assert.equal(view(snapshot({ change: { id: "c1", text: "\n\n  First\r\nSecond", phase: "shaping" } })).title, "First");
+});
+
+test("the progress names the tasks in work, their attempt and why the last attempt failed", () => {
+  const tasks = [task("a", [], "merged"), { ...task("b", [], "verifying"), title: "Build b", attempts: 2, notes: ["b: The test failed"] }, task("c", [], "waiting"), task("d", [], "set-aside")];
+  assert.deepEqual(view(inPhase("building", { tasks })).tasks, { complete: 1, all: 4, current: [{ title: "Build b", attempt: 2, attempts: 3, reasons: ["b: The test failed"] }] });
+  assert.equal(view(inPhase("planning")).tasks, null);
+});
+
+test("what was decided stays visible, in words", () => {
+  const decisions = [decided({ answers: [answered("In a file", false)] }), decided({ proposal: 2, verdict: "changes-requested", text: "Use one part." }), decided({ proposal: 3, verdict: "approved" })];
+  assert.deepEqual(view(inPhase("planning", { decisions })).decided, [
+    { proposal: 1, answers: [{ question: "Where should notes be stored?", choice: "In a file" }], verdict: null, text: null },
+    { proposal: 2, answers: [], verdict: "Changes requested", text: "Use one part." },
+    { proposal: 3, answers: [], verdict: "Approved", text: null },
+  ]);
+});
+
+test("a request that has stopped holds the problems of the last attempt", () => {
+  assert.deepEqual(view(inPhase("stopped", { stopped: { step: "plan", problems: ["a: b"] } })).problems, ["a: b"]);
+  assert.deepEqual(view(inPhase("stopped")).problems, []);
+});

@@ -1,25 +1,46 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { OverviewSchema, TraceLineSchema } from "@maket/contracts";
+import { commandLine, DashboardSchema, TraceLineSchema } from "@maket/contracts";
+import type { DecisionBody } from "@maket/contracts";
 import { checkProject } from "./check.ts";
-import { clientFor, NotRunning, overviewText, traceText } from "./client.ts";
+import { clientFor, NotRunning } from "./client.ts";
 import type { Answer } from "./client.ts";
-import { projectData } from "./config.ts";
+import { lastStart, PROGRAM, projectData } from "./config.ts";
+import { dashboardText, traceText } from "./text.ts";
+import type { Command } from "./text.ts";
 
 const USAGE = `Maket builds software from a request with coding agents, and shows you its structure.
 
-  maket serve <project> [--port 4317] [--fake <script>]   Start the engine, and print the address of its page
-  maket change <project> <file>                           Send the request in a file to the running engine
-  maket status <project>                                  Show the parts, their features and what needs you
-  maket answer <project> <item> <answer>                  Answer an item that needs you
-  maket trace <project> <task>                            Show everything that happened to a task
-  maket check <project>                                   Check the description, and compare it with the code
+Each command starts with: ${commandLine("node", PROGRAM)} <command>
 
-<project> is the folder of a git repository. This version works only with --fake.`;
+  serve <project> --simulated-agent <script> [--port 4317]
+      Start Maket for a project, and print the address of the Build Dashboard
+  request <project> <file>
+      Send the request in a file
+  status <project>
+      Show what the Build Dashboard shows, with a complete command for each possible decision
+  decide <project> --request <id> --proposal <n> [--answer <question>=<choice>]
+         [--approve | --request-changes <text>]
+      Send your decision about a proposal. Repeat --answer for each question. The command status prints complete ones
+  retry <project>
+      Try again to finish a request, after Maket could not finish it
+  trace <project> <task>
+      Show everything that happened to a task
+  check <project>
+      Check the description, and compare it with the code
+  delete-run-data <project> [--restore-main] [--yes]
+      Delete the log, the decisions and the working folders of a project. --restore-main also returns the
+      main branch to the commit before the first request. --yes deletes without a question
 
-type Io = { out(text: string): void; err(text: string): void; env: Record<string, string | undefined> };
+<project> is the folder of a git repository. This version has no real agent, so it needs --simulated-agent.`;
+
+/** `ask` gives what the person types. It is null when nobody can type. */
+type Io = { out(text: string): void; err(text: string): void; env: Record<string, string | undefined>; ask: ((question: string) => Promise<string>) | null };
+
+const DEFAULT_PORT = 4317;
 
 class WrongUse extends Error {}
 
@@ -32,18 +53,66 @@ const accepted = (a: Answer): unknown => {
   throw new Error(typeof reason === "string" && reason !== "" ? reason : `The engine answered ${a.status}.`);
 };
 
+/** Writes complete commands for a project, so that they work from every folder. */
+const commandsFor = (project: string): Command => (name = "", ...more) => commandLine("node", PROGRAM, name, resolve(project), ...more);
+
+const sentText = (what: string, project: string): string => `${what} To see what happens, run:\n  ${commandsFor(project)("status")}`;
+
+const notRunningText = async (project: string, io: Io): Promise<string> => {
+  const last = await lastStart((await projectData(project, io.env)).startFile);
+  const command = commandsFor(project);
+  const text = "Maket does not run for this project. Start it with:\n  ";
+  if (last === null) return `${text}${command("serve")}\nAdd --simulated-agent and the path of a script.`;
+  return `${text}${command("serve", "--simulated-agent", last.script, ...(last.port === DEFAULT_PORT ? [] : ["--port", String(last.port)]))}`;
+};
+
+/** The options of `decide` as the body that the engine expects. Whether the decision is allowed is for the engine to say. */
+const decisionBody = (args: string[]): { project: string; body: DecisionBody } => {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true,
+    options: { "request": { type: "string" }, "proposal": { type: "string" }, "answer": { type: "string", multiple: true }, "approve": { type: "boolean" }, "request-changes": { type: "string" } },
+  });
+  const [project] = positionals;
+  const text = values["request-changes"] ?? null;
+  const pairs = (values.answer ?? []).map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1), a.indexOf("=") > 0] as const);
+  const isUsedWell = positionals.length === 1 && /^\d+$/.test(values.proposal ?? "") && !(values.approve === true && text !== null)
+    && pairs.every(([, , isPair]) => isPair) && new Set(pairs.map(([question]) => question)).size === pairs.length;
+  if (project === undefined || values.request === undefined || !isUsedWell) throw new WrongUse();
+  return {
+    project,
+    body: {
+      request: values.request, proposal: Number(values.proposal), answers: Object.fromEntries(pairs), text,
+      verdict: values.approve === true ? "approved" : text !== null ? "changes-requested" : null,
+    },
+  };
+};
+
+const sendRequest = async (args: string[], io: Io): Promise<number> => {
+  const [project, file] = args;
+  if (args.length !== 2 || project === undefined || file === undefined) throw new WrongUse();
+  const client = await clientFor(project, io.env);
+  accepted(await client("POST", "/api/requests", { text: await readFile(file, "utf8") }));
+  io.out(sentText("The request is sent.", project));
+  return 0;
+};
+
 const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
   serve: async (args, io) => {
-    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { port: { type: "string", default: "4317" }, fake: { type: "string" } } });
+    const { values, positionals } = parseArgs({
+      args, allowPositionals: true,
+      // --fake is the name of milestone 1.
+      options: { "port": { type: "string", default: String(DEFAULT_PORT) }, "simulated-agent": { type: "string" }, "fake": { type: "string" } },
+    });
     const port = Number(values.port);
     if (positionals.length !== 1 || !Number.isInteger(port) || port < 0 || port > 65535) throw new WrongUse();
-    if (values.fake === undefined) {
-      io.err("This version of Maket has no real agent yet. Start it with a script in place of one: --fake <script>");
+    const script = values["simulated-agent"] ?? values.fake;
+    if (script === undefined) {
+      io.err("This version of Maket has no real agent yet. Start it with a script in place of one: --simulated-agent <script>");
       return 2;
     }
     // Loaded only here, so that `check` works on a project whose code can't be loaded, such as Maket itself with a wrong import.
     const { serve } = await import("./serve.ts");
-    await serve({ project: resolve(positionals[0]!), port, fake: values.fake, env: io.env, print: io.out });
+    await serve({ project: resolve(positionals[0]!), port, script, env: io.env, print: io.out });
     return 0;
   },
 
@@ -57,35 +126,45 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
     return problems.length === 0 ? 0 : 1;
   },
 
-  change: async (args, io) => {
-    if (args.length !== 2) throw new WrongUse();
-    const client = await clientFor(await projectData(args[0]!, io.env));
-    accepted(await client("POST", "/api/changes", { text: await readFile(args[1]!, "utf8") }));
-    io.out("The request is sent. `maket status` shows what happens.");
-    return 0;
-  },
+  request: sendRequest,
+  // The name of milestone 1.
+  change: sendRequest,
 
   status: async (args, io) => {
     if (args.length !== 1) throw new WrongUse();
-    const client = await clientFor(await projectData(args[0]!, io.env));
-    io.out(overviewText(OverviewSchema.parse(accepted(await client("GET", "/api/overview")))));
+    const client = await clientFor(args[0]!, io.env);
+    io.out(dashboardText(DashboardSchema.parse(accepted(await client("GET", "/api/dashboard"))), commandsFor(args[0]!)));
     return 0;
   },
 
-  answer: async (args, io) => {
-    if (args.length !== 3) throw new WrongUse();
-    const client = await clientFor(await projectData(args[0]!, io.env));
-    accepted(await client("POST", `/api/items/${encodeURIComponent(args[1]!)}`, { answer: args[2]! }));
-    io.out("The answer is recorded.");
+  decide: async (args, io) => {
+    const { project, body } = decisionBody(args);
+    accepted(await (await clientFor(project, io.env))("POST", "/api/decisions", body));
+    io.out(sentText("Your decision is sent.", project));
+    return 0;
+  },
+
+  retry: async (args, io) => {
+    if (args.length !== 1) throw new WrongUse();
+    accepted(await (await clientFor(args[0]!, io.env))("POST", "/api/retry", {}));
+    io.out(sentText("Maket tries again to finish the request.", args[0]!));
     return 0;
   },
 
   trace: async (args, io) => {
     if (args.length !== 2) throw new WrongUse();
-    const client = await clientFor(await projectData(args[0]!, io.env));
+    const client = await clientFor(args[0]!, io.env);
     const lines = TraceLineSchema.array().parse(accepted(await client("GET", `/api/trace/${encodeURIComponent(args[1]!)}`)));
     io.out(lines.length === 0 ? `Nothing has happened to the task ${args[1]} yet.` : traceText(lines));
     return 0;
+  },
+
+  "delete-run-data": async (args, io) => {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { "restore-main": { type: "boolean", default: false }, "yes": { type: "boolean", default: false } } });
+    if (positionals.length !== 1) throw new WrongUse();
+    // Loaded only here, for the same reason as in `serve`.
+    const { deleteRunData } = await import("./delete.ts");
+    return deleteRunData({ project: resolve(positionals[0]!), restoreMain: values["restore-main"], isAgreed: values.yes }, io);
   },
 };
 
@@ -101,12 +180,24 @@ export const main = async (args: string[], io: Io): Promise<number> => {
       io.err(USAGE);
       return 2;
     }
-    if (e instanceof NotRunning) io.err(`Maket does not run for this project. Start it with: maket serve ${rest[0] ?? "<project>"} --fake <script>`);
-    else io.err(messageOf(e));
+    io.err(e instanceof NotRunning ? await notRunningText(e.project, io) : messageOf(e));
     return 1;
   }
 };
 
+/** Asks in the terminal. An end of the input, or Ctrl+C, counts as an empty answer. */
+const askInTerminal = async (question: string): Promise<string> => {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  const ended = new Promise<null>((resolve) => terminal.once("close", () => resolve(null)));
+  const answer = await Promise.race([terminal.question(question), ended]);
+  terminal.close();
+  // The cursor still stands behind the question.
+  if (answer === null) console.log("");
+  return answer ?? "";
+};
+
 if (import.meta.main) {
-  process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(text), err: (text) => console.error(text), env: process.env });
+  process.exitCode = await main(process.argv.slice(2), {
+    out: (text) => console.log(text), err: (text) => console.error(text), env: process.env, ask: process.stdin.isTTY ? askInTerminal : null,
+  });
 }

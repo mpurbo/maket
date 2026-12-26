@@ -1,4 +1,4 @@
-import type { BuildResult, Effect, EventData, NewItem, Outcome, Problem, ShapeResult, Snapshot, StandIn, StructuralChange, Task } from "@maket/contracts";
+import type { BuildResult, Command, Effect, EventData, NewItem, Outcome, Problem, ShapeResult, Snapshot, StandIn, StructuralChange, Task } from "@maket/contracts";
 import { apply, decide, initial, pending, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 
@@ -22,6 +22,10 @@ export const step = (p: Played, e: EventData): Played => {
 
 export const request: EventData = { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" };
 export const answer = (item: string, text: string): EventData => ({ kind: "item-answered", item, answer: text, by: "owner" });
+
+/** The owner's decision about a proposal. What is left out is empty. */
+export const decision = (proposal: number, o: { request?: string; answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
+  ({ kind: "decision-sent", request: o.request ?? "c1", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });
 
 /** Answers pending effects, the oldest first, until none is left or `facts` answers none of them. */
 export const playOn = (from: Played, facts: Facts): Played => {

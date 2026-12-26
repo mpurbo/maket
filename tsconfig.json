@@ -10,7 +10,8 @@
     "verbatimModuleSyntax": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "rootDirs": ["examples/notes/files", "examples/notes/files-in-a-file"]
   },
   "include": ["packages", "adapters", "examples"]
 }

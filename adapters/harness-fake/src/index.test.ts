@@ -75,3 +75,20 @@ test("a session that is not known can't be resumed", async () => {
   const end = (await play(createFakeHarness([step]).resume("nobody", "Repair"))).at(-1);
   assert.ok(end?.kind === "ended" && end.outcome === "failed");
 });
+
+test("a step can depend on the prompt, and the first step that fits is played", async () => {
+  const plain: FakeStep = { role: "shape", task: null, attempt: 1, result: 2 };
+  const harness = createFakeHarness([{ ...plain, when: "Answer: In a file", result: 1 }, plain]);
+  const resultFor = async (prompt: string): Promise<unknown> => {
+    const end = (await play(harness.run(request({ role: "shape", task: null, prompt })))).at(-1);
+    return end?.kind === "ended" ? end.result : end;
+  };
+  assert.deepEqual([await resultFor("Request: x\nAnswer: In a file\n"), await resultFor("Request: x")], [1, 2]);
+});
+
+test("a missing step for a proposal is named with the word that the owner knows", async () => {
+  const end = (await play(createFakeHarness([]).run(request({ role: "shape", task: null })))).at(-1);
+  assert.ok(end?.kind === "ended");
+  assert.match(end.reason!, /proposal, attempt 1/);
+  assert.doesNotMatch(end.reason!, /shape/);
+});

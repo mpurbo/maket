@@ -3,22 +3,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { itemsBeforeRun, standInItem } from "@maket/attention";
-import type { Command, Event, EventData, Fact, Harness } from "@maket/contracts";
+import type { Command, Event, EventData, Fact, Harness, ShapeResult } from "@maket/contracts";
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
 import { notesFiles } from "../../description/src/fixture.ts";
-import { answers, built, memory, planned, shaped, tasks } from "./memory.ts";
+import { answers, built, decide, memory, planned, runnerFor, shaped, tasks, waiting } from "./memory.ts";
 import type { Memory } from "./memory.ts";
-import { createRunner } from "./index.ts";
 import type { Options, Runner } from "./index.ts";
 
 const request: Command = { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" };
 const answer = (item: string, text: string): Command => ({ kind: "item-answered", item, answer: text, by: "owner" });
-
-const runnerFor = (m: Memory, limits: Options["limits"] = {}): Runner => {
-  let clock = Date.parse("2026-12-24T10:00:00.000Z");
-  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), limits: { readyDelaysMs: [0], ...limits } });
-};
 
 /** Sends the request, approves the structure and waits until nothing more happens. */
 const complete = async (m: Memory, limits: Options["limits"] = {}): Promise<Runner> => {
@@ -115,15 +109,9 @@ test("send returns the reason of a refused command", async () => {
   const runner = runnerFor(memory());
   await runner.start();
   await runner.send(request);
-  assert.deepEqual(await runner.send({ ...request, change: "c2" }), { ok: false, reason: "Another change is active." });
+  assert.deepEqual(await runner.send({ ...request, change: "c2" }), { ok: false, reason: "Another request is active." });
   await runner.idle();
   assert.deepEqual(await runner.send(answer("nothing", "yes")), { ok: false, reason: "There is no item nothing." });
-});
-
-test("a viewer who looked is stored", async () => {
-  const runner = await complete(memory());
-  assert.deepEqual(await runner.send({ kind: "viewer-looked", by: "owner" }), { ok: true });
-  assert.equal(runner.snapshot().lookedAt, runner.events(0).length);
 });
 
 // Failures
@@ -260,6 +248,86 @@ test("the prompt of the planning session names every behaviour that has no code 
   for (const id of tasks.flatMap((t) => t.behaviours)) assert.ok(prompt.includes(`[${id}]`), id);
 });
 
+// Decisions
+
+test("a proposal that was sent back is not built without an approval, also when the structure stays the same", async () => {
+  const [page, title] = ["parts/service/part.md", "Notes service"];
+  const text = notesFiles[page]!;
+  const onlyWords: ShapeResult = { files: [{ path: "features/notes/add.md", text: notesFiles["features/notes/add.md"]!.replace("saves nothing", "keeps nothing") }], questions: [] };
+  const newPart: ShapeResult = { files: [{ path: "parts/docs/part.md", text: text.replaceAll("service", "docs").replace(title, "Docs") }], questions: [] };
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": newPart, "shape:2:1": onlyWords }) });
+  const runner = await waiting(m);                       // starts, sends the request, waits until idle
+  await runner.send(decide(1, { verdict: "changes-requested", text: "No new part." }));
+  await runner.idle();
+  assert.equal(phase(runner), "waiting-for-owner");
+  assert.deepEqual(runner.snapshot().proposal, { number: 2, changes: [], items: ["approval:structure"] });
+  assert.ok(!m.calls.includes("commitDescription"));
+});
+
+test("the next proposal gets the text of the owner unchanged, and the pages of the latest proposal", async () => {
+  const wish = "Keep notes for one year.\nUse \"$HOME\" and `backticks`, <b>not</b> tags.";
+  const m = memory();
+  const runner = await waiting(m);
+  await runner.send(decide(1, { verdict: "changes-requested", text: wish }));
+  await runner.idle();
+  const prompt = m.requests.find((r) => r.id === "shape:2:1")!.prompt;
+  for (const part of [wish, "## The latest proposal", "### parts/service/part.md", "There is no description yet"]) assert.ok(prompt.includes(part), part);
+  assert.ok(!m.requests.find((r) => r.id === "shape:1:1")!.prompt.includes("## The latest proposal"));
+});
+
+test("the prompt for the next proposal says which pages were removed, and which questions were asked", async () => {
+  const question = { id: "color", text: "Which color?", options: ["Red", "Blue"], recommendation: "Red", effects: ["It is warm.", "It is cold."] };
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": { files: [{ path: "contracts/notes-api/examples/list.json", text: "" }], questions: [question] } }) });
+  const runner = await waiting(m);
+  await runner.send(decide(1, { answers: { color: "Blue" } }));
+  await runner.idle();
+  const latest = m.requests.find((r) => r.id === "shape:2:1")!.prompt.split("## The latest proposal")[1]!;
+  assert.match(latest, /### contracts\/notes-api\/examples\/list\.json\n\nThis page is removed\./);
+  assert.match(latest, /\[color\] Which color\? Choices: Red, Blue/);
+});
+
+test("a choice without an effect goes back to the agent", async () => {
+  const question = { id: "speed", text: "Which way?", options: ["Fast", "Safe"], recommendation: "Fast" };
+  for (const [effects, problem] of [[["Fast"], 'The choice "Safe" has no effect'], [["Fast", " "], 'The choice "Safe" has no effect'], [undefined, 'The choice "Fast" has no effect'], [["a", "b", "c"], "more effects than options"]] as const) {
+    const m = memory({ answer: answers({ "shape:1:1": { ...shaped, questions: [{ ...question, ...(effects === undefined ? {} : { effects }) }] } }) });
+    await waiting(m);
+    assert.ok(m.requests.find((r) => r.id === "shape:1:2")!.prompt.includes(problem), problem);
+  }
+});
+
+const temporary = { id: "store", title: "Notes are stored in memory", effect: "Notes are lost when the service stops.", behaviours: ["notes.add/1"], insteadOf: "a file", todo: "Write the file" };
+
+test("a temporary solution needs a title and an effect", async () => {
+  const { title: _title, ...untitled } = temporary;
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [{ ...untitled, effect: " " }] } }) });
+  const fact = factOf((await complete(m)).events(0), "verify:service-notes:1");
+  assert.ok(fact.kind === "task-verified" && !fact.report.ok);
+  const problems = fact.report.problems.map((p) => `${p.where}: ${p.what}`).join("\n");
+  assert.match(problems, /temporary solution store: It has no title/);
+  assert.match(problems, /no effect/);
+});
+
+test("a task can replace only a temporary solution that is in use", async () => {
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [temporary], replaced: ["other", "store"] } }) });
+  const fact = factOf((await complete(m)).events(0), "verify:service-notes:1");
+  assert.ok(fact.kind === "task-verified" && !fact.report.ok);
+  const problems = fact.report.problems.map((p) => p.what).join("\n");
+  assert.match(problems, /other is not in use/);
+  assert.match(problems, /store is both new and replaced/);
+});
+
+test("a task gets the temporary solutions in use, and the ones that it replaces leave the list", async () => {
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [temporary] }, "build:e2e-notes:1": { ...built, replaced: ["store"] } }) });
+  const runner = await complete(m);
+  assert.equal(phase(runner), "closed");
+  const promptOf = (id: string): string => m.requests.find((r) => r.id === id)!.prompt;
+  assert.match(promptOf("build:e2e-notes:1"), /\[store\] Notes are stored in memory\. To replace it: Write the file/);
+  assert.match(promptOf("build:e2e-notes:1"), /`replaced`/);
+  assert.ok(!promptOf("build:service-notes:1").includes("## Temporary solutions in use"));
+  assert.match(promptOf("build:service-notes:1"), /title and an effect/);
+  assert.deepEqual([runner.snapshot().standIns, runner.snapshot().items.filter((i) => i.kind === "stand-in")], [[], []]);
+});
+
 // The description
 
 const shapedFrom = (files: Record<string, string>, questions = shaped.questions) => ({ files: Object.entries(files).map(([path, text]) => ({ path, text })), questions });
@@ -290,22 +358,48 @@ test("a proposal with a broken page, a page outside the description or a bad que
   assert.equal(phase(runner), "closed");
 });
 
-test("before the approval the description is the proposal, and afterwards it is that of the change", async () => {
+/** The titles of the parts in the description to show, and the behaviours that must be built. */
+const shownBy = async (runner: Runner): Promise<{ main: boolean; shown: string[] | null; required: string[] }> => {
+  const { main, shown, required } = await runner.views();
+  return { main: main.ok, shown: shown.ok ? shown.value.parts.map((p) => p.id) : null, required };
+};
+const allBehaviours = tasks.flatMap((t) => t.behaviours).sort();
+
+test("while a request is open, the views get its proposal and then its description, and otherwise main", async () => {
   const m = memory({ answer: (r, message) => (r.id === "plan:1" ? "hangs" : answers()(r, message)) });
   const runner = runnerFor(m);
   await runner.start();
-  assert.equal((await runner.description()).ok, false);
+  assert.deepEqual(await shownBy(runner), { main: false, shown: null, required: [] });
   await runner.send(request);
   await runner.idle();
-  assert.equal(phase(runner), "waiting-for-owner");
   assert.deepEqual(m.calls, []);
-  const proposal = await runner.description();
-  assert.ok(proposal.ok);
-  await runner.send(answer("approval:structure", "approve"));
+  const proposal = await shownBy(runner);
+  assert.deepEqual([proposal.main, proposal.shown, proposal.required.sort()], [false, ["cli", "service"], allBehaviours]);
+  await runner.send(decide(1, { verdict: "approved" }));
   while (phase(runner) !== "planning") await new Promise((done) => setTimeout(done, 5));
   assert.deepEqual(m.main, {});
-  assert.deepEqual(await runner.description(), proposal);
+  const committed = await shownBy(runner);
+  assert.deepEqual([committed.main, committed.shown, committed.required.sort()], [false, ["cli", "service"], allBehaviours]);
   await runner.stop();
+});
+
+test("when a request is complete or has stopped, the views get main, and nothing must be built", async () => {
+  const { required, ...rest } = await shownBy(await complete(memory()));
+  assert.deepEqual([rest, required], [{ main: true, shown: ["cli", "service"] }, []]);
+
+  const change = shapedFrom({ "features/notes/add.md": notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note"), "parts/docs/part.md": notesFiles["parts/cli/part.md"]!.replaceAll("cli", "docs") });
+  // The planning fails, so the request stops after its proposal is in the description of the request.
+  const planless = await complete(memory({ main: notesFiles, answer: answers({ "shape:1:1": change, "plan:1": 1, "plan:2": 1, "plan:3": 1 }) }));
+  assert.equal(phase(planless), "stopped");
+  assert.deepEqual(await shownBy(planless), { main: true, shown: ["cli", "service"], required: [] });
+  // No second proposal is valid, so the request stops while the first one is still known.
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": change, "shape:2:1": 1, "shape:2:2": 1, "shape:2:3": 1 }) });
+  const proposalless = await waiting(m);
+  assert.deepEqual(await shownBy(proposalless), { main: true, shown: ["cli", "docs", "service"], required: ["notes.add/1"] });
+  await proposalless.send(decide(1, { verdict: "changes-requested", text: "No new part." }));
+  await proposalless.idle();
+  assert.equal(phase(proposalless), "stopped");
+  assert.deepEqual(await shownBy(proposalless), { main: true, shown: ["cli", "service"], required: [] });
 });
 
 test("the build folder is ignored by git, and what .gitignore holds already stays", async () => {
@@ -371,7 +465,7 @@ test("the change is not closed when the end-to-end tests fail", async () => {
 });
 
 test("a stand-in for a behaviour that does not exist is a problem of the task", async () => {
-  const standIn = { id: "store", behaviours: ["notes.add/9"], insteadOf: "a file", todo: "Write the file" };
+  const standIn = { ...temporary, behaviours: ["notes.add/9"] };
   const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [standIn] } }) });
   const fact = factOf((await complete(m)).events(0), "verify:service-notes:1");
   assert.ok(fact.kind === "task-verified" && !fact.report.ok);
@@ -381,11 +475,10 @@ test("a stand-in for a behaviour that does not exist is a problem of the task", 
 // Rules that the engine keeps a second time
 
 test("the engine's stand-in item and choice of tasks are those of attention and planning", async () => {
-  const standIn = { id: "store", behaviours: ["notes.add/1"], insteadOf: "a file", todo: "Write the file" };
-  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [standIn] } }) });
+  const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [temporary] } }) });
   const runner = await complete(m);
   const queued = runner.events(0).flatMap((e) => (e.data.kind === "item-queued" ? [e.data.item] : []));
-  assert.deepEqual(queued.find((i) => i.kind === "stand-in"), standInItem(standIn));
+  assert.deepEqual(queued.find((i) => i.kind === "stand-in"), standInItem(temporary));
   assert.equal(itemsBeforeRun([], [{ kind: "part-added", id: "cli", breaks: false }])[0]!.id, "approval:structure");
   const prepared = requested(runner.events(0)).filter((id) => id.startsWith("prepare:")).slice(0, MAX_PARALLEL);
   assert.deepEqual(prepared, readyTasks(tasks.map((t) => ({ ...t, status: "waiting" })), MAX_PARALLEL).map((id) => `prepare:${id}:1`));
@@ -459,7 +552,7 @@ test("a runner that is stopped records nothing more, and the next one completes 
   const stored = m.log.length;
   await new Promise((done) => setTimeout(done, 50));
   assert.equal(m.log.length, stored);
-  assert.equal((await first.send({ kind: "viewer-looked", by: "owner" })).ok, false);
+  assert.equal((await first.send(request)).ok, false);
 
   const second = runnerFor(m);
   await second.start();
