@@ -20,7 +20,7 @@ Plan: `docs/superpowers/plans/2026-12-24-milestone-1.md`
 1. Yes, acceptable until milestone 4.
 2. Ok.
 3. No button. Show temporary solution ion their own list as per 6b.
-4. Recommended is marked.
+4. Do not mark a button. Approving the structure is my own decision.
 5. No. Failed review does not count as a failed atempt, retry the review. Build this in milestone 2.
 6. Checked, no issue found.
 7. Either name is fine. I prefer "Purbo M", but both is me.
