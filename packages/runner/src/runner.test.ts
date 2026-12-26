@@ -7,18 +7,12 @@ import type { Command, Event, EventData, Fact, Harness } from "@maket/contracts"
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
 import { notesFiles } from "../../description/src/fixture.ts";
-import { answers, built, memory, planned, shaped, tasks } from "./memory.ts";
+import { answers, built, memory, planned, runnerFor, shaped, tasks } from "./memory.ts";
 import type { Memory } from "./memory.ts";
-import { createRunner } from "./index.ts";
 import type { Options, Runner } from "./index.ts";
 
 const request: Command = { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" };
 const answer = (item: string, text: string): Command => ({ kind: "item-answered", item, answer: text, by: "owner" });
-
-const runnerFor = (m: Memory, limits: Options["limits"] = {}): Runner => {
-  let clock = Date.parse("2026-12-24T10:00:00.000Z");
-  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), limits: { readyDelaysMs: [0], ...limits } });
-};
 
 /** Sends the request, approves the structure and waits until nothing more happens. */
 const complete = async (m: Memory, limits: Options["limits"] = {}): Promise<Runner> => {
