@@ -1,10 +1,11 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
+import type { ChildProcess, ChildProcessByStdio } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { notesFiles } from "../../description/src/fixture.ts";
 
@@ -45,27 +46,50 @@ export const finishedProject = (): string => {
 };
 
 /** A new repository with one empty commit, and a folder for the data of Maket. */
-export const emptyProject = (): { repo: string; home: string } => {
-  const repo = folder("repo");
+export const emptyProject = (name = "repo"): { repo: string; home: string } => {
+  const repo = folder(name);
   git(repo, "init", "--quiet");
   git(repo, "commit", "--quiet", "--allow-empty", "-m", "Start");
   return { repo, home: folder("home") };
 };
 
+/** The words that section 2 of the design replaced. Names such as --fake, harness-fake and shape:2:1.md are allowed. */
+export const OLD_WORDS = /(?<![\w/-])(shape|shaping|stand-ins?|needs you|last looked|set aside|fake|web page)(?![\w/-]|:\d)/i;
+
 export type Ran = { code: number; out: string };
 
-/** Runs `maket` with these arguments, and gives its exit code and everything that it printed. */
-export const maket = (home: string, ...args: string[]): Promise<Ran> =>
-  new Promise((resolve) => {
-    execFile(process.execPath, [MAIN, ...args], { env: env(home) }, (error, stdout, stderr) =>
-      resolve({ code: error === null ? 0 : typeof error.code === "number" ? error.code : 1, out: stdout + stderr }));
+const run = (home: string, file: string, args: string[]): Promise<Ran> =>
+  new Promise((resolve, reject) => {
+    execFile(file, args, { env: env(home) }, (error, stdout, stderr) => {
+      const out = stdout + stderr;
+      const old = OLD_WORDS.exec(out);
+      if (old !== null) reject(new Error(`The output has the old word "${old[0]}":\n${out}`));
+      else resolve({ code: error === null ? 0 : typeof error.code === "number" ? error.code : 1, out });
+    });
   });
 
-export type Engine = { child: ChildProcess; url: string; token: string; stop(): Promise<void> };
+/** Runs `maket` with these arguments, and gives its exit code and everything that it printed. Fails when the output has an old word. */
+export const maket = (home: string, ...args: string[]): Promise<Ran> => run(home, process.execPath, [MAIN, ...args]);
+
+/** Runs a line that Maket printed, as a person does who copies it into a shell. */
+export const shell = (home: string, line: string): Promise<Ran> => run(home, "sh", ["-c", line]);
+
+/** The commands that Maket printed, each on a line of its own. */
+export const commandsIn = (out: string, name: string): string[] =>
+  out.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("node ") && line.includes(`main.ts ${name} `));
+
+export type Engine = { child: ChildProcess; url: string; token: string; printed(): string; stop(): Promise<void> };
 
 /** Starts `maket serve` with the script of the example, and waits for the address that it prints. */
-export const serve = async (repo: string, home: string): Promise<Engine> => {
-  const child = spawn(process.execPath, [MAIN, "serve", repo, "--port", "0", "--fake", join(EXAMPLE, "script.ts")], { env: env(home), stdio: ["ignore", "pipe", "pipe"] });
+export const serve = (repo: string, home: string, option = "--simulated-agent"): Promise<Engine> =>
+  addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0", option, join(EXAMPLE, "script.ts")], { env: env(home), stdio: ["ignore", "pipe", "pipe"] }));
+
+/** Starts the engine with a line that Maket printed. */
+export const serveWith = (home: string, line: string): Promise<Engine> =>
+  // "exec" gives the process of the engine the id of the shell, so that it can be stopped.
+  addressOf(spawn("sh", ["-c", `exec ${line}`], { env: env(home), stdio: ["ignore", "pipe", "pipe"] }));
+
+const addressOf = async (child: ChildProcessByStdio<null, Readable, Readable>): Promise<Engine> => {
   let printed = "";
   child.stderr.setEncoding("utf8").on("data", (text: string) => { printed += text; });
   const lines = createInterface(child.stdout);
@@ -81,6 +105,7 @@ export const serve = async (repo: string, home: string): Promise<Engine> => {
     child,
     url: address.origin,
     token: address.searchParams.get("token") ?? "",
+    printed: () => printed,
     stop: async () => {
       if (child.exitCode !== null || child.signalCode !== null) return;
       child.kill("SIGTERM");

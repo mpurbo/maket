@@ -11,14 +11,13 @@ import { createTypeScriptScanner } from "@maket/scanner-typescript";
 import { createEventNotifier, startServer } from "@maket/server";
 import { createFileStore } from "@maket/store-file";
 import { createGitWorkspace } from "@maket/workspace-git";
-import { ensureToken, lockProject, projectData } from "./config.ts";
+import { ensureToken, lockProject, PROGRAM, projectData } from "./config.ts";
+import type { LastStart } from "./config.ts";
 
-/** The program that the commands on the Build Dashboard start. */
-const PROGRAM = fileURLToPath(new URL("./main.ts", import.meta.url));
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
 
 type Env = Record<string, string | undefined>;
-export type ServeOptions = { project: string; port: number; fake: string; env: Env; print(text: string): void };
+export type ServeOptions = { project: string; port: number; script: string; env: Env; print(text: string): void };
 
 const stepsOf = async (file: string): Promise<FakeStep[]> => {
   const module = (await import(pathToFileURL(resolve(file)).href)) as { script?: unknown };
@@ -34,17 +33,17 @@ const untilStopped = (): Promise<void> =>
 
 /** Runs the engine for one project until it is stopped. It continues from the log of the project. */
 export const serve = async (o: ServeOptions): Promise<void> => {
-  const harness: Harness = createFakeHarness(await stepsOf(o.fake));
+  const harness: Harness = createFakeHarness(await stepsOf(o.script));
   const data = await projectData(o.project, o.env);
   // Before anything reads the log: two engines on one project would damage it.
   const unlock = await lockProject(data.lockFile);
   const cleanUps: (() => Promise<unknown>)[] = [unlock];
   try {
     const store = createFileStore(data.log);
-    // The workspace must know the change that was open when Maket stopped.
+    // The workspace must know the request that was open when Maket stopped.
     const change = (await store.read()).reduce((s, e) => apply(s, e.seq, e.data), initial).change?.id;
     const workspace = createGitWorkspace({ repo: o.project, dataDir: data.dir, ...(change === undefined ? {} : { change }) });
-    // This fails now, and not during the first change, when the folder can't be used.
+    // This fails now, and not during the first request, when the folder can't be used.
     await workspace.description("main");
 
     const notifications = createEventNotifier();
@@ -70,9 +69,10 @@ export const serve = async (o: ServeOptions): Promise<void> => {
     await runner.start();
     await writeFile(data.addressFile, `${server.url}\n`);
     cleanUps.push(() => rm(data.addressFile, { force: true }));
+    await writeFile(data.startFile, `${JSON.stringify({ script: resolve(o.script), port: o.port } satisfies LastStart)}\n`);
 
     o.print(`Maket runs for ${o.project}`);
-    o.print(`Open this address in your browser: ${server.url}/?token=${token}`);
+    o.print(`Open the Build Dashboard: ${server.url}/?token=${token}`);
     o.print("Stop it with Ctrl+C. When you start it again, it continues where it stopped.");
 
     await untilStopped();

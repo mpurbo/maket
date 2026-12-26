@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { commandLine, DashboardSchema } from "@maket/contracts";
+import type { Dashboard } from "@maket/contracts";
+import { dashboardText } from "./text.ts";
+
+const example = (name: string): Dashboard =>
+  DashboardSchema.parse(JSON.parse(readFileSync(join(import.meta.dirname, "../../../maket/description/contracts/local-api/examples", name), "utf8")));
+const command = (...words: string[]): string => commandLine("maket", ...words);
+const textOf = (d: Dashboard): string => dashboardText(d, command);
+const decides = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("maket decide"));
+
+const waiting = example("notes-waiting.json");
+const [question] = waiting.decision!.questions;
+const other = { id: "size", text: "How long may a note be?", again: "Its text changed.", selected: null, choices: [
+  { name: "80", effect: null, isRecommended: false }, { name: "200", effect: null, isRecommended: true },
+] };
+
+test("with two questions, each other choice has a command with the recommended answer to the other question", () => {
+  const choices = question!.choices.map((c, i) => ({ ...c, name: ["Memory", "File"][i]! }));
+  const text = textOf({ ...waiting, decision: { ...waiting.decision!, questions: [{ ...question!, choices }, other] } });
+  assert.deepEqual(decides(text), [
+    "maket decide --proposal 1 --answer storage=Memory --answer size=200 --approve",
+    "maket decide --proposal 1 --answer storage=File --answer size=200",
+    "maket decide --proposal 1 --answer storage=Memory --answer size=80",
+    "maket decide --proposal 1 --request-changes 'Write here what should change.'",
+  ]);
+  assert.match(text, /Its text changed\./);
+});
+
+test("without an approval no command approves, and the structure has its own section", () => {
+  const text = textOf({ ...waiting, decision: { ...waiting.decision!, count: 1, questions: [other], approval: null } });
+  assert.deepEqual(decides(text)[0], "maket decide --proposal 1 --answer size=200");
+  assert.match(text, /^Structure$/m);
+});
+
+test("an approval without a question has one command to approve", () => {
+  const text = textOf({ ...waiting, decision: { ...waiting.decision!, count: 1, questions: [] } });
+  assert.deepEqual(decides(text), ["maket decide --proposal 1 --approve", "maket decide --proposal 1 --request-changes 'Write here what should change.'"]);
+});
+
+test("a failed task shows its reasons, the tasks that wait for it and the way out", () => {
+  const text = textOf({ ...example("notes-complete.json"), failed: [{ id: "a", title: "Save notes", reasons: ["A test fails:\n[notes.add/1]"], waiting: ["List notes", "Check notes"] }] });
+  assert.match(text, /Failed tasks \(1\)\n- Save notes\n {4}A test fails:\n {4}\[notes\.add\/1\]\n {4}These tasks wait for it: List notes, Check notes\n/);
+  assert.match(text, /the only way out is to delete the run data:\n {2}node \S+ delete-run-data /);
+});
+
+test("a request that has stopped shows the problems and the command for a new request", () => {
+  const steps = waiting.request!.steps.map((s, i) => ({ ...s, state: i === 0 ? "stopped" as const : "next" as const }));
+  const text = textOf({ ...waiting, decision: null, request: { ...waiting.request!, steps, problems: ["system.md: The page is missing"] } });
+  assert.match(text, /Proposal \(stopped\)/);
+  assert.match(text, /Problems of the last attempt:\n {4}system\.md: The page is missing/);
+  assert.match(text, /To send a new request, run:\n {2}node /);
+});

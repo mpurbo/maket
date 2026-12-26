@@ -188,13 +188,13 @@ test("closing is refused when main has commits that the change does not have", a
   const before = git(repo, "rev-parse", "main");
   const refused = await workspace.closeChange();
   assert.ok("problems" in refused);
-  assert.match(refused.problems[0]!.what, /git switch maket\/c1, git merge main, git switch main/);
+  const [sentence, ...commands] = refused.problems[0]!.what.split("\n");
+  assert.match(sentence!, /The main branch has commits that the request does not have\./);
+  assert.deepEqual(commands, [`git -C ${repo} switch maket/c1`, `git -C ${repo} merge main`, `git -C ${repo} switch main`]);
   assert.equal(git(repo, "rev-parse", "main"), before);
 
-  // The advice in the problem works, and the folder of the change then holds both files.
-  git(repo, "switch", "--quiet", "maket/c1");
-  git(repo, "merge", "--quiet", "--no-edit", "main");
-  git(repo, "switch", "--quiet", "main");
+  // The commands work from any folder, and the folder of the request then holds both files.
+  for (const command of commands) execFileSync("sh", ["-c", command], { cwd: "/", stdio: "pipe" });
   assert.ok(existsSync(join(await workspace.changeDir(), "other.ts")));
   assert.ok("commit" in await workspace.closeChange());
   assert.deepEqual([existsSync(join(repo, "a.ts")), existsSync(join(repo, "other.ts"))], [true, true]);

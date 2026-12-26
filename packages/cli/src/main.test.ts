@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { dataHome, ensureToken, projectData } from "./config.ts";
-import { emptyProject, EXAMPLE, finishedProject, folder, MAIN, maket, root, serve, write } from "./project.ts";
+import { commandsIn, emptyProject, EXAMPLE, finishedProject, folder, git, MAIN, maket, root, serve, serveWith, shell, write } from "./project.ts";
 import type { Engine } from "./project.ts";
 
 const engines: Engine[] = [];
@@ -84,10 +84,25 @@ test("`check` does not load the server, so that it also works when the code of t
 // Commands
 
 test("an unknown command, or none, prints the list of commands and exits with 2", async () => {
-  for (const args of [["fly"], [], ["check"], ["answer", "."]]) {
+  // `answer` was a command of milestone 1.
+  for (const args of [["fly"], [], ["check"], ["answer", ".", "question:storage", "In a file"]]) {
     const { code, out } = await maket(root, ...args);
     assert.equal(code, 2, args.join(" "));
-    for (const command of ["maket serve", "maket change", "maket status", "maket answer", "maket trace", "maket check"]) assert.ok(out.includes(command), `${args.join(" ")}: ${command}`);
+    assert.ok(out.includes(`node ${MAIN} <command>`), out);
+    for (const command of ["serve", "request", "status", "decide", "retry", "trace", "check"]) assert.match(out, new RegExp(`^  ${command} <project>`, "m"), args.join(" "));
+  }
+});
+
+test("`decide` with options that don't fit together prints the list of commands and exits with 2", async () => {
+  const { repo, home } = emptyProject();
+  for (const options of [
+    [], ["--proposal", "one"], ["--approve"],
+    ["--proposal", "1", "--approve", "--request-changes", "Use a database."],
+    ["--proposal", "1", "--answer", "storage"],
+    ["--proposal", "1", "--answer", "storage=In memory", "--answer", "storage=In a file"],
+  ]) {
+    const { code, out } = await maket(home, "decide", repo, ...options);
+    assert.equal(code, 2, `${options.join(" ")}\n${out}`);
   }
 });
 
@@ -95,11 +110,11 @@ test("`serve` without a script says that this version needs one", async () => {
   const { repo, home } = emptyProject();
   const { code, out } = await maket(home, "serve", repo);
   assert.equal(code, 2);
-  assert.match(out, /--fake <script>/);
+  assert.match(out, /--simulated-agent <script>/);
 });
 
 test("`serve` refuses a folder that is not a git repository with a branch main", async () => {
-  const { code, out } = await maket(folder("home"), "serve", folder("plain"), "--fake", join(EXAMPLE, "script.ts"));
+  const { code, out } = await maket(folder("home"), "serve", folder("plain"), "--simulated-agent", join(EXAMPLE, "script.ts"));
   assert.equal(code, 1);
   assert.match(out, /git repository/);
 });
@@ -108,15 +123,15 @@ test("a second `serve` for the same project is refused, and the log of the first
   const { repo, home } = emptyProject();
   const engine = await serve(repo, home);
   engines.push(engine);
-  assert.equal((await maket(home, "change", repo, join(EXAMPLE, "request.md"))).code, 0);
+  assert.equal((await maket(home, "request", repo, join(EXAMPLE, "request.md"))).code, 0);
 
   // Once with another port, and once with the port that is in use.
   for (const port of ["0", new URL(engine.url).port]) {
-    const second = await maket(home, "serve", repo, "--port", port, "--fake", join(EXAMPLE, "script.ts"));
+    const second = await maket(home, "serve", repo, "--port", port, "--simulated-agent", join(EXAMPLE, "script.ts"));
     assert.equal(second.code, 1, second.out);
     assert.match(second.out, /Maket already runs for this project/);
   }
-  await until(() => maket(home, "status", repo), (s) => s.out.includes("approval:structure"), "the two items");
+  await until(() => maket(home, "status", repo), (s) => s.out.includes("Action required (2)"), "the decision");
   await engine.stop();
 
   const { log } = await projectData(repo, { MAKET_HOME: home });
@@ -125,7 +140,7 @@ test("a second `serve` for the same project is refused, and the log of the first
   // The first engine has stopped, so the project can be served again.
   const again = await serve(repo, home);
   engines.push(again);
-  assert.match((await maket(home, "status", repo)).out, /approval:structure/);
+  assert.match((await maket(home, "status", repo)).out, /Action required \(2\)/);
 });
 
 test("`serve` on a port that another program uses says so, ends, and leaves the project free", async () => {
@@ -134,7 +149,7 @@ test("`serve` on a port that another program uses says so, ends, and leaves the 
   await once(other, "listening");
   try {
     const port = String((other.address() as AddressInfo).port);
-    const refused = await maket(home, "serve", repo, "--port", port, "--fake", join(EXAMPLE, "script.ts"));
+    const refused = await maket(home, "serve", repo, "--port", port, "--simulated-agent", join(EXAMPLE, "script.ts"));
     assert.equal(refused.code, 1, refused.out);
     assert.match(refused.out, new RegExp(`The port ${port} is in use\\. Choose another one with --port`));
   } finally {
@@ -147,47 +162,137 @@ test("`serve` on a port that another program uses says so, ends, and leaves the 
 
 test("a command that needs the engine says how to start it, when it does not run", async () => {
   const { repo, home } = emptyProject();
-  const { code, out } = await maket(home, "status", repo);
-  assert.equal(code, 1);
-  assert.match(out, /Maket does not run for this project\. Start it with: maket serve/);
+  const never = await maket(home, "status", repo);
+  assert.equal(never.code, 1);
+  assert.match(never.out, /Maket does not run for this project\. Start it with:/);
+  assert.deepEqual(commandsIn(never.out, "serve"), [`node ${MAIN} serve ${repo}`]);
+  assert.match(never.out, /Add --simulated-agent and the path of a script\./);
+
+  const engine = await serve(repo, home);
+  await engine.stop();
+  const later = await maket(home, "status", repo);
+  assert.equal(later.code, 1);
+  assert.deepEqual(commandsIn(later.out, "serve"), [`node ${MAIN} serve ${repo} --simulated-agent ${join(EXAMPLE, "script.ts")} --port 0`]);
+  assert.doesNotMatch(later.out, /Add --simulated-agent/);
 });
 
-test("`change`, `status`, `answer` and `trace` use the engine that `serve` started", async () => {
+/** The text of `status` when it holds these words. */
+const statusWith = async (home: string, repo: string, words: string): Promise<string> =>
+  (await until(() => maket(home, "status", repo), (s) => s.out.includes(words), words)).out;
+
+test("every command in a message runs in a shell, also when the path of the project holds a space and a quote", async () => {
+  const { repo, home } = emptyProject(`it's my "notes"`);
+  const first = await serve(repo, home);
+  engines.push(first);
+  await first.stop();
+
+  const [start] = commandsIn((await maket(home, "status", repo)).out, "serve");
+  const engine = await serveWith(home, start!);
+  engines.push(engine);
+
+  const sent = await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  assert.equal(sent.code, 0, sent.out);
+  const [status] = commandsIn(sent.out, "status");
+  const decisions = async (proposal: number): Promise<string[]> => {
+    const { out } = await until(() => shell(home, status!), (s) => s.out.includes(`Approval of proposal ${proposal}`), `proposal ${proposal}`);
+    return commandsIn(out, "decide");
+  };
+
+  const [approve, inAFile, change, ...more] = await decisions(1);
+  assert.deepEqual(more, []);
+  assert.match(change!, /--request-changes 'Write here what should change\.'$/);
+  const changed = await shell(home, change!);
+  assert.equal(changed.code, 0, changed.out);
+  assert.equal(commandsIn(changed.out, "status")[0], status);
+  await decisions(2);
+  // These belong to the first proposal, which no longer waits.
+  for (const old of [approve!, inAFile!]) assert.equal((await shell(home, old)).code, 1);
+
+  assert.equal((await shell(home, (await decisions(2))[1]!)).code, 0);
+  const last = await shell(home, (await decisions(3))[0]!);
+  assert.equal(last.code, 0, last.out);
+});
+
+test("`status` shows what the Build Dashboard shows, before a request, while a proposal waits and at the end", async () => {
   const { repo, home } = emptyProject();
   const engine = await serve(repo, home);
   engines.push(engine);
+  assert.match(engine.printed(), /Open the Build Dashboard: http:/);
 
   const before = await maket(home, "status", repo);
   assert.equal(before.code, 0, before.out);
-  assert.match(before.out, /No change has been requested yet/);
+  assert.match(before.out, /Simulated agent\. A script returns prepared results/);
+  assert.match(before.out, /No request yet\. Write your request in a file\. Then run:/);
+  assert.deepEqual(commandsIn(before.out, "request"), [`node ${MAIN} request ${repo} request.md`]);
+  assert.doesNotMatch(before.out, /Action required|Temporary solutions|Failed tasks/);
 
-  const sent = await maket(home, "change", repo, join(EXAMPLE, "request.md"));
-  assert.equal(sent.code, 0, sent.out);
-  const again = await maket(home, "change", repo, join(EXAMPLE, "request.md"));
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const again = await maket(home, "request", repo, join(EXAMPLE, "request.md"));
   assert.equal(again.code, 1);
   assert.match(again.out, /Another request is active/);
 
-  const waiting = await until(() => maket(home, "status", repo), (s) => s.out.includes("approval:structure"), "the two items");
-  assert.match(waiting.out, /question:storage: Where should notes be stored\?/);
-  assert.match(waiting.out, /In memory for now \(recommended\), In a file/);
-  assert.match(waiting.out, /Notes service \(service\)/);
-  assert.match(waiting.out, /Add a note: planned/);
-  assert.match(waiting.out, /Command line tool uses Notes API, which Notes service provides/);
-  assert.match(waiting.out, /New part: cli/);
+  const waiting = await statusWith(home, repo, "Action required (2)");
+  assert.match(waiting, /Question about proposal 1: Where should notes be stored\?/);
+  assert.match(waiting, /In memory for now \(recommended\): Notes are lost when the service stops\. This is a temporary solution\./);
+  assert.match(waiting, /In a file: Notes are kept when the service stops\./);
+  assert.match(waiting, /2 new parts, 1 new contract/);
+  assert.match(waiting, /Notes service: New, 2 features/);
+  assert.match(waiting, /Uses: Notes API of Notes service/);
+  // The diagram is part of the approval, and stands there only once.
+  assert.equal(waiting.match(/Notes service: New/g)?.length, 1);
 
-  assert.equal((await maket(home, "answer", repo, "question:storage", "In memory for now")).code, 0);
-  const twice = await maket(home, "answer", repo, "question:storage", "In a file");
-  assert.equal(twice.code, 1);
-  assert.match(twice.out, /already has an answer/);
-  assert.equal((await maket(home, "answer", repo, "approval:structure", "approve")).code, 0);
+  const wrong = await maket(home, "decide", repo, "--proposal", "7", "--answer", "storage=In memory for now", "--approve");
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.out, /proposal 1/i);
+  assert.equal((await maket(home, "decide", repo, "--proposal", "1", "--answer", "storage=In memory for now", "--approve")).code, 0);
 
   const trace = await until(() => maket(home, "trace", repo, "service-notes"), (t) => t.out.includes("The agent builds the task"), "the build of the service");
   assert.match(trace.out, /^Attempt 1: prepare a clean folder\n {2}The folder is ready\n {4}The agent builds the task/);
   assert.match((await maket(home, "trace", repo, "no-such-task")).out, /Nothing has happened to the task no-such-task/);
 
+  const end = await statusWith(home, repo, "Complete. All tasks");
+  assert.match(end, /3 of 3 tasks complete/);
+  assert.match(end, /Where should notes be stored\? In memory for now/);
+  assert.match(end, /Notes service: Temporary solution/);
+  assert.match(end, /Temporary solutions \(1\)/);
+  assert.match(end, /Notes are stored in memory/);
+  assert.equal(commandsIn(end, "request").length, 1);
+  assert.deepEqual(commandsIn(end, "decide"), []);
+  assert.equal((await maket(home, "retry", repo)).code, 1);
+
   await engine.stop();
   assert.equal(engine.child.exitCode, 0);
   assert.equal((await maket(home, "status", repo)).code, 1);
+});
+
+test("the old names `change` and `--fake` still work", async () => {
+  const { repo, home } = emptyProject();
+  engines.push(await serve(repo, home, "--fake"));
+  const sent = await maket(home, "change", repo, join(EXAMPLE, "request.md"));
+  assert.equal(sent.code, 0, sent.out);
+});
+
+test("when main has commits that the request lacks, the printed git commands solve it, and `retry` completes the request", async () => {
+  const { repo, home } = emptyProject("my notes");
+  engines.push(await serve(repo, home));
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const [approve] = commandsIn(await statusWith(home, repo, "Action required (2)"), "decide");
+  assert.equal((await shell(home, approve!)).code, 0);
+  // The branch of the request starts at main when the proposal is saved. A commit after that moment is missing in it.
+  await statusWith(home, repo, "tasks complete");
+  write(repo, "NOTICE.txt", "A file of the owner\n");
+  git(repo, "add", "NOTICE.txt");
+  git(repo, "commit", "--quiet", "-m", "Add a notice");
+
+  const refused = await statusWith(home, repo, "The main branch could not be updated.");
+  assert.match(refused, /Action required \(1\)/);
+  const commands = refused.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("git "));
+  assert.equal(commands.length, 3, refused);
+  for (const command of commands) assert.equal((await shell(home, command)).code, 0, command);
+  const [retry] = commandsIn(refused, "retry");
+  assert.equal((await shell(home, retry!)).code, 0);
+  await statusWith(home, repo, "Complete. All tasks");
+  assert.equal(git(repo, "show", "main:NOTICE.txt"), "A file of the owner");
 });
 
 // Where the data is

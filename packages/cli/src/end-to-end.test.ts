@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, test } from "node:test";
 import { promisify } from "node:util";
-import { EventSchema, HealthSchema, OverviewSchema, TraceLineSchema } from "@maket/contracts";
-import type { Effect, Event, Overview } from "@maket/contracts";
+import { DashboardSchema, EventSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
+import type { Dashboard, Effect, Event } from "@maket/contracts";
 import { projectData } from "./config.ts";
 import { emptyProject, env, EXAMPLE, git, maket, serve } from "./project.ts";
 import type { Engine } from "./project.ts";
@@ -37,7 +37,7 @@ const api = (engine: Engine) => async (method: "GET" | "POST", path: string, bod
   return response.json();
 };
 
-const overviewOf = async (engine: Engine): Promise<Overview> => OverviewSchema.parse(await api(engine)("GET", "/api/overview"));
+const dashboardOf = async (engine: Engine): Promise<Dashboard> => DashboardSchema.parse(await api(engine)("GET", "/api/dashboard"));
 
 const until = async <T>(ask: () => Promise<T>, isDone: (value: T) => boolean, what: string, seconds = 120): Promise<T> => {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await pause(50)) {
@@ -48,14 +48,17 @@ const until = async <T>(ask: () => Promise<T>, isDone: (value: T) => boolean, wh
 };
 
 const sendRequest = (engine: Engine): Promise<unknown> =>
-  api(engine)("POST", "/api/changes", { text: readFileSync(join(EXAMPLE, "request.md"), "utf8") });
+  api(engine)("POST", "/api/requests", { text: readFileSync(join(EXAMPLE, "request.md"), "utf8") });
 
-/** Answers a question with its recommendation, and approves the structure. */
-const answerAll = async (engine: Engine, items: Overview["needsYou"]): Promise<void> => {
-  for (const item of items.filter((i) => i.options.length > 0)) {
-    await api(engine)("POST", `/api/items/${encodeURIComponent(item.id)}`, { answer: item.recommendation ?? "approve" });
-  }
+/** Gives every question its recommended answer, and approves the structure. Does nothing when no proposal waits. */
+const decideAll = async (engine: Engine, { decision }: Dashboard): Promise<void> => {
+  if (decision === null) return;
+  const answers = Object.fromEntries(decision.questions.map((q) => [q.id, q.choices.find((c) => c.isRecommended)!.name]));
+  await api(engine)("POST", "/api/decisions", { proposal: decision.proposal, answers, verdict: decision.approval === null ? null : "approved", text: null });
 };
+
+const isComplete = ({ request }: Dashboard): boolean => request?.steps.at(-1)?.state === "done";
+const hasEnded = (d: Dashboard): boolean => isComplete(d) || d.request?.steps.some((s) => s.state === "stopped") === true;
 
 /** The task of each commit on main that Maket made for a task. */
 const tasksOnMain = (repo: string): string[] =>
@@ -83,21 +86,22 @@ test("the example goes from a request to merged, tested code, through the API on
   const engine = await started(repo, home);
 
   await sendRequest(engine);
-  const waiting = await until(() => overviewOf(engine), (o) => o.needsYou.length === 2, "two items");
-  assert.deepEqual(waiting.needsYou.map((i) => i.id), ["question:storage", "approval:structure"]);
-  assert.equal(waiting.phase, "waiting-for-owner");
-  await answerAll(engine, waiting.needsYou);
-  const overview = await until(() => overviewOf(engine), (o) => o.phase === "closed" || o.phase === "stopped", "the end of the run");
-  assert.equal(overview.phase, "closed");
+  const waiting = await until(() => dashboardOf(engine), (d) => d.decision !== null, "the decision");
+  assert.equal(waiting.decision!.count, 2);
+  assert.deepEqual(waiting.decision!.questions.map((q) => q.id), ["storage"]);
+  assert.equal(waiting.decision!.approval?.counts, "2 new parts, 1 new contract");
+  assert.equal(waiting.structure.shows, "changes");
+  await decideAll(engine, waiting);
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
 
-  const cell = (part: string, f: string) => overview.parts.find((p) => p.id === part)!.features.find((x) => x.id === f)!;
-  assert.deepEqual([cell("service", "notes.add").status, cell("service", "notes.list").status], ["works with a stand-in", "works with a stand-in"]);
-  assert.equal(cell("service", "notes.add").note, "a file store");
-  assert.deepEqual([cell("cli", "notes.add").status, cell("cli", "notes.list").status], ["done", "done"]);
-  assert.deepEqual(overview.needsYou.map((i) => i.id), ["stand-in:memory-store"]);
-  assert.deepEqual(overview.links, [{ contract: "notes-api", title: "Notes API", from: "service", to: "cli" }]);
+  const box = (part: string) => end.structure.boxes.find((b) => b.id === part)!;
+  assert.deepEqual([box("service").words, box("cli").words], ["Temporary solution", "Complete"]);
+  assert.deepEqual(end.temporary.map((t) => t.id), ["memory-store"]);
+  assert.equal(end.decision, null);
+  assert.deepEqual(end.structure.lines.map(({ user, provider, contract }) => ({ user, provider, contract })), [{ user: "cli", provider: "service", contract: "notes-api" }]);
 
-  // The API has no list of tasks. The trace of a task has one line for each attempt.
+  // The trace of a task has one line for each attempt.
   const attempts = async (task: string): Promise<number> =>
     TraceLineSchema.array().parse(await api(engine)("GET", `/api/trace/${task}`)).filter((l) => /^Attempt \d+:/.test(l.text)).length;
   assert.equal(await attempts("cli-notes"), 2);
@@ -160,9 +164,9 @@ test("the run ends closed, with each task merged once, when the engine is killed
   await sendRequest(engine);
   const killed: string[] = [];
   for (const isWanted of moments) {
-    // The owner's answers are needed once, after the first restart.
-    const answering = until(() => overviewOf(engine).catch(() => null), (o) => o === null || o.needsYou.some((i) => i.options.length > 0), "an item")
-      .then((o) => (o === null ? undefined : answerAll(engine, o.needsYou)), () => undefined);
+    // The owner's decision is needed once, after the first restart.
+    const answering = until(() => dashboardOf(engine).catch(() => null), (d) => d === null || d.decision !== null, "a decision")
+      .then((d) => (d === null ? undefined : decideAll(engine, d)), () => undefined);
     killed.push(await killAfter(engine, log, seen, isWanted));
     await answering.catch(() => undefined);
     engine = await started(repo, home);
@@ -170,11 +174,11 @@ test("the run ends closed, with each task merged once, when the engine is killed
   assert.deepEqual(killed.map((id) => id.split(":")[0]), ["shape", "verify", "merge", "close"]);
 
   const last = await until(async () => {
-    const o = await overviewOf(engine);
-    await answerAll(engine, o.needsYou);
-    return o;
-  }, (o) => o.phase === "closed" || o.phase === "stopped", "the end of the run", 240);
-  assert.equal(last.phase, "closed");
+    const d = await dashboardOf(engine);
+    await decideAll(engine, d);
+    return d;
+  }, hasEnded, "the end of the run", 240);
+  assert.ok(isComplete(last), last.request?.now);
   assert.deepEqual(tasksOnMain(repo), ["cli-notes", "e2e-notes", "service-notes"]);
   assert.equal(git(repo, "status", "--porcelain"), "");
   assert.equal(await useNotes(repo), "1 Water the plants\n2 Call Ana\n");
