@@ -15,6 +15,7 @@
     "@maket/scanner-typescript": "workspace:*",
     "@maket/server": "workspace:*",
     "@maket/store-file": "workspace:*",
+    "@maket/views": "workspace:*",
     "@maket/workspace-git": "workspace:*",
     "zod": "^4.6.7"
   }

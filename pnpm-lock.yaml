@@ -120,6 +120,9 @@ importers:
       '@maket/store-file':
         specifier: workspace:*
         version: link:../../adapters/store-file
+      '@maket/views':
+        specifier: workspace:*
+        version: link:../views
       '@maket/workspace-git':
         specifier: workspace:*
         version: link:../../adapters/workspace-git

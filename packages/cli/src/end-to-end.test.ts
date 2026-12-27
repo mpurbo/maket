@@ -3,6 +3,8 @@ import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createInterface } from "node:readline";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -190,7 +192,16 @@ const readLog = (file: string): Event[] => {
 test("the example is built through the adapter of the real agent, also when its plan limit is reached", async () => {
   const { repo, home } = emptyProject();
   const shared = folder("shared");
-  useAgent(home, "example", { sharedFolder: shared });
+  const traced: string[] = [];
+  const receiver = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    traced.push(...[...Buffer.concat(chunks).toString("utf8").matchAll(/"name":"([^"]+)","kind":1/g)].map((m) => m[1]!));
+    res.end();
+  }).listen(0, "127.0.0.1");
+  after(() => receiver.close());
+  await once(receiver, "listening");
+  useAgent(home, "example", { sharedFolder: shared, traceUrl: `http://127.0.0.1:${(receiver.address() as AddressInfo).port}` });
   const engine = await serveAgent(repo, home, { MAKET_AFTER_RESET_MS: "0" });
   engines.push(engine);
   await sendRequest(engine);
@@ -214,6 +225,9 @@ test("the example is built through the adapter of the real agent, also when its 
   assert.deepEqual(["service-notes", "cli-notes", "e2e-notes"].map(attempts), [1, 2, 1]);
   assert.deepEqual(tasksOnMain(repo), ["cli-notes", "e2e-notes", "service-notes"]);
   assert.equal(await useNotes(repo), "1 Water the plants\n2 Call Ana\n");
+  await until(async () => traced, (names) => names.includes("request"), "the trace of the request");
+  assert.deepEqual(["session build", "verify task", "task", "request"].map((name) => traced.filter((t) => t === name).length), [5, 4, 3, 1]);
+  assert.doesNotMatch(engine.printed(), /traces/);
   // The copy in the shared folder is the same code, and works without the project.
   const copy = join(shared, basename(repo));
   assert.ok(end.request!.now.includes(copy), end.request!.now);

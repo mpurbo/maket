@@ -38,7 +38,7 @@ const counted = (harness: Harness): Harness => {
 };
 
 const harnessWith = (model: string): Harness => counted(createClaudeCodeHarness({
-  settings: async () => ({ program: null, sandbox: true, tools: [], hosts: [], models: { build: model }, apiKey: false }),
+  settings: async () => ({ program: null, sandbox: true, tools: [], hosts: [], models: { build: model }, apiKey: false, traceUrl: null }),
   env: process.env,
 }));
 

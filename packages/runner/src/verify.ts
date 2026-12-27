@@ -1,3 +1,4 @@
+import { commandLine } from "@maket/contracts";
 import type { Checks, PartPage, Problem, Task, TestRun, VerifyReport } from "@maket/contracts";
 import { outsidePaths } from "@maket/planning";
 
@@ -23,11 +24,16 @@ export const behavioursIn = (name: string): string[] =>
 /** What a command wrote, short enough for the notes of the next attempt. */
 export const endOf = (output: string): string => (output.trim() === "" ? "It wrote nothing." : output.slice(-MAX_OUTPUT).trim());
 
-/** Why this run of the tests is not a success, or null. */
-export const failureOf = (command: string, run: TestRun): string | null => {
+/** A line that a person can copy into a shell. The command writes its report to a file, as it does for Maket. */
+const howToRepeat = (dir: string, command: string): string =>
+  `\nTo repeat it: ${commandLine("cd", dir)} && ${commandLine("MAKET_REPORT=/tmp/maket-report.xml", "sh", "-c", command)}`;
+
+/** Why this run of the tests is not a success, or null. `dir` is null when the tested files are gone afterwards. */
+export const failureOf = (command: string, run: TestRun, dir: string | null): string | null => {
   const failed = run.tests.filter((t) => !t.passed).map((t) => t.name);
-  if (!run.finished) return `The test command did not finish: ${command}\n${endOf(run.output)}`;
-  return failed.length === 0 ? null : `These tests fail: ${failed.join("; ")}\nThe command was: ${command}\n${endOf(run.output)}`;
+  const repeat = dir === null ? "" : howToRepeat(dir, command);
+  if (!run.finished) return `The test command did not finish: ${command}\n${endOf(run.output)}${repeat}`;
+  return failed.length === 0 ? null : `These tests fail: ${failed.join("; ")}\nThe command was: ${command}\n${endOf(run.output)}${repeat}`;
 };
 
 const testsOf = (run: TestRun, behaviour: string): TestRun["tests"] => run.tests.filter((t) => behavioursIn(t.name).includes(behaviour));
@@ -56,8 +62,8 @@ export const verifyTask = async (i: VerifyInput): Promise<VerifyReport> => {
   const withTests = task.part === null ? null : await testsIn(i.baseWithTestsDir);
 
   const outside = outsidePaths(task, i.changed).map((where) => ({ where, what: "The task changed this file, which is outside its paths" }));
-  const failedCheck = check === null || check.ok ? [] : [{ where: task.id, what: `The check command failed: ${commands.check}\n${endOf(check.output)}` }];
-  const failure = failureOf(commands.test, head);
+  const failedCheck = check === null || check.ok ? [] : [{ where: task.id, what: `The check command failed: ${commands.check}\n${endOf(check.output)}${howToRepeat(i.headDir, commands.check!)}` }];
+  const failure = failureOf(commands.test, head, i.headDir);
   const failedTests = failure === null ? [] : [{ where: task.id, what: failure }];
 
   const missing = task.behaviours

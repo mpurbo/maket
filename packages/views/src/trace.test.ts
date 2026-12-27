@@ -116,3 +116,12 @@ test("a later change that uses the same task id starts again with attempt 1", ()
   const lines = trace(log([0, null, accepted("a")], [0, 1, prepare("a", 1)], [9, null, accepted("a")], [9, 3, prepare("a", 1)]), "a");
   assert.deepEqual(lines.map((l) => l.text.slice(0, 9)), ["Attempt 1", "Attempt 1"]);
 });
+
+test("the trace says how to open the conversation of a session", () => {
+  const lines = trace(log(
+    [0, null, build("a", 1)],
+    [1, 1, { kind: "session-started", effect: "build:a:1", session: "s-1", command: "cd /tmp/a && open s-1" }],
+    [2, 1, { kind: "session-started", effect: "build:a:1", session: "s-2" }],
+  ), "a");
+  assert.deepEqual(lines.map((l) => [l.seq, l.depth, l.text]), [[1, 0, "The agent builds the task"], [2, 1, "To open the conversation: cd /tmp/a && open s-1"]]);
+});

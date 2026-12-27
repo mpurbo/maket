@@ -77,8 +77,7 @@ export const trace = (events: Event[], task: string): TraceLine[] => {
     }
     if (data.kind === "session-held") return data.request.task === task ? add(heldText(data.request), depth) : seen;
     if (data.kind === "harness-waits") return above === undefined ? seen : add(`The agent is not available${data.until === null ? "" : ` until ${data.until}`}: ${data.reason}`, depth);
-    // The history of a task shows how an effect ended.
-    if (data.kind === "session-started") return seen;
+    if (data.kind === "session-started") return above === undefined || data.command === undefined ? seen : add(`To open the conversation: ${data.command}`, depth);
     // The cause of a fact is the request of its effect.
     if ("effect" in data) {
       if (above === undefined) return seen;

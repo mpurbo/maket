@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
 import type { Checks, Task, TestRun } from "@maket/contracts";
 import { behavioursIn, verifyTask } from "./verify.ts";
 
@@ -101,4 +105,23 @@ test("a path outside the task is a problem", async () => {
 test("every problem is reported, not only the first", async () => {
   const found = await problems({ check: false, head: run({}), tests: run({}) }, { changed: ["cli/x.ts"] });
   assert.equal(found.length, 4, found.join("\n"));
+});
+
+test("the command that repeats a failure runs in a shell and fails in the same way", async () => {
+  const root = mkdtempSync(join(tmpdir(), "maket-verify-"));
+  after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, "the owner's folder");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "here.txt"), "It's broken");
+  const command = `cat here.txt; echo "to $(basename "$MAKET_REPORT")"; exit 3`;
+  const repeated = (what: string) => {
+    const line = what.split("\n").at(-1)!;
+    assert.ok(line.startsWith("To repeat it: cd "), what);
+    const { status, stdout } = spawnSync("sh", ["-c", line.replace("To repeat it: ", "")], { cwd: tmpdir(), encoding: "utf8" });
+    return [status, stdout];
+  };
+  const checks: Checks = { run: async () => ({ ok: false, output: "It's broken" }), tests: async () => run({ "old": false }), stopAll: async () => {} };
+  const report = await verifyTask({ task, target: { ...target, commands: { test: command, check: command } }, changed: [], headDir: dir, baseDir: dir, baseWithTestsDir: dir, checks, timeLimitMs: 1000 });
+  const failures = report.problems.map((p) => p.what).filter((w) => /^(The check command failed|These tests fail)/.test(w));
+  assert.deepEqual(failures.map(repeated), [[3, "It's brokento maket-report.xml\n"], [3, "It's brokento maket-report.xml\n"]]);
 });

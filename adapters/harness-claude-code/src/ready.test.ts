@@ -13,7 +13,7 @@ const root = mkdtempSync(join(tmpdir(), "maket-ready-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 const EMAIL = "someone@example.com";
-const plain: ClaudeCodeSettings = { program: process.execPath, sandbox: true, tools: [], hosts: [], models: {}, apiKey: false };
+const plain: ClaudeCodeSettings = { program: process.execPath, sandbox: true, tools: [], hosts: [], models: {}, apiKey: false, traceUrl: null };
 
 /** What check() says about a small program that has this version and this answer to `auth status`. */
 const ask = (o: { version?: string; status?: object; code?: number; settings?: Partial<ClaudeCodeSettings>; env?: Record<string, string>; reach?: () => Promise<boolean> } = {}): Promise<Readiness> => {

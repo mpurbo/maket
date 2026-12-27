@@ -16,6 +16,8 @@ export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Pa
   batteryPercent?: () => Promise<number>;
   /** Where a copy of main goes when a request is complete, or null. It is read each time. */
   sharedFolder?: () => Promise<string | null>;
+  /** The span of the event with the number `seq`, when somebody collects traces. */
+  traceParent?: (change: string, seq: number) => string;
 };
 
 export type Views = { main: Result<Description>; shown: Result<Description>; required: string[] };
@@ -120,6 +122,10 @@ export const createRunner = (o: Options): Runner => {
   const shell: Shell = {
     ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), sharedFolder: o.sharedFolder ?? (async () => null), running: new Set(), signal: stopping.signal,
     state: () => state,
+    traceParent: (effect) => {
+      const seq = requestOf(effect);
+      return o.traceParent === undefined || state.change === null || seq === null ? {} : { traceParent: o.traceParent(state.change.id, seq) };
+    },
     tell: async (p) => void await record(p),
     isOpen: () => lastTurn()?.kind === "proposal-committed",
     required: () => {
@@ -183,8 +189,9 @@ export const createRunner = (o: Options): Runner => {
     return data.map((d, i) => ({ seq: events.length + 1 + i, at, cause, data: d }));
   };
 
-  const causeOf = (data: EventData): number | null =>
-    "effect" in data ? events.findLast((e) => e.data.kind === "effect-requested" && e.data.request.id === data.effect)?.seq ?? null : null;
+  /** The number of the event that requested this effect. */
+  const requestOf = (effect: string): number | null => events.findLast((e) => e.data.kind === "effect-requested" && e.data.request.id === effect)?.seq ?? null;
+  const causeOf = (data: EventData): number | null => ("effect" in data ? requestOf(data.effect) : null);
 
   /** Handles one incoming event: apply, decide, store, start the effects. */
   const handle = async (data: EventData): Promise<Event[]> => {

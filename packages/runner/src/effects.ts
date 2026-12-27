@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
-import type { BuildResult, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
+import type { BuildResult, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
@@ -51,6 +51,8 @@ export type Shell = {
   batteryPercent(): Promise<number>;
   /** Where a copy of main goes when a request is complete, or null. */
   sharedFolder(): Promise<string | null>;
+  /** The span of this effect, when somebody collects traces. */
+  traceParent(effect: string): Pick<SessionRequest, "traceParent">;
   /** Asks the harness of a role whether it is available, and keeps the answer. */
   check(role: Role): Promise<Readiness>;
   /** Aborted when the runner stops. */
@@ -139,7 +141,7 @@ const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
   await files.context(e.id, resume?.message ?? prompt);
   const end = await runSession(s.ports.harness[e.role], {
     id: e.id, role: e.role, task: e.task, attempt: e.attempt, cwd, prompt, canWrite: e.role === "build", timeLimitMs: s.limits.sessionMs,
-    ...(e.budgetUsd === undefined ? {} : { budgetUsd: e.budgetUsd }),
+    ...(e.budgetUsd === undefined ? {} : { budgetUsd: e.budgetUsd }), ...s.traceParent(e.id),
   }, resume, s, ({ session: id, command }) => s.tell({ effect: e.id, kind: "session-started", session: id, ...(command === undefined ? {} : { command }) }));
   await files.result(e.id, end);
   return { effect: e.id, kind: "session-ended", ...end };
@@ -221,8 +223,9 @@ const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
   };
 };
 
-const runTests = async (s: Shell, dir: string, command: string, where: string): Promise<Problem[]> => {
-  const what = failureOf(command, await s.ports.checks.tests({ dir, command, timeLimitMs: s.limits.commandMs }));
+/** `isKept` says whether the files stay in the folder, so that a person can repeat a failure there. */
+const runTests = async (s: Shell, dir: string, command: string, where: string, isKept: boolean): Promise<Problem[]> => {
+  const what = failureOf(command, await s.ports.checks.tests({ dir, command, timeLimitMs: s.limits.commandMs }), isKept ? dir : null);
   return what === null ? [] : [{ where, what }];
 };
 
@@ -233,7 +236,7 @@ const checkMerged = async (s: Shell, dir: string): Promise<Problem[]> => {
   const problems: Problem[] = [];
   // One after the other, because two parts may use the same port or file.
   for (const command of commands) {
-    problems.push(...await runTests(s, dir, command, description.parts.filter((p) => p.commands.test === command).map((p) => p.id).join(", ")));
+    problems.push(...await runTests(s, dir, command, description.parts.filter((p) => p.commands.test === command).map((p) => p.id).join(", "), false));
   }
   return [...problems, ...compareWithCode(description, await s.ports.scanner.scan(dir, description.parts))];
 };
@@ -260,7 +263,7 @@ const copyOfMain = async (s: Shell): Promise<Pick<Extract<Fact, { kind: "change-
 const close = async (s: Shell, e: EffectOf<"close-change">): Promise<Fact> => {
   const { workspace } = s.ports;
   const { endToEnd } = (await descriptionOfChange(s)).system;
-  const problems = endToEnd === null ? [] : await runTests(s, await workspace.changeDir(), endToEnd.commands.test, "end to end");
+  const problems = endToEnd === null ? [] : await runTests(s, await workspace.changeDir(), endToEnd.commands.test, "end to end", true);
   if (problems.length > 0) return { effect: e.id, kind: "close-refused", problems };
   const closed = await workspace.closeChange();
   return "commit" in closed

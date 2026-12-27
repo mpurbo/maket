@@ -12,12 +12,14 @@ import { createRunner } from "@maket/runner";
 import { createTypeScriptScanner } from "@maket/scanner-typescript";
 import { createEventNotifier, startServer } from "@maket/server";
 import { createFileStore } from "@maket/store-file";
+import { traceParent } from "@maket/views";
 import { createGitProject, createGitWorkspace } from "@maket/workspace-git";
 import { closeToOthers, ensureToken, exists, lockProject, PROGRAM, projectData, requireFolder } from "./config.ts";
 import type { Env, LastStart } from "./config.ts";
 import { createComputer } from "./computer.ts";
 import { openRunData } from "./run-data.ts";
 import { readSettings } from "./settings.ts";
+import { startTraces } from "./traces.ts";
 
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
 
@@ -42,9 +44,9 @@ const NOT_LIMITED = "The sandbox is off, so commands of agents can reach everyth
 
 /** The settings of the person in the words of the adapter. */
 const claudeCodeSettings = async (env: Env): Promise<ClaudeCodeSettings> => {
-  const { program, sandbox, tools, hosts, models, apiKey } = await readSettings(env);
+  const { program, sandbox, tools, hosts, models, apiKey, traceUrl } = await readSettings(env);
   const { proposal, ...others } = models;
-  return { program, sandbox, tools, hosts, models: { ...others, ...(proposal === undefined ? {} : { shape: proposal }) }, apiKey };
+  return { program, sandbox, tools, hosts, models: { ...others, ...(proposal === undefined ? {} : { shape: proposal }) }, apiKey, traceUrl };
 };
 
 /** Fails when a person must do something before an agent can start. A service that can't be reached is only waited for. */
@@ -66,7 +68,8 @@ const untilStopped = (): Promise<void> =>
 export const serve = async (o: ServeOptions): Promise<void> => {
   await requireFolder(o.project);
   // Wrong settings are an error now. Later they are not, because the work of hours must not end then.
-  let { batteryPercent } = await readSettings(o.env);
+  const { traceUrl, ...settings } = await readSettings(o.env);
+  let { batteryPercent } = settings;
   const { harness, messages }: Agent = o.script === null ? await claudeCode(o.env) : { harness: createFakeHarness(await stepsOf(o.script)), messages: [] };
   const data = await projectData(o.project, o.env);
   // This fails now when the folder can't be used. It is the first step that writes something.
@@ -82,6 +85,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
     // The workspace must know the request that was open when Maket stopped.
     const change = (await store.read()).reduce((s, e) => apply(s, e.seq, e.data), initial).change?.id;
     const workspace = createGitWorkspace({ repo: o.project, dataDir: data.dir, ...(change === undefined ? {} : { change }) });
+    const id = (await createGitProject(o.project).id()) ?? "";
     const notifications = createEventNotifier();
     // Only for tests.
     const afterResetMs = Number(o.env["MAKET_AFTER_RESET_MS"] ?? NaN);
@@ -99,6 +103,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
         return batteryPercent;
       },
       sharedFolder: async () => (await readSettings(o.env)).sharedFolder,
+      ...(traceUrl === null ? {} : { traceParent: (change: string, seq: number) => traceParent(id, change, seq) }),
     });
     const token = await ensureToken(data.tokenFile);
     // The port is taken before the run continues, so that a port in use stops Maket before it does any work.
@@ -110,6 +115,10 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       throw e;
     });
     cleanUps.push(() => server.close());
+    if (traceUrl !== null) {
+      const traces = startTraces({ url: traceUrl, project: id, runner, print: o.print });
+      cleanUps.push(() => traces.stop());
+    }
     cleanUps.push(() => runner.stop());
     await runner.start();
     await writeFile(data.addressFile, `${server.url}\n`);

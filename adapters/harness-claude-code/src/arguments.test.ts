@@ -10,7 +10,7 @@ const request: SessionRequest = {
   id: "build:a:1", role: "build", task: "a", attempt: 1, cwd: "/tmp/project", prompt: "Build the part that adds notes",
   resultSchema: resultSchemas.build, canWrite: true, timeLimitMs: 1000,
 };
-const plain: ClaudeCodeSettings = { program: null, sandbox: true, tools: [], hosts: [], models: {}, apiKey: false };
+const plain: ClaudeCodeSettings = { program: null, sandbox: true, tools: [], hosts: [], models: {}, apiKey: false, traceUrl: null };
 const after = (args: string[], name: string): string | undefined => args[args.indexOf(name) + 1];
 const sandboxOf = (s: ClaudeCodeSettings) => JSON.parse(after(argumentsFor(request, s, { id, isNew: true }), "--settings")!).sandbox;
 
@@ -81,4 +81,12 @@ test("the environment holds the sign-in, the proxy and the rules for packages, a
   assert.deepEqual([env["npm_config_ignore_scripts"], env["npm_config_registry"], env["DISABLE_AUTOUPDATER"], env["CLAUDE_CODE_MAX_RETRIES"]], ["true", "https://registry.npmjs.org/", "1", "4"]);
   assert.equal(env["TRACEPARENT"], "00-1-2-01");
   assert.ok(!("TRACEPARENT" in environmentFor({}, plain, {})));
+});
+
+test("Claude Code sends its own traces only when the settings name an address for them", () => {
+  const names = ["CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA", "OTEL_TRACES_EXPORTER", "OTEL_EXPORTER_OTLP_PROTOCOL", "OTEL_EXPORTER_OTLP_ENDPOINT"];
+  const env = environmentFor({}, { ...plain, traceUrl: "http://127.0.0.1:4318" }, {});
+  assert.deepEqual(names.map((n) => env[n]), ["1", "1", "otlp", "http/json", "http://127.0.0.1:4318"]);
+  const without = environmentFor(Object.fromEntries(names.map((n) => [n, "x"])), plain, {});
+  assert.deepEqual(names.filter((n) => n in without), []);
 });

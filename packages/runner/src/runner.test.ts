@@ -931,6 +931,8 @@ test("a merge is refused when the tests of any part fail", async () => {
   const refused = runner.events(0).map((e) => e.data).find((d) => d.kind === "merge-refused");
   assert.equal(refused?.problems[0]?.where, "cli");
   assert.match(refused!.problems[0]!.what, /lists[\s\S]*Expected 2 lines/);
+  // The merged files are gone when somebody reads this, so there is nothing to repeat.
+  assert.doesNotMatch(refused!.problems[0]!.what, /To repeat it/);
   assert.equal(phase(runner), "closed");
 });
 
@@ -945,6 +947,7 @@ test("the change is not closed when the end-to-end tests fail", async () => {
   assert.equal(phase(runner), "waiting-for-owner");
   assert.ok(!m.calls.includes("closeChange"));
   assert.match(runner.snapshot().items.at(-1)!.text, /adds/);
+  assert.ok(runner.snapshot().items.at(-1)!.text.includes(`\nTo repeat it: cd ${m.changeDir} && MAKET_REPORT=/tmp/maket-report.xml sh -c `));
 });
 
 test("main is copied to the shared folder when the request is complete, and only when the owner has set one", async () => {
@@ -973,6 +976,20 @@ test("a request is complete also when the copy fails, and the owner reads why", 
     assert.deepEqual([phase(runner), factOf(runner.events(0), "close:1")], ["closed", { kind: "change-closed", effect: "close:1", commit: "main-1", copy: { problem } }]);
     assert.ok(m.notifications.at(-1)!.includes("The request is complete.") && m.notifications.at(-1)!.includes(problem), m.notifications.at(-1));
   }
+});
+
+test("a session gets the span that its request will have", async () => {
+  const m = memory();
+  const runner = runnerFor(m, {}, undefined, { traceParent: (change, seq) => `${change}/${seq}` });
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  const asked = runner.events(0).find((e) => e.data.kind === "effect-requested" && e.data.request.kind === "run-session")!;
+  assert.equal(m.requests[0]!.traceParent, `c1/${asked.seq}`);
+
+  const without = memory();
+  await waiting(without);
+  assert.ok(!("traceParent" in without.requests[0]!));
 });
 
 test("a stand-in for a behaviour that does not exist is a problem of the task", async () => {

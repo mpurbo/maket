@@ -14,7 +14,7 @@ const root = realpathSync(mkdtempSync(join(tmpdir(), "maket-claude-code-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 const REPLAY = fileURLToPath(new URL("./replay.ts", import.meta.url));
-const plain: ClaudeCodeSettings = { program: process.execPath, sandbox: true, tools: [], hosts: [], models: {}, apiKey: false };
+const plain: ClaudeCodeSettings = { program: process.execPath, sandbox: true, tools: [], hosts: [], models: {}, apiKey: false, traceUrl: null };
 const wordSchema = { type: "object", properties: { word: { type: "string" } }, required: ["word"], additionalProperties: false };
 
 const request = (o: Partial<SessionRequest> = {}): SessionRequest => ({

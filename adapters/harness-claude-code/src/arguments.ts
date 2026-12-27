@@ -13,6 +13,8 @@ export type ClaudeCodeSettings = {
   /** A role that is left out uses the default of Claude Code. */
   models: Partial<Record<Role, string>>;
   apiKey: boolean;
+  /** Where Claude Code sends its own traces, or null. */
+  traceUrl: string | null;
 };
 
 const READ = ["Read", "Grep", "Glob"];
@@ -68,6 +70,15 @@ const PASSED_ON = [
   "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS",
 ];
 
+/** Claude Code leaves the texts of prompts and answers out of its traces, unless other variables ask for them. */
+const tracing = (url: string | null): Record<string, string> => (url === null ? {} : {
+  CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+  CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: "1",
+  OTEL_TRACES_EXPORTER: "otlp",
+  OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+  OTEL_EXPORTER_OTLP_ENDPOINT: url,
+});
+
 /** Everything that the program and the commands of its agent see. */
 export const environmentFor = (env: Record<string, string | undefined>, s: ClaudeCodeSettings, r: Pick<SessionRequest, "traceParent">): Record<string, string> => ({
   ...Object.fromEntries([...PASSED_ON, ...(s.apiKey ? ["ANTHROPIC_API_KEY"] : [])].flatMap((name) => (env[name] === undefined ? [] : [[name, env[name]]]))),
@@ -78,5 +89,6 @@ export const environmentFor = (env: Record<string, string | undefined>, s: Claud
   npm_config_registry: "https://registry.npmjs.org/",
   npm_config_cache: join(PACKAGES, "npm"),
   pnpm_config_store_dir: join(PACKAGES, "pnpm"),
+  ...tracing(s.traceUrl),
   ...(r.traceParent === undefined ? {} : { TRACEPARENT: r.traceParent }),
 });
