@@ -1,5 +1,6 @@
 // The Build Dashboard. It draws what GET /api/dashboard gives, and writes every text with textContent.
 import { changesBody, firstButton, limitBody, situationOf } from "./decision.js";
+import { costText, dollars, signInText, timeText, waitText } from "./words.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -83,10 +84,6 @@ const draw = (id, data, make) => {
 
 const STEP_CLASSES = { "done": "past", "current": "now", "next": "", "not needed": "left-out", "stopped": "stopped" };
 
-const dollars = (usd) => usd.toFixed(2);
-
-const costText = ({ usd, limitUsd }) => `Cost: about ${dollars(usd)}${limitUsd === null ? "" : ` of ${dollars(limitUsd)}`} dollars`;
-
 const stepNodes = (request, isWaiting) => h("ol", { class: "steps" }, request.steps.map(({ name, state }) => h(
   "li", { "class": `${STEP_CLASSES[state]}${state === "current" && isWaiting ? " you" : ""}`, "aria-current": state === "current" ? "step" : null },
   name, state === "not needed" ? h("span", { class: "small" }, "Not needed") : null, state === "stopped" ? h("span", { class: "small" }, "Stopped") : null,
@@ -108,7 +105,7 @@ const decidedNodes = (decided) => h("div", { class: "sent" },
     h("li", {}, h("span", { class: "quiet" }, `Proposal ${d.proposal}:`), h("b", {}, d.verdict ?? (d.answers.length === 1 ? "Answer sent" : "Answers sent")), d.text === null ? null : h("span", { class: "words" }, `“${d.text}”`)),
   )));
 
-const requestNodes = ({ request, isWaiting, command: line }) => {
+const requestNodes = ({ request, wait, isWaiting, command: line }) => {
   if (request === null) {
     return h("div", { class: "card" }, h("p", { class: "kind" }, "Request"), h("p", { class: "now-line" }, "No request yet. Write your request in a file. Then run:"), command(line));
   }
@@ -120,7 +117,9 @@ const requestNodes = ({ request, isWaiting, command: line }) => {
     onDemand("full-request", "Show the full request", h("pre", {}, request.text)),
     stepNodes(request, isWaiting),
     h("p", { class: "now-line", role: "status" }, request.now),
+    wait === null ? null : h("p", { class: "notice wait" }, wait),
     request.tasks === null ? null : taskNodes(request.tasks),
+    request.time === null ? null : h("p", { class: "quiet" }, timeText(request.time)),
     request.cost === null ? null : h("p", { class: "quiet" }, costText(request.cost)),
     h("p", { class: "now-more" }, request.action),
     request.problems.length === 0 ? null : h("div", {}, h("p", { class: "quiet" }, "Problems of the last attempt:"), output(request.problems)),
@@ -250,10 +249,10 @@ const actNode = (decision, draft, key, changed) => {
     h("div", { class: "choice" }, first, effect),
     h("div", { class: "choice" }, ask, h("p", { id: "ask-effect" }, "Opens a text field. You describe what should change, and the agent writes a new proposal."))));
 
-  const field = h("textarea", { id: "changes-text", placeholder: "The agent receives this text.", value: draft.text, oninput: () => { draft.text = field.value; changed(); } });
+  const field = h("textarea", { "id": "changes-text", "placeholder": "The agent receives this text.", "aria-describedby": decision.note === null ? null : "changes-note", "value": draft.text, "oninput": () => { draft.text = field.value; changed(); } });
   const sendChanges = button("Send", () => void send("/api/decisions", changesBody(decision, draft.answers, draft.text), key), { "id": "send-changes", "class": "button main", "aria-describedby": "send-effect" });
   const cancel = button("Cancel", () => { draft.isAsking = false; changed(); ask.focus(); }, { id: "cancel-changes" });
-  const form = h("div", {}, h("label", { class: "field", for: "changes-text" }, "What should change?"), field, h("div", { class: "row" }, sendChanges, cancel,
+  const form = h("div", {}, h("label", { class: "field", for: "changes-text" }, "What should change?"), decision.note === null ? null : h("p", { id: "changes-note", class: "quiet" }, decision.note), field, h("div", { class: "row" }, sendChanges, cancel,
     h("span", { id: "send-effect", class: "quiet" }, decision.questions.length === 0
       ? "The agent receives your text and writes a new proposal, and you decide again. Nothing is built before that."
       : "The agent receives your text and the answers that you selected. It writes a new proposal, and you decide again. Nothing is built before that.")));
@@ -402,12 +401,15 @@ const render = (d) => {
   show("purpose", d.purpose);
   show("simulated", d.simulated);
   show("start-notice", d.notice);
+  show("sign-in", signInText(d.signIn));
 
   const { decision, retries, raise, request, structure, commands } = d;
   const isStuck = retries.length > 0 || raise !== null;
   const approves = decision !== null && decision.approval !== null;
   const about = request === null ? null : { id: request.id, title: request.title };
-  draw("request", { request, isWaiting: decision !== null || isStuck, command: commands.request }, requestNodes);
+  // The text depends on the time of now, so it is part of what is compared.
+  const wait = request === null || request.wait === null ? null : waitText(request.wait);
+  draw("request", { request, wait, isWaiting: decision !== null || isStuck, command: commands.request }, requestNodes);
   if (isStuck) draw("action", { retries, raise, request: about, deleteRunData: commands.deleteRunData }, retryNodes);
   else draw("action", decision === null ? null : { decision, structure: approves ? structure : null, request: about }, decisionNodes);
   draw("failed", d.failed.length === 0 ? null : { failed: d.failed, deleteRunData: commands.deleteRunData }, failedNodes);
@@ -503,3 +505,5 @@ notifications.querySelector("button").addEventListener("click", async () => {
 
 void refresh();
 listen();
+// The times and the end of the sign-in change without an event.
+setInterval(refreshSoon, 60_000);

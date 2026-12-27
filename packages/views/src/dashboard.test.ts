@@ -6,7 +6,7 @@ import { approval, inPhase, notes, question, refusedEnd, retry, snapshot, spendi
 import { dashboard } from "./index.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof dashboard>[0]> = {}) =>
-  dashboard({ main: notes, shown: notes, required: [], snapshot: s, isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/my notes", ...o });
+  dashboard({ main: notes, shown: notes, required: [], snapshot: s, isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/my notes", now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o });
 
 test("the dashboard passes its schema in each phase", () => {
   for (const s of [snapshot({ change: null }), waitsFor([question, approval]), refusedEnd("a: b"), ...PhaseSchema.options.map((phase) => inPhase(phase))]) {
@@ -24,6 +24,22 @@ test("the commands are complete, and work with a space in the path", () => {
 test("the line about the simulated agent is there only with a simulated agent", () => {
   assert.equal(view(snapshot()).simulated, "Simulated agent. A script returns prepared results. It does not react to your comments.");
   assert.equal(view(snapshot(), { isSimulated: false }).simulated, null);
+});
+
+test("the note about the simulated agent is shown only with it", () => {
+  const s = waitsFor([approval]);
+  assert.equal(view(s).decision?.note, "This is the simulated agent. Your text is stored, but it does not change the next proposal.");
+  assert.equal(view(s, { isSimulated: false }).decision?.note, null);
+});
+
+test("a sign-in that ends in 6 days is shown as soon, one in 8 days is not", () => {
+  const signIn = (signInEndsAt: string) => view(snapshot(), { readiness: { ready: true, signInEndsAt } }).signIn;
+  for (const [endsAt, isSoon] of [["2027-01-02T10:00:00.000Z", true], ["2027-01-03T10:00:00.000Z", true], ["2027-01-04T10:00:00.000Z", false]] as const) {
+    assert.deepEqual(signIn(endsAt), { endsAt, isSoon });
+  }
+  assert.equal(view(snapshot()).signIn, null);
+  assert.equal(view(snapshot(), { readiness: { ready: true } }).signIn, null);
+  assert.equal(view(snapshot(), { readiness: { ready: false, reason: "x", until: null } }).signIn, null);
 });
 
 test("the notice is shown until the first request", () => {

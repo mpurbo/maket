@@ -191,6 +191,8 @@ export const SnapshotSchema = z.strictObject({
   tokens: z.array(z.strictObject({ role: RoleSchema, task: z.string().nullable(), tokens: z.number() })),
   /** Null when Maket does not wait for the harness. */
   wait: WaitSchema.nullable(),
+  /** Whether something is carried out now, apart from a wait for the harness and a notification. */
+  isWorking: z.boolean(),
   /** What the sessions of the active request reported, an estimate. It is 0 when none reported a cost. */
   cost: z.strictObject({ usd: z.number(), limitUsd: z.number().nullable() }),
 });

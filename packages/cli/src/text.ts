@@ -13,7 +13,38 @@ const withCount = (heading: string, n: number): string => `${heading} (${n})`;
 
 export const dollars = (usd: number): string => usd.toFixed(2);
 
-const costText = ({ usd, limitUsd }: NonNullable<Request["cost"]>): string => `Cost: about ${dollars(usd)}${limitUsd === null ? "" : ` of ${dollars(limitUsd)}`} dollars`;
+// The Build Dashboard shows the same texts. They are in packages/web/public/words.js, and end-to-end.test.ts compares both.
+
+export const costText = ({ usd, limitUsd, isPlan }: NonNullable<Request["cost"]>): string => {
+  const used = `Cost: about ${dollars(usd)}`;
+  if (limitUsd !== null) return `${used} of ${dollars(limitUsd)} dollars`;
+  return `${used} dollars${isPlan ? " at list prices, covered by your plan" : ""}`;
+};
+
+const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+const duration = (ms: number): string => {
+  const all = Math.floor(ms / 60_000);
+  const [hours, minutes] = [Math.floor(all / 60), all % 60];
+  if (all === 0) return "less than a minute";
+  return [...(hours === 0 ? [] : [count(hours, "hour")]), ...(minutes === 0 ? [] : [count(minutes, "minute")])].join(" ");
+};
+
+export const timeText = ({ workedMs, stoodStillMs }: NonNullable<Request["time"]>): string =>
+  `Time: worked for ${duration(workedMs)}${stoodStillMs < 60_000 ? "" : `, stood still for ${duration(stoodStillMs)}`}`;
+
+/** The wait, and when its end is expected. An end that has passed is left out, because the next try comes soon. */
+export const waitText = ({ text, until }: NonNullable<Request["wait"]>, now = new Date()): string => {
+  if (until === null) return text;
+  const end = new Date(until);
+  if (!(end > now)) return text;
+  const time = end.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const day = end.toDateString() === now.toDateString() ? "" : `on ${end.toLocaleDateString("en-GB", { day: "numeric", month: "long" })} `;
+  return `${text} This is expected ${day}at ${time}.`;
+};
+
+export const signInText = (signIn: Dashboard["signIn"]): string | null => (signIn === null || !signIn.isSoon ? null
+  : `The sign-in of the agent ends on ${new Date(signIn.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Sign in again in the account where Maket runs.`);
 
 const STATES: Record<Request["steps"][number]["state"], string> = {
   "done": "done", "current": "now", "next": "", "not needed": "not needed", "stopped": "stopped",
@@ -27,11 +58,13 @@ const requestLines = ({ request, commands }: Dashboard): string[] => {
     `Request: ${request.title}`,
     `  ${request.steps.map((s) => (STATES[s.state] === "" ? s.name : `${s.name} (${STATES[s.state]})`)).join(" > ")}`,
     `  ${request.now}`,
+    ...(request.wait === null ? [] : [indent(waitText(request.wait))]),
     ...(tasks === null ? [] : [`  ${tasks.complete} of ${tasks.all} tasks complete`]),
     ...(tasks?.current ?? []).flatMap((t) => [
       `  - ${t.title}, attempt ${t.attempt} of ${t.attempts}`,
       ...(t.reasons.length === 0 ? [] : ["    Why the last attempt failed:", ...t.reasons.map((r) => indent(r, "      "))]),
     ]),
+    ...(request.time === null ? [] : [`  ${timeText(request.time)}`]),
     ...(request.cost === null ? [] : [`  ${costText(request.cost)}`]),
     indent(request.action),
     ...(request.problems.length === 0 ? [] : ["  Problems of the last attempt:", ...request.problems.map((p) => indent(p, "    "))]),
@@ -54,7 +87,7 @@ const boxLines = (b: Box): string[] => [
 ];
 
 /** One command for the recommended answers, one for each other choice, and one for "Request changes". */
-const decideLines = ({ request, proposal, questions, approval }: Decision, command: Command): string[] => {
+const decideLines = ({ request, proposal, questions, approval, note }: Decision, command: Command): string[] => {
   const decide = (...options: string[]): string => indent(command("decide", "--request", request, "--proposal", String(proposal), ...options), "    ");
   const chosen = questions.map((q) => ({ id: q.id, name: (q.choices.find((c) => c.isRecommended) ?? q.choices[0])?.name ?? "" }));
   const answers = (list: typeof chosen): string[] => list.flatMap((a) => ["--answer", `${a.id}=${a.name}`]);
@@ -73,6 +106,7 @@ const decideLines = ({ request, proposal, questions, approval }: Decision, comma
       decide(...answers(chosen.map((a) => (a.id === other.id ? other : a)))),
     ]),
     "  Request changes. The agent receives your text and writes a new proposal, and you decide again.",
+    ...(note === null ? [] : [`  ${note}`]),
     decide("--request-changes", "Write here what should change."),
   ];
 };
@@ -151,7 +185,7 @@ const temporaryLines = ({ temporary }: Dashboard): string[] => [
 /** What the Build Dashboard shows, in the same order, as text for a terminal. A section without content is left out. */
 export const dashboardText = (d: Dashboard, command: Command): string => {
   const sections: string[][] = [
-    [d.purpose === "" ? d.title : `${d.title}: ${d.purpose}`, ...(d.simulated === null ? [] : [d.simulated]), ...(d.notice === null ? [] : [d.notice])],
+    [d.purpose === "" ? d.title : `${d.title}: ${d.purpose}`, ...(d.simulated === null ? [] : [d.simulated]), ...(d.notice === null ? [] : [d.notice]), ...[signInText(d.signIn)].filter((t) => t !== null)],
     requestLines(d),
     d.decision === null ? [] : decisionLines(d, d.decision, command),
     d.retries.length === 0 && d.raise === null ? [] : retryLines(d, command),

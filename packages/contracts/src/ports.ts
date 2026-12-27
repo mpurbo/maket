@@ -7,7 +7,8 @@ export const CapabilitiesSchema = z.strictObject({ schema: z.boolean(), sandbox:
 export type Capabilities = z.infer<typeof CapabilitiesSchema>;
 
 export const ReadinessSchema = z.discriminatedUnion("ready", [
-  z.strictObject({ ready: z.literal(true), signInEndsAt: z.string().exactOptional() }),
+  /** `isPlan` is true when a plan covers the sessions, so that they cost nothing more. */
+  z.strictObject({ ready: z.literal(true), signInEndsAt: z.string().exactOptional(), isPlan: z.boolean().exactOptional() }),
   z.strictObject({ ready: z.literal(false), reason: z.string(), until: z.string().nullable(), cause: CauseSchema.exactOptional() }),
 ]);
 export type Readiness = z.infer<typeof ReadinessSchema>;

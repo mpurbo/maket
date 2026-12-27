@@ -137,12 +137,13 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
   const commandAnswer = (sent: Awaited<ReturnType<Runner["send"]>>): Answer => (sent.ok ? done : json(409, { reason: sent.reason }));
 
   const currentDashboard = async (): Promise<Dashboard> => {
-    // Both are asked in the same moment, so that the description belongs to the state.
-    const [reading, snapshot] = [runner.views(), runner.snapshot()];
+    // All are asked in the same moment, so that the description belongs to the state.
+    const [reading, snapshot, events] = [runner.views(), runner.snapshot(), runner.events(0)];
     const { main, shown: description, required } = await reading;
     return dashboard({
       main: main.ok ? main.value : null, shown: shown(description), required, snapshot,
       isSimulated: o.isSimulated, notice: o.notice, program: o.program, project: o.project,
+      now: new Date().toISOString(), events, readiness: runner.readiness(),
     });
   };
 

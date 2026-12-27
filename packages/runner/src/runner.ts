@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseDescription } from "@maket/description";
-import type { Command, Description, Effect, Event, EventData, Fact, Progress, Result, RunNote, Snapshot } from "@maket/contracts";
+import type { Command, Description, Effect, Event, EventData, Fact, Progress, Readiness, Result, Role, RunNote, Snapshot } from "@maket/contracts";
 import { apply, decide, initial, pending, sessionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { createAwake } from "./awake.ts";
@@ -27,6 +27,8 @@ export interface Runner {
   idle(): Promise<void>;
   send(c: Command): Promise<{ ok: true } | { ok: false; reason: string }>;
   snapshot(): Snapshot;
+  /** What the agent last said about itself: at the start, every hour, and in each wait for it. Null before the first answer. */
+  readiness(): Readiness | null;
   /** The events whose `seq` is greater than `after`. */
   events(after: number): Event[];
   /**
@@ -37,7 +39,7 @@ export interface Runner {
   subscribe(f: (e: Event) => void): () => void;
 }
 
-const defaults: Limits = { sessionMs: 45 * 60_000, commandMs: 10 * 60_000, readyDelaysMs: [5_000, 15_000, 60_000, 300_000], limitDelayMs: 15 * 60_000, afterResetMs: 60_000, clockMs: 60_000, tickMs: 1000, gapMs: 30_000 };
+const defaults: Limits = { sessionMs: 45 * 60_000, commandMs: 10 * 60_000, readyDelaysMs: [5_000, 15_000, 60_000, 300_000], limitDelayMs: 15 * 60_000, afterResetMs: 60_000, clockMs: 60_000, tickMs: 1000, gapMs: 30_000, readinessMs: 60 * 60_000 };
 const BATTERY_PERCENT = 20;
 
 /** How long stopping waits for the sessions to end. */
@@ -99,8 +101,22 @@ export const createRunner = (o: Options): Runner => {
     onSleep: (from, until) => note({ kind: "slept", from: new Date(from).toISOString(), until: new Date(until).toISOString() }),
   });
 
+  let readiness: Readiness | null = null;
+  const check = async (role: Role): Promise<Readiness> => {
+    // A check that can't be made means that the harness is not ready.
+    readiness = await ports.harness[role].check().catch((e: unknown): Readiness => ({ ready: false, reason: messageOf(e), until: null }));
+    return readiness;
+  };
+  /** The agents that build do most of the work, so they are the ones that are asked. */
+  const askNowAndThen = async (): Promise<void> => {
+    while (!stopping.signal.aborted) {
+      await check("build");
+      await sleep(limits.readinessMs, undefined, { signal: stopping.signal, ref: false });
+    }
+  };
+
   const shell: Shell = {
-    ports, repo, limits, now: o.now, awake, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), running: new Set(), signal: stopping.signal,
+    ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), running: new Set(), signal: stopping.signal,
     state: () => state,
     tell: async (p) => void await record(p),
     isOpen: () => lastTurn()?.kind === "proposal-committed",
@@ -211,6 +227,8 @@ export const createRunner = (o: Options): Runner => {
     halted = null;
     updateAwake();
     note({ kind: "maket-started" });
+    // Stopping ends the wait between two questions.
+    void askNowAndThen().catch(() => {});
     // The process of a session is gone. Every other effect can be carried out again.
     for (const effect of pending(state)) {
       if (effect.kind !== "run-session") launch(effect);
@@ -251,6 +269,7 @@ export const createRunner = (o: Options): Runner => {
       }
     },
     snapshot: () => snapshot(state),
+    readiness: () => readiness,
     events: (after) => events.slice(Math.max(0, after)),
     views: async () => {
       // The state of this moment, also when it changes while the files are read.

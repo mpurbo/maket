@@ -51,6 +51,8 @@ h4 { margin: 0 0 .15rem; color: var(--quiet); font-size: .82rem; font-weight: 60
 .notice { margin-bottom: .9rem; padding: .7rem 1rem; border-left: 4px solid var(--accent); border-radius: .2rem; background: var(--accent-soft); overflow-wrap: anywhere; }
 .problem { margin-top: .9rem; padding: .7rem 1rem; border-left: 4px solid var(--bad-line); border-radius: .2rem; background: var(--bad-bg); color: var(--bad); white-space: pre-wrap; }
 header .notice { margin: .9rem 0 0; }
+.wait { margin: .5rem 0 .7rem; }
+#changes-note { margin: 0 0 .5rem; }
 footer { margin-top: 3rem; }
 footer .quiet { margin: .5rem 0 0; font-size: .875rem; }
 

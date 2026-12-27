@@ -536,6 +536,33 @@ test("sleep and a new start are in the log while a request is open, and sleep do
   await next.stop();
 });
 
+test("the last answer of the agent about itself is kept, also from a wait, and it is asked again after a time", async () => {
+  let [asked, isReady] = [0, true];
+  const check: Check = async () => {
+    asked += 1;
+    if (!isReady) throw new Error("It crashed");
+    return { ready: true, signInEndsAt: `${asked}` };
+  };
+  const m = memory({ ports: ({ ports: { harness } }) => ({ harness: { ...harness, build: { ...harness.build, check } } }) });
+  const runner = runnerFor(m, { readinessMs: 20 });
+  assert.equal(runner.readiness(), null);
+  await runner.start();
+  await until(() => runner.readiness() !== null);
+  assert.deepEqual(runner.readiness(), { ready: true, signInEndsAt: "1" });
+  await until(() => asked >= 3);
+  isReady = false;
+  await until(() => runner.readiness()?.ready === false);
+  assert.deepEqual(runner.readiness(), { ready: false, reason: "It crashed", until: null });
+  await runner.stop();
+  const before = asked;
+  await new Promise((done) => setTimeout(done, 60));
+  assert.equal(asked, before);
+
+  const waited = waitingFor({ cause: "network", reason: "The network was lost" }, [{ ready: true, signInEndsAt: "plan" }]);
+  const other = await complete(waited);
+  assert.deepEqual(other.readiness(), { ready: true, signInEndsAt: "plan" });
+});
+
 test("only a build session may write, and each session works in the right folder", async () => {
   const m = memory({ answer: answers() });
   m.ports = {

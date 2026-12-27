@@ -5,7 +5,9 @@ import { EXTERNAL } from "./structure.ts";
 
 type Decision = NonNullable<Dashboard["decision"]>;
 type Approval = NonNullable<Decision["approval"]>;
-type Input = { main: Description | null; shown: Description; snapshot: Snapshot };
+type Input = { main: Description | null; shown: Description; snapshot: Snapshot; isSimulated: boolean };
+
+const SIMULATED = "This is the simulated agent. Your text is stored, but it does not change the next proposal.";
 
 /** The words for each kind of change, in the order in which they are counted. */
 const COUNTS: [StructuralChange["kind"], string][] = [
@@ -68,5 +70,6 @@ export const decisionView = (i: Input): Dashboard["decision"] => {
     kept: snapshot.items.flatMap((item) => (item.kept === undefined ? [] : [{ question: item.text, choice: item.kept }])),
     questions: items.filter((item) => item.kind === "question").map(questionOf),
     approval: items.some((item) => item.kind === "approval") ? approvalOf(i) : null,
+    note: i.isSimulated ? SIMULATED : null,
   };
 };

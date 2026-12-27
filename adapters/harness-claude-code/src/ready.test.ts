@@ -35,8 +35,10 @@ const reasonOf = async (answer: Promise<Readiness>): Promise<string> => {
 };
 
 test("a program that is installed, new enough, signed in and has a network is ready until its sign-in ends", async () => {
-  assert.deepEqual(await ask(), { ready: true, signInEndsAt: "2027-01-08T00:56:10.842Z" });
-  assert.deepEqual(await ask({ status: { loginExpiresAt: null } }), { ready: true });
+  assert.deepEqual(await ask(), { ready: true, signInEndsAt: "2027-01-08T00:56:10.842Z", isPlan: true });
+  assert.deepEqual(await ask({ status: { loginExpiresAt: null } }), { ready: true, isPlan: true });
+  // What another way to sign in costs is not known.
+  assert.deepEqual(await ask({ status: { loginExpiresAt: null, authMethod: "console" } }), { ready: true });
 });
 
 test("a missing program is named", async () => {

@@ -3,6 +3,7 @@
   "purpose": "Save short notes and list them from the terminal.",
   "simulated": "Simulated agent. A script returns prepared results. It does not react to your comments.",
   "notice": null,
+  "signIn": null,
   "request": {
     "id": "20261226121809-1",
     "title": "Save short notes from the terminal and list them later.",
@@ -34,6 +35,11 @@
     "tasks": null,
     "decided": [],
     "cost": null,
+    "wait": null,
+    "time": {
+      "workedMs": 420000,
+      "stoodStillMs": 180000
+    },
     "problems": []
   },
   "decision": {
@@ -66,7 +72,8 @@
       "counts": "2 new parts, 1 new contract",
       "decisions": [],
       "breaks": []
-    }
+    },
+    "note": "This is the simulated agent. Your text is stored, but it does not change the next proposal."
   },
   "retries": [],
   "raise": null,

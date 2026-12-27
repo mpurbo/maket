@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Snapshot } from "@maket/contracts";
-import { answered, approval, decided, inPhase, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
+import type { Cause, Readiness, Snapshot } from "@maket/contracts";
+import { answered, approval, decided, inPhase, log, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
 import { requestView } from "./request.ts";
 
-const view = (s: Snapshot) => requestView(s)!;
+const view = (s: Snapshot, o: Partial<Parameters<typeof requestView>[1]> = {}) => requestView(s, { now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o })!;
 /** The states of the five steps, each with its first letter: done, current, next, stopped, or - for "not needed". */
 const steps = (s: Snapshot): string => view(s).steps.map((x) => (x.state === "not needed" ? "-" : x.state[0]!)).join("");
 const approved = [decided({ verdict: "approved" })];
@@ -50,10 +50,45 @@ test("each moment of a request says who acts, whether the owner must act, and wh
 
 test("the cost is there only when a session reported one", () => {
   assert.equal(view(inPhase("building", { cost: { usd: 0, limitUsd: 20 } })).cost, null);
-  assert.deepEqual(view(inPhase("building", { cost: { usd: 3.2, limitUsd: null } })).cost, { usd: 3.2, limitUsd: null });
+  assert.deepEqual(view(inPhase("building", { cost: { usd: 3.2, limitUsd: null } })).cost, { usd: 3.2, limitUsd: null, isPlan: false });
 });
 
-test("no request gives nothing", () => assert.equal(requestView(snapshot({ change: null })), null));
+test("the cost says when a plan covers it", () => {
+  const s = inPhase("building", { cost: { usd: 3.2, limitUsd: null } });
+  const isPlan = (readiness: Readiness): boolean | undefined => view(s, { readiness }).cost?.isPlan;
+  assert.deepEqual([isPlan({ ready: true, isPlan: true }), isPlan({ ready: true }), isPlan({ ready: false, reason: "x", until: null })], [true, false, false]);
+});
+
+const waits = (cause: Cause, o: Partial<Snapshot> = {}): Snapshot =>
+  inPhase("building", { tasks: [task("a", [], "building")], wait: { cause, reason: "Nobody is signed in.", until: null }, isWorking: false, ...o });
+
+const texts: [Cause, string, string][] = [   // cause, text, action
+  ["limit", "Maket waits, because the usage limit of your plan is reached. It continues by itself.", "No action is required."],
+  ["network", "Maket waits, because the service of the agent can't be reached. It continues by itself.", "No action is required."],
+  ["battery", "Maket waits, because the battery is low. It continues when the Mac has power.", "No action is required."],
+  ["harness", "Maket waits, because the agent can't be started. Reason: Nobody is signed in.", "Action is required."],
+];
+for (const [cause, text, action] of texts) {
+  test(`a wait with the cause ${cause} is explained`, () => {
+    const { wait, now, action: asks } = view(waits(cause));
+    assert.deepEqual([wait, now, asks], [{ text, until: null }, "No agent works now.", action]);
+  });
+}
+
+test("a wait says until when, and tasks that still work are shown too", () => {
+  const until = "2026-12-27T12:00:00.000Z";
+  const { wait, now } = view(waits("limit", { isWorking: true, wait: { cause: "limit", reason: "x", until } }));
+  assert.deepEqual([wait?.until, now], [until, "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass."]);
+  assert.equal(view(inPhase("building")).wait, null);
+});
+
+test("the time of the request counts full minutes, so that the page changes only when a person can see it", () => {
+  const events = log([0, null, { kind: "change-requested", change: "c1", text: "x", by: "owner" }]);
+  assert.deepEqual(view(inPhase("shaping"), { events, now: "2026-12-24T10:02:59.000Z" }).time, { workedMs: 120_000, stoodStillMs: 0 });
+  assert.equal(view(inPhase("shaping")).time, null);
+});
+
+test("no request gives nothing", () => assert.equal(view(snapshot({ change: null })), null));
 
 test("the title is the first line of the request, and the text is complete", () => {
   assert.deepEqual([view(inPhase("shaping")).id, view(inPhase("shaping")).title, view(inPhase("shaping")).text], ["c1", "Save notes", "Save notes\n\nMore words"]);

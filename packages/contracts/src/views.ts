@@ -34,8 +34,8 @@ const StepSchema = z.strictObject({
   name: z.enum(["Proposal", "Your decision", "Plan", "Build", "Complete"]),
   state: z.enum(["done", "current", "next", "not needed", "stopped"]),
 });
-/** What the agents have used, estimated from list prices, and the limit. */
-const CostSchema = z.strictObject({ usd: z.number(), limitUsd: z.number().nullable() });
+/** What the agents have used, estimated from list prices, and the limit. With `isPlan`, a plan covers it. */
+const CostSchema = z.strictObject({ usd: z.number(), limitUsd: z.number().nullable(), isPlan: z.boolean() });
 const KeptAnswerSchema = z.strictObject({ question: z.string(), choice: z.string() });
 
 /** Everything that the Build Dashboard shows, and that `status` prints. */
@@ -44,6 +44,8 @@ export const DashboardSchema = z.strictObject({
   purpose: z.string(),
   simulated: z.string().nullable(),
   notice: z.string().nullable(),
+  /** The end of the sign-in of the agent, when it is known. */
+  signIn: z.strictObject({ endsAt: z.string(), isSoon: z.boolean() }).nullable(),
   request: z.strictObject({
     id: z.string(),
     /** The first line of the request. */
@@ -61,6 +63,10 @@ export const DashboardSchema = z.strictObject({
     decided: z.array(z.strictObject({ proposal: z.int(), answers: z.array(KeptAnswerSchema), verdict: z.string().nullable(), text: z.string().nullable() })),
     /** Null when no agent has reported a cost. */
     cost: CostSchema.nullable(),
+    /** Why no new agent can start now, and when this is expected to end, if that is known. */
+    wait: z.strictObject({ text: z.string(), until: z.string().nullable() }).nullable(),
+    /** Full minutes. The time stands still while Maket waits for the owner or for the agent, sleeps, or does not run. */
+    time: z.strictObject({ workedMs: z.number(), stoodStillMs: z.number() }).nullable(),
     /** The problems of the last attempt, when the request has stopped. */
     problems: z.array(z.string()),
   }).nullable(),
@@ -84,6 +90,8 @@ export const DashboardSchema = z.strictObject({
       decisions: z.array(z.strictObject({ title: z.string(), text: z.string() })),
       breaks: z.array(z.strictObject({ contract: z.string(), users: z.array(z.string()) })),
     }).nullable(),
+    /** What to know before a text is sent. */
+    note: z.string().nullable(),
   }).nullable(),
   /** What waits until the owner says "try again". `effect` says what happens then. */
   retries: z.array(z.strictObject({

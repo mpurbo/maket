@@ -34,11 +34,14 @@ const isOlder = (version: string, than: string): boolean => {
 /** The cause `harness` needs a person. A lost network ends by itself. */
 const notReady = (reason: string, cause: "harness" | "network" = "harness"): Readiness => ({ ready: false, reason, until: null, cause });
 
-/** The end of the sign-in from the answer of `auth status`, or null when nobody is signed in. Nothing else of the answer is used, because it holds an email address. */
-const signInOf = (out: string): { endsAt: string | null } | null => {
+/** The way to sign in that belongs to a plan. */
+const PLAN = "claude.ai";
+
+/** The end of the sign-in and its kind from the answer of `auth status`, or null when nobody is signed in. Nothing else of the answer is used, because it holds an email address. */
+const signInOf = (out: string): { endsAt: string | null; isPlan: boolean } | null => {
   try {
-    const { loggedIn, loginExpiresAt } = JSON.parse(out) as { loggedIn?: unknown; loginExpiresAt?: unknown };
-    return loggedIn === true ? { endsAt: typeof loginExpiresAt === "string" ? loginExpiresAt : null } : null;
+    const { loggedIn, loginExpiresAt, authMethod } = JSON.parse(out) as { loggedIn?: unknown; loginExpiresAt?: unknown; authMethod?: unknown };
+    return loggedIn === true ? { endsAt: typeof loginExpiresAt === "string" ? loginExpiresAt : null, isPlan: authMethod === PLAN } : null;
   } catch {
     return null;
   }
@@ -57,15 +60,14 @@ export const readiness = async ({ settings, env: all, reach, programArgs = [] }:
   if (version === undefined) return notReady('Claude Code is not installed, or the setting "program" is wrong.');
   if (isOlder(version, OLDEST)) return notReady(`Claude Code has the version ${version}. Maket needs ${OLDEST} or later.`);
 
-  let endsAt: string | null = null;
+  let signIn: ReturnType<typeof signInOf> = null;
   if (settings.apiKey) {
     if ((env["ANTHROPIC_API_KEY"] ?? "") === "") return notReady("The settings ask for an API key, but ANTHROPIC_API_KEY is not set.");
   } else {
-    const signIn = signInOf((await outputOf(file, [...programArgs, "auth", "status"], env, PROGRAM_MS))?.out ?? "");
+    signIn = signInOf((await outputOf(file, [...programArgs, "auth", "status"], env, PROGRAM_MS))?.out ?? "");
     if (signIn === null) return notReady("Claude Code is not signed in. Start claude in this account and sign in.");
-    endsAt = signIn.endsAt;
   }
 
   if (!(await isReached(reach ?? (() => answers(SERVICE, all))))) return notReady("The service of Claude Code can't be reached.", "network");
-  return { ready: true, ...(endsAt === null ? {} : { signInEndsAt: endsAt }) };
+  return { ready: true, ...(signIn === null || signIn.endsAt === null ? {} : { signInEndsAt: signIn.endsAt }), ...(signIn?.isPlan === true ? { isPlan: true } : {}) };
 };

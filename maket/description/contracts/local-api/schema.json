@@ -20,6 +20,29 @@
         "null"
       ]
     },
+    "signIn": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "endsAt": {
+              "type": "string"
+            },
+            "isSoon": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "endsAt",
+            "isSoon"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "request": {
       "anyOf": [
         {
@@ -199,11 +222,64 @@
                         "number",
                         "null"
                       ]
+                    },
+                    "isPlan": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "usd",
-                    "limitUsd"
+                    "limitUsd",
+                    "isPlan"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "wait": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "until": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "until"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "time": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "workedMs": {
+                      "type": "number"
+                    },
+                    "stoodStillMs": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "workedMs",
+                    "stoodStillMs"
                   ],
                   "additionalProperties": false
                 },
@@ -229,6 +305,8 @@
             "tasks",
             "decided",
             "cost",
+            "wait",
+            "time",
             "problems"
           ],
           "additionalProperties": false
@@ -402,6 +480,12 @@
                   "type": "null"
                 }
               ]
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -411,7 +495,8 @@
             "reason",
             "kept",
             "questions",
-            "approval"
+            "approval",
+            "note"
           ],
           "additionalProperties": false
         },
@@ -838,6 +923,7 @@
     "purpose",
     "simulated",
     "notice",
+    "signIn",
     "request",
     "decision",
     "retries",

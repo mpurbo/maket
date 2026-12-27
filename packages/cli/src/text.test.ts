@@ -57,9 +57,26 @@ test("a spending limit that is reached shows what was used, and complete command
 
 test("the cost stands below the progress, with the limit when there is one", () => {
   const complete = example("notes-complete.json");
-  const withCost = (cost: { usd: number; limitUsd: number | null }): string => textOf({ ...complete, request: { ...complete.request!, cost } });
-  assert.match(withCost({ usd: 3.2, limitUsd: 20 }), /\n {2}Cost: about 3\.20 of 20\.00 dollars\n/);
-  assert.match(withCost({ usd: 3.2, limitUsd: null }), /\n {2}Cost: about 3\.20 dollars\n/);
+  const withCost = (cost: { usd: number; limitUsd: number | null; isPlan: boolean }): string => textOf({ ...complete, request: { ...complete.request!, cost } });
+  assert.match(withCost({ usd: 3.2, limitUsd: 20, isPlan: false }), /\n {2}Cost: about 3\.20 of 20\.00 dollars\n/);
+  assert.match(withCost({ usd: 3.2, limitUsd: null, isPlan: false }), /\n {2}Cost: about 3\.20 dollars\n/);
+});
+
+test("a wait, the time and the end of the sign-in are shown, each on its own line", () => {
+  const complete = example("notes-complete.json");
+  const wait = { text: "Maket waits, because the usage limit of your plan is reached. It continues by itself.", until: null };
+  const text = textOf({ ...complete, signIn: { endsAt: "2027-01-02T12:00:00.000Z", isSoon: true }, request: { ...complete.request!, wait, time: { workedMs: 3_600_000, stoodStillMs: 60_000 } } });
+  assert.match(text, /\nThe sign-in of the agent ends on 2 January 2027\. Sign in again/);
+  assert.match(text, /\n {2}Maket waits, because the usage limit of your plan is reached\. It continues by itself\.\n/);
+  assert.match(text, /\n {2}Time: worked for 1 hour, stood still for 1 minute\n/);
+});
+
+test("the note about the simulated agent stands with the command that sends a text", () => {
+  const waiting = example("notes-waiting.json");
+  const note = "This is the simulated agent. Your text is stored, but it does not change the next proposal.";
+  const lines = textOf({ ...waiting, decision: { ...waiting.decision!, note } }).split("\n");
+  assert.match(lines[lines.indexOf(`  ${note}`) - 1]!, /^ {2}Request changes\./);
+  assert.ok(!textOf({ ...waiting, decision: { ...waiting.decision!, note: null } }).includes(note));
 });
 
 test("a failed task shows its reasons, the tasks that wait for it and the way out", () => {

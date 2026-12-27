@@ -8,8 +8,6 @@ The name is Indonesian for an architect's scale model.
 
 **Milestone 2** is in work. One run goes from a request to tested code in the main branch of your project. The agent is Claude Code, or a simulated agent that returns prepared results from a script.
 
-These things are not ready yet: the Build Dashboard does not show that Maket waits for the plan limit, the network or a sign-in. The command `trace` shows it.
-
 - Design: [docs/superpowers/specs/2026-12-24-maket-design.md](docs/superpowers/specs/2026-12-24-maket-design.md)
 - Maket's description of itself: [maket/description/system.md](maket/description/system.md)
 - The terms that Maket uses: [docs/terms.md](docs/terms.md)
@@ -80,13 +78,13 @@ node packages/cli/src/main.ts request ~/projects/my-product request.md
 
 Then decide on the Build Dashboard, as in the example below. Nothing is built before you approve the structure.
 
-What happens when an agent can't work:
+What happens when an agent can't work. The Build Dashboard and `status` say why Maket waits, and until when if that is known:
 
 - **The usage limit of your plan is reached:** Maket waits until one minute after the reset, and the same sessions continue. When the reset is not known, Maket tries again every 15 minutes.
 - **The service can't be reached:** Maket asks again after some seconds, later every 5 minutes, and the sessions continue.
 - **The computer sleeps:** Work goes on when it wakes up. The time asleep does not count for a time limit. While a request is worked on and the Mac has power, Maket keeps it awake, but not when the lid is closed.
 - **The battery is low:** No new agent starts below 20 percent without a power supply. Agents that run already continue.
-- **The sign-in has ended:** Maket waits, and the sessions continue some minutes after you signed in again. It does not notify you.
+- **The sign-in has ended:** Maket waits, and the sessions continue some minutes after you signed in again. It does not notify you, but the Build Dashboard asks you to sign in again from 7 days before the end.
 - **The agent fails to start or crashes three times in a row:** Maket tells you the reason. Solve it, and press **Try again**.
 - **The agent is missing something,** such as a program: Maket tells you what and why. Install it, and press **Try again**.
 

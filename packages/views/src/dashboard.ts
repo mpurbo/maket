@@ -2,10 +2,11 @@ import { commandLine } from "@maket/contracts";
 import type { Dashboard, Description, Item, Snapshot } from "@maket/contracts";
 import { decisionView } from "./decision.ts";
 import { isLimitReached, openRetries, requestView, titleOf } from "./request.ts";
+import type { Around } from "./request.ts";
 import { topOf } from "./status.ts";
 import { structure } from "./structure.ts";
 
-export type DashboardInput = {
+export type DashboardInput = Around & {
   /** The description in main, or null when it has none that can be read. */
   main: Description | null;
   /** The description to show: that of the proposal, of the open request, or of main. */
@@ -22,6 +23,15 @@ export type DashboardInput = {
 };
 
 const SIMULATED = "Simulated agent. A script returns prepared results. It does not react to your comments.";
+
+/** From this time before the end of the sign-in, the owner is asked to sign in again. */
+const SOON_MS = 7 * 24 * 60 * 60_000;
+
+const signInOf = ({ readiness, now }: Around): Dashboard["signIn"] => {
+  if (readiness?.ready !== true || readiness.signInEndsAt === undefined) return null;
+  const endsAt = readiness.signInEndsAt;
+  return { endsAt, isSoon: Date.parse(endsAt) - Date.parse(now) <= SOON_MS };
+};
 
 type Retry = Dashboard["retries"][number];
 
@@ -79,7 +89,8 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     purpose: shown.system.purpose,
     simulated: i.isSimulated ? SIMULATED : null,
     notice: snapshot.change === null ? i.notice : null,
-    request: requestView(snapshot),
+    signIn: signInOf(i),
+    request: requestView(snapshot, i),
     decision: decisionView(i),
     retries: openRetries(snapshot).map(retryOf),
     raise: raiseOf(snapshot),

@@ -213,7 +213,7 @@ test("the dashboard can show the recorded logs of milestone 1", async () => {
     await runner.idle();
     const { main, shown: description, required } = await runner.views();
     assert.ok(description.ok);
-    const d = dashboard({ main: main.ok ? main.value : null, shown: description.value, required, snapshot: runner.snapshot(), isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/notes" });
+    const d = dashboard({ main: main.ok ? main.value : null, shown: description.value, required, snapshot: runner.snapshot(), isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/notes", now: new Date().toISOString(), events: runner.events(0), readiness: runner.readiness() });
     assert.deepEqual(DashboardSchema.parse(d), d);
     await runner.stop();
     return d;
@@ -375,6 +375,14 @@ test("the limit of the open request can be changed, and a limit that is no posit
   assert.equal((await post(s.port, "/api/limit", { usd: 5, by: "somebody" })).status, 400);
   assert.equal(s.runner.snapshot().cost.limitUsd, null);
   assert.deepEqual(s.runner.events(0).flatMap((e) => (e.data.kind === "limit-set" ? [[e.data.usd, e.data.by]] : [])), [[5, "cli"], [5, "cli"], [2.5, "cli"], [null, "cli"]]);
+});
+
+test("the dashboard holds the time of the request, and the end of the sign-in", async () => {
+  const signInEndsAt = new Date(Date.now() + 86_400_000).toISOString();
+  const s = await start(({ ports: { harness } }) => ({ harness: { ...harness, build: { ...harness.build, check: async () => ({ ready: true, signInEndsAt, isPlan: true }) } } }));
+  await requestChange(s);
+  const d = await dashboardOf(s);
+  assert.deepEqual([d.signIn, d.request?.time !== null], [{ endsAt: signInEndsAt, isSoon: true }, true]);
 });
 
 test("an address that sends a command accepts only its method, no other website and no client without the token", async () => {

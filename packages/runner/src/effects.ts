@@ -33,6 +33,8 @@ export type Limits = {
   clockMs: number;
   /** How often Maket looks whether the computer was asleep. */
   tickMs: number;
+  /** How often the harness is asked about itself while nothing waits for it. */
+  readinessMs: number;
   /** Two looks that are further apart than this mean that the computer was asleep. */
   gapMs: number;
 };
@@ -47,6 +49,8 @@ export type Shell = {
   awake: Awake;
   /** Without power, no agent starts when the battery is below this level. */
   batteryPercent(): Promise<number>;
+  /** Asks the harness of a role whether it is available, and keeps the answer. */
+  check(role: Role): Promise<Readiness>;
   /** Aborted when the runner stops. */
   signal: AbortSignal;
   state(): State;
@@ -288,8 +292,7 @@ const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promis
       if (latest().cause !== "battery") await tell({ cause: "battery", reason: low, until: null });
       continue;
     }
-    // A check that can't be made means that the harness is not ready.
-    const ready = await s.ports.harness[e.role].check().catch((error: unknown): Readiness => ({ ready: false, reason: messageOf(error), until: null }));
+    const ready = await s.check(e.role);
     // Another session can have reached a limit while the harness was asked.
     const { until } = latest();
     if (until !== null && untilReset(until) > 0) continue;

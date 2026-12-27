@@ -3,6 +3,7 @@
   "purpose": "Save short notes and list them from the terminal.",
   "simulated": "Simulated agent. A script returns prepared results. It does not react to your comments.",
   "notice": null,
+  "signIn": null,
   "request": {
     "id": "20261226121809-1",
     "title": "Save short notes from the terminal and list them later.",
@@ -50,6 +51,11 @@
       }
     ],
     "cost": null,
+    "wait": null,
+    "time": {
+      "workedMs": 420000,
+      "stoodStillMs": 180000
+    },
     "problems": []
   },
   "decision": null,

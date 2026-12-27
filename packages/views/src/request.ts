@@ -1,6 +1,7 @@
 import { MAX_ATTEMPTS } from "@maket/contracts";
-import type { Dashboard, Item, OwnerDecision, Snapshot, StandIn, Stopped } from "@maket/contracts";
+import type { Dashboard, Event, Item, OwnerDecision, Readiness, Snapshot, StandIn, Stopped } from "@maket/contracts";
 import { inWork } from "./status.ts";
+import { timeOf } from "./time.ts";
 
 type Request = NonNullable<Dashboard["request"]>;
 type Step = Request["steps"][number];
@@ -88,9 +89,20 @@ const momentInPhase = (s: Snapshot): Moment => {
 /** Whether the spending limit is reached, and the owner has not set another one yet. */
 export const isLimitReached = (s: Snapshot): boolean => s.items.some((i) => i.kind === "spending" && i.answer === null);
 
+const WAITS: Partial<Record<NonNullable<Snapshot["wait"]>["cause"], string>> = {
+  limit: "Maket waits, because the usage limit of your plan is reached. It continues by itself.",
+  network: "Maket waits, because the service of the agent can't be reached. It continues by itself.",
+  battery: "Maket waits, because the battery is low. It continues when the Mac has power.",
+};
+
+const waitOf = ({ wait }: Snapshot): Request["wait"] =>
+  (wait === null ? null : { text: WAITS[wait.cause] ?? `Maket waits, because the agent can't be started. Reason: ${wait.reason}`, until: wait.until });
+
 const momentOf = (s: Snapshot): Moment => {
   const moment = momentInPhase(s);
   if (isLimitReached(s)) return { ...moment, now: "Maket waits, because the spending limit of the request is reached.", action: ACTION };
+  // The other causes end without the owner.
+  if (s.wait !== null) return { ...moment, now: s.isWorking ? moment.now : "No agent works now.", action: WAITS[s.wait.cause] === undefined ? ACTION : moment.action };
   return openRetries(s).some((i) => i.id === "harness") ? { ...moment, now: "Maket waits, because the agent can't be started.", action: ACTION } : moment;
 };
 
@@ -109,8 +121,18 @@ const stepsOf = (s: Snapshot, current: number): Step[] => {
 
 const VERDICTS = { "approved": "Approved", "changes-requested": "Changes requested" };
 
+const minutes = (ms: number): number => Math.floor(ms / 60_000) * 60_000;
+
+const timeView = (events: Event[], now: string): Request["time"] => {
+  const time = timeOf(events, now);
+  return time === null ? null : { workedMs: minutes(time.workedMs), stoodStillMs: minutes(time.stoodStillMs) };
+};
+
+/** `readiness` is what the agent last said about itself, or null when it has not been asked yet. */
+export type Around = { now: string; events: Event[]; readiness: Readiness | null };
+
 /** The request: its step, who acts now, the progress of the build and what was decided. */
-export const requestView = (s: Snapshot): Dashboard["request"] => {
+export const requestView = (s: Snapshot, { now: at, events, readiness }: Around): Dashboard["request"] => {
   if (s.change === null) return null;
   const { step, now, action } = momentOf(s);
   return {
@@ -124,7 +146,9 @@ export const requestView = (s: Snapshot): Dashboard["request"] => {
     decided: s.decisions.map((d) => ({
       proposal: d.proposal, answers: d.answers.map((a) => ({ question: a.text, choice: a.choice })), verdict: d.verdict === null ? null : VERDICTS[d.verdict], text: d.text,
     })),
-    cost: s.cost.usd === 0 ? null : s.cost,
+    cost: s.cost.usd === 0 ? null : { ...s.cost, isPlan: readiness?.ready === true && readiness.isPlan === true },
+    wait: waitOf(s),
+    time: timeView(events, at),
     problems: s.stopped?.problems ?? [],
   };
 };

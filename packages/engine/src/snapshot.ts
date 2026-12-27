@@ -17,5 +17,6 @@ export const snapshot = (s: State): Snapshot => ({
   lookedAt: s.lookedAt,
   tokens: s.tokens,
   wait: waitOf(s),
+  isWorking: s.pending.some((e) => e.kind !== "wait-for-harness" && e.kind !== "notify"),
   cost: { usd: s.costUsd, limitUsd: s.limitUsd },
 });

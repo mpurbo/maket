@@ -12,6 +12,7 @@ import type { Dashboard, Effect, Event } from "@maket/contracts";
 import { projectData } from "./config.ts";
 import { emptyProject, env, EXAMPLE, folder, git, maket, serve, serveAgent, useAgent } from "./project.ts";
 import type { Engine } from "./project.ts";
+import * as terminal from "./text.ts";
 
 const run = promisify(execFile);
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -316,4 +317,29 @@ test("git status in the project shows nothing of Maket while a request runs", as
   await decideAll(engine, waits);
   await until(() => dashboardOf(engine), hasEnded, "the end of the run");
   assert.equal(git(repo, "status", "--porcelain"), "");
+});
+
+test("the terminal shows the same waits, cost and times as the Build Dashboard", async () => {
+  const { repo, home } = emptyProject();
+  const engine = await started(repo, home);
+  // The texts of the Build Dashboard, as a browser gets them.
+  const response = await fetch(`${engine.url}/words.js`, { headers: { authorization: `Bearer ${engine.token}` } });
+  assert.equal(response.status, 200);
+  const browser = await import(`data:text/javascript,${encodeURIComponent(await response.text())}`) as Pick<typeof terminal, "costText" | "timeText" | "waitText" | "signInText">;
+
+  for (const limitUsd of [null, 20]) for (const isPlan of [true, false]) {
+    assert.equal(browser.costText({ usd: 3.2, limitUsd, isPlan }), terminal.costText({ usd: 3.2, limitUsd, isPlan }));
+  }
+  for (const [worked, stoodStill] of [[0, 0], [1, 1], [61, 120], [1500, 59]] as const) {
+    const time = { workedMs: worked * 60_000, stoodStillMs: stoodStill * 60_000 };
+    assert.equal(browser.timeText(time), terminal.timeText(time));
+  }
+  const now = new Date(2026, 11, 27, 10, 0);
+  for (const until of [null, new Date(2026, 11, 27, 14, 5), new Date(2026, 11, 28, 9, 30), new Date(2026, 11, 27, 9, 0)]) {
+    const wait = { text: "Maket waits.", until: until?.toISOString() ?? null };
+    assert.equal(browser.waitText(wait, now), terminal.waitText(wait, now));
+  }
+  for (const signIn of [null, { endsAt: now.toISOString(), isSoon: true }, { endsAt: now.toISOString(), isSoon: false }]) {
+    assert.equal(browser.signInText(signIn), terminal.signInText(signIn));
+  }
 });
