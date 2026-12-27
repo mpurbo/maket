@@ -1,0 +1,629 @@
+<!doctype html>
+<!-- The mock-up that belongs to 2026-12-26-milestone-1b-design.md. All data is invented. It is not product code. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build Dashboard - mock-up of Maket 1b</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: #f7f6f2; --card: #ffffff; --sunk: #f1efe9; --ink: #1e293b; --quiet: #5b6676; --line: #d8d5cc; --edge: #7b8798;
+  --accent: #4338ca; --accent-ink: #ffffff; --accent-soft: #eef0ff;
+  --planned: #5b6676; --planned-bg: #ffffff; --planned-line: #a9b1bd;
+  --building: #92400e; --building-bg: #fef3c7; --building-line: #d97706;
+  --temporary: #6d28d9; --temporary-bg: #f3e8ff; --temporary-line: #7c3aed;
+  --complete: #065f46; --complete-bg: #d1fae5; --complete-line: #059669;
+  --new: #1d4ed8; --new-bg: #dbeafe; --new-line: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #14161b; --card: #1d2027; --sunk: #181a20; --ink: #e7e9ee; --quiet: #a2abb8; --line: #343843; --edge: #8a94a5;
+    --accent: #a5b4fc; --accent-ink: #14161b; --accent-soft: #262a45;
+    --planned: #a2abb8; --planned-bg: #1d2027; --planned-line: #596273;
+    --building: #fcd34d; --building-bg: #3a2c10; --building-line: #d97706;
+    --temporary: #d8b4fe; --temporary-bg: #2f2147; --temporary-line: #a78bfa;
+    --complete: #6ee7b7; --complete-bg: #10342a; --complete-line: #34d399;
+    --new: #93c5fd; --new-bg: #172b4d; --new-line: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+p, h1, h2, h3, ul, dl, dd { margin: 0; padding: 0; }
+ul { list-style: none; }
+
+/* The strip of the mock-up. It is not part of the Build Dashboard. */
+.strip { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; align-items: center; padding: .55rem 1.25rem; background: #0f172a; color: #cbd5e1; font-size: .82rem; }
+.strip strong { color: #fff; font-weight: 600; }
+.strip .group { display: flex; gap: .25rem; align-items: center; }
+.strip button { padding: .25rem .6rem; border: 1px solid #475569; border-radius: .3rem; background: transparent; color: #e2e8f0; font: inherit; cursor: pointer; }
+.strip button:hover { border-color: #e2e8f0; }
+.strip button[aria-pressed="true"] { background: #e2e8f0; border-color: #e2e8f0; color: #0f172a; font-weight: 600; }
+.strip button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+
+.page { max-width: 78rem; margin: 0 auto; padding: 1.75rem 1.25rem 5rem; }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.product { color: var(--quiet); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
+h1 { font-size: 1.8rem; line-height: 1.25; }
+.purpose { color: var(--quiet); }
+.simulated { margin-top: .5rem; color: var(--quiet); font-size: .88rem; }
+.simulated b { color: var(--ink); font-weight: 600; }
+h2 { margin: 2rem 0 .75rem; font-size: 1.15rem; }
+h2 .count { color: var(--quiet); font-weight: 400; }
+.sub { margin: -.5rem 0 .75rem; color: var(--quiet); }
+.card { padding: 1rem 1.15rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); }
+.card + .card { margin-top: .9rem; }
+.kind { color: var(--quiet); font-size: .82rem; font-weight: 600; }
+
+/* Request */
+.request { margin-top: 1.25rem; }
+.request h2 { margin: .1rem 0 0; font-size: 1.15rem; }
+details { margin-top: .3rem; }
+summary { width: fit-content; color: var(--accent); font-size: .9rem; cursor: pointer; }
+details pre { margin: .5rem 0 0; padding: .75rem; border-radius: .35rem; background: var(--sunk); font: .88rem/1.55 system-ui, sans-serif; white-space: pre-wrap; }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); margin: 1.1rem 0 .9rem; }
+.steps li { position: relative; padding-top: 1.55rem; color: var(--quiet); font-size: .9rem; text-align: center; }
+.steps li::before { content: ""; position: absolute; top: .15rem; left: calc(50% - .5rem); z-index: 1; width: 1rem; height: 1rem; border: 2px solid var(--planned-line); border-radius: 50%; background: var(--card); }
+.steps li + li::after { content: ""; position: absolute; top: calc(.65rem - 1px); left: calc(-50% + .5rem); width: calc(100% - 1rem); height: 2px; background: var(--line); }
+.steps li.past::before { border-color: var(--complete-line); background: var(--complete-line); }
+.steps li.past { color: var(--ink); }
+.steps li.past + li::after { background: var(--complete-line); }
+.steps li.now { color: var(--ink); font-weight: 650; }
+.steps li.now::before { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.steps li.now.you::before { border-color: var(--building-line); background: var(--building-line); box-shadow: 0 0 0 4px var(--building-bg); }
+.now-line { font-weight: 600; }
+.now-more { color: var(--quiet); }
+.bar { height: .45rem; margin: .6rem 0 .3rem; border-radius: 1rem; background: var(--sunk); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--complete-line); transition: width .4s; }
+.sent { margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.sent li { display: flex; flex-wrap: wrap; gap: 0 .5rem; }
+.sent .q { color: var(--quiet); }
+
+/* Decisions */
+.notice { margin-bottom: .9rem; padding: .7rem 1rem; border-left: 4px solid var(--accent); border-radius: .2rem; background: var(--accent-soft); }
+.notice b { font-weight: 650; }
+.question h3, .approval h3 { margin: .1rem 0 .6rem; font-size: 1.1rem; }
+.option { display: grid; grid-template-columns: auto 1fr; gap: 0 .65rem; align-items: start; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .4rem; cursor: pointer; }
+.option + .option { margin-top: .45rem; }
+.option:hover { border-color: var(--accent); }
+.option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.option input { width: 1.05rem; height: 1.05rem; margin: .25rem 0 0; accent-color: var(--accent); }
+.option .name { font-weight: 600; }
+.option .effect { grid-column: 2; color: var(--quiet); }
+.tag { margin-left: .4rem; padding: .05rem .45rem; border-radius: 1rem; background: var(--sunk); color: var(--quiet); font-size: .78rem; font-weight: 600; }
+.approval { border-width: 2px; border-color: var(--new-line); }
+.approval .counts { margin: -.4rem 0 .5rem; color: var(--quiet); }
+.act { margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .75rem 1.5rem; }
+.choice p { margin-top: .4rem; color: var(--quiet); font-size: .92rem; }
+.button { min-width: 9.5rem; padding: .55rem 1.1rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.button:hover { border-color: var(--accent); }
+.button:focus-visible, .part:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.button.main { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.button:disabled { opacity: .45; cursor: default; }
+.button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+label.field { display: block; margin-bottom: .35rem; font-weight: 600; }
+textarea { width: 100%; min-height: 5.5rem; padding: .6rem .7rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
+.quiet { color: var(--quiet); }
+
+/* Diagram */
+.scroll { overflow-x: auto; padding: .25rem 0; }
+.diagram { position: relative; margin: 0 auto; }
+.diagram svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.diagram path.line { fill: none; stroke: var(--edge); stroke-width: 1.75; transition: opacity .15s; }
+.diagram path.head { fill: var(--edge); transition: opacity .15s; }
+.diagram path.line.new { stroke: var(--new-line); } .diagram path.head.new { fill: var(--new-line); }
+.diagram path.line.lit { stroke: var(--accent); stroke-width: 3; } .diagram path.head.lit { fill: var(--accent); }
+.diagram .dim { opacity: .18; }
+.part { position: absolute; display: block; padding: 0; border: 1.5px solid var(--planned-line); border-radius: .5rem; background: var(--planned-bg); color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: opacity .15s; }
+.part:hover { box-shadow: 0 0 0 3px var(--accent-soft); }
+.part[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
+.part .head { display: block; height: 58px; padding: 9px 12px 0; }
+.part .title { display: block; font-size: .93rem; font-weight: 650; line-height: 1.3; white-space: nowrap; }
+.part .status { display: block; font-size: .8rem; line-height: 1.45; white-space: nowrap; }
+.part .contract { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 12px; border-top: 1px solid var(--planned-line); background: var(--card); font-size: .82rem; white-space: nowrap; }
+.part .contract em { font-style: normal; font-size: .74rem; font-weight: 650; color: var(--new); }
+.part.external { border-style: dashed; background: transparent; }
+.part.planned .status { color: var(--planned); }
+.part.building { border-color: var(--building-line); background: var(--building-bg); } .part.building .status { color: var(--building); }
+.part.temporary { border-color: var(--temporary-line); background: var(--temporary-bg); } .part.temporary .status { color: var(--temporary); }
+.part.complete { border-color: var(--complete-line); background: var(--complete-bg); } .part.complete .status { color: var(--complete); }
+.part.new { border-color: var(--new-line); background: var(--new-bg); } .part.new .status { color: var(--new); font-weight: 650; }
+.part .contract.new { background: var(--new-bg); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; margin-top: .7rem; color: var(--quiet); font-size: .85rem; }
+.legend span { display: inline-flex; gap: .4rem; align-items: center; }
+.legend i { width: .85rem; height: .85rem; border: 1.5px solid; border-radius: .2rem; }
+.legend .planned { border-color: var(--planned-line); background: var(--planned-bg); }
+.legend .building { border-color: var(--building-line); background: var(--building-bg); }
+.legend .temporary { border-color: var(--temporary-line); background: var(--temporary-bg); }
+.legend .complete { border-color: var(--complete-line); background: var(--complete-bg); }
+.legend .new { border-color: var(--new-line); background: var(--new-bg); }
+.detail { margin-top: .8rem; padding: .8rem 1rem; border-radius: .4rem; background: var(--sunk); }
+.detail h3 { font-size: 1rem; }
+.detail .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem 2rem; margin-top: .6rem; }
+.detail h4 { margin: 0 0 .15rem; color: var(--quiet); font-size: .82rem; font-weight: 600; }
+.detail li { display: flex; justify-content: space-between; gap: 1rem; padding: .12rem 0; }
+.st { white-space: nowrap; font-weight: 600; font-size: .9rem; }
+.st.planned { color: var(--planned); font-weight: 400; } .st.building { color: var(--building); } .st.temporary { color: var(--temporary); } .st.complete { color: var(--complete); }
+
+.temp { border-left: 4px solid var(--temporary-line); }
+.temp h3 { font-size: 1.02rem; }
+.temp dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin-top: .4rem; }
+.temp dt { color: var(--quiet); }
+.command { display: flex; gap: .6rem; align-items: center; margin-top: .5rem; }
+.command code { flex: 1; min-width: 0; padding: .5rem .7rem; border-radius: .35rem; background: var(--sunk); font: .84rem/1.4 ui-monospace, Menlo, monospace; overflow-x: auto; white-space: nowrap; }
+.command .button { min-width: 0; padding: .35rem .8rem; }
+@media (max-width: 40rem) { .steps li { font-size: .74rem; } .choices { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<nav class="strip" aria-label="Mock-up controls">
+  <strong>Mock-up controls (not part of the Build Dashboard)</strong>
+  <span class="group" id="views"></span>
+</nav>
+<div class="page" id="page"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- invented data
+const SYSTEMS = {
+  small: {
+    title: "Notes",
+    purpose: "Save short notes and list them from the terminal.",
+    request: "Save short notes from the terminal and list them later.",
+    full: "Save short notes from the terminal and list them later.\n\n- `notes add <text>` saves a note and prints its id.\n- `notes list` prints all notes, oldest first, one note per line.\n- A note without text is refused.\n\nA small service keeps the notes. The command line tool talks to it over HTTP, and never reads its data in another way.",
+    parts: [
+      { id: "cli", title: "Command line tool", about: "Reads the arguments, sends a request to the service and prints the answer.", features: ["Add a note", "List all notes"] },
+      { id: "service", title: "Notes service", about: "Keeps the notes and answers requests over HTTP.", features: ["Add a note", "List all notes"] },
+    ],
+    contracts: [{ id: "notes-api", title: "Notes API", from: "service", to: ["cli"] }],
+    marks: { parts: { cli: "New part", service: "New part" }, contracts: { "notes-api": "New" } },
+    counts: "2 new parts, 1 new contract",
+    question: {
+      text: "Where should notes be stored?",
+      options: [
+        { name: "In memory", effect: "Notes are lost when the service stops. This is a temporary solution.", recommended: true },
+        { name: "In a file", effect: "Notes are kept when the service stops." },
+      ],
+    },
+    temporary: { title: "Notes are stored in memory", effect: "Notes are lost when the service stops.", part: "Notes service", replace: "Send a request to store the notes in a file." },
+    tasks: 3,
+  },
+  large: {
+    title: "Bicycle rental",
+    purpose: "Riders rent a bicycle at one station and return it at another.",
+    request: "Send a text message to the rider when a rental ends.",
+    full: "Send a text message to the rider when a rental ends.\n\n- The message contains the duration and the price.\n- The rider enters a phone number before the first rental.",
+    parts: [
+      { id: "rider", title: "Rider app", about: "The app in which riders rent and return bicycles.", features: ["Rent a bicycle", "Return a bicycle", "Enter a phone number"] },
+      { id: "staff", title: "Staff console", about: "The web page in which staff see stations, rentals and reports.", features: ["Show all stations", "Show monthly report"] },
+      { id: "reports", title: "Report service", about: "Calculates the monthly numbers from rentals and invoices.", features: ["Show monthly report"] },
+      { id: "rental", title: "Rental service", about: "Starts and ends rentals.", features: ["Rent a bicycle", "Return a bicycle", "Enter a phone number", "Send a message at the end"] },
+      { id: "billing", title: "Billing service", about: "Calculates the price and collects the payment.", features: ["Return a bicycle"] },
+      { id: "station", title: "Station service", about: "Knows which bicycle is at which station.", features: ["Rent a bicycle", "Return a bicycle", "Show all stations"] },
+      { id: "messages", title: "Message service", about: "Writes and sends text messages.", features: ["Send a message at the end"] },
+      { id: "locks", title: "Lock controller", about: "Opens and closes the locks of a station.", features: ["Rent a bicycle", "Return a bicycle"] },
+    ],
+    contracts: [
+      { id: "rental-api", title: "Rental API", from: "rental", to: ["rider", "staff"] },
+      { id: "rental-events", title: "Rental events", from: "rental", to: ["reports"] },
+      { id: "report-api", title: "Report API", from: "reports", to: ["staff"] },
+      { id: "station-api", title: "Station API", from: "station", to: ["rental", "staff"] },
+      { id: "lock-api", title: "Lock API", from: "locks", to: ["station"] },
+      { id: "billing-api", title: "Billing API", from: "billing", to: ["rental"] },
+      { id: "invoice-events", title: "Invoice events", from: "billing", to: ["reports"] },
+      { id: "message-api", title: "Message API", from: "messages", to: ["rental"] },
+      { id: "payment-api", title: "Payment API", from: null, to: ["billing"] },
+      { id: "sms-api", title: "SMS API", from: null, to: ["messages"] },
+    ],
+    marks: { parts: { messages: "New part" }, contracts: { "message-api": "New", "sms-api": "New", "rental-api": "Changed" } },
+    counts: "1 new part, 2 new contracts, 1 changed contract",
+    question: {
+      text: "What happens when a message can't be delivered?",
+      options: [
+        { name: "Try again for one hour", effect: "The rider can receive the message late. After one hour it is dropped.", recommended: true },
+        { name: "Send an email instead", effect: "Riders must also enter an email address." },
+      ],
+    },
+    temporary: { title: "Payments are simulated", effect: "No money is collected.", part: "Billing service", replace: "Create an account at a payment provider. Then send a request to connect it." },
+    tasks: 4,
+  },
+};
+const STATUS = { planned: "Planned", building: "Building", temporary: "Temporary solution", complete: "Complete" };
+const STEPS = ["Proposal", "Your decision", "Plan", "Build", "Complete"];
+
+// ---------------------------------------------------------------- layout: computed from the data, nothing is placed by hand
+const W = 184, GAP = 62, HEAD = 58, ROW = 26, SPACE = 26, THIN = 16;
+
+const layout = (sys) => {
+  const nodes = new Map(sys.parts.map((p) => [p.id, { id: p.id, part: p, rows: sys.contracts.filter((c) => c.from === p.id) }]));
+  for (const c of sys.contracts) if (c.from === null) nodes.set(`ext:${c.id}`, { id: `ext:${c.id}`, external: c, rows: [] });
+  for (const n of nodes.values()) n.h = HEAD + n.rows.length * ROW;
+  const edges = sys.contracts.flatMap((c) => c.to.map((to) => ({ user: to, provider: c.from ?? `ext:${c.id}`, contract: c.id })));
+
+  // Columns: a part stands left of everything it uses. Edges that close a circle are ignored for this.
+  const col = new Map();
+  const visit = (id, path) => {
+    if (col.has(id)) return col.get(id);
+    const users = edges.filter((e) => e.provider === id && !path.includes(e.user)).map((e) => visit(e.user, [...path, id]));
+    const c = users.length === 0 ? 0 : Math.max(...users) + 1;
+    col.set(id, c);
+    return c;
+  };
+  for (const id of nodes.keys()) visit(id, []);
+  for (const id of nodes.keys()) {
+    const uses = edges.filter((e) => e.user === id);
+    if (uses.length > 0 && !edges.some((e) => e.provider === id)) col.set(id, Math.max(0, Math.min(...uses.map((e) => col.get(e.provider))) - 1));
+  }
+  const columns = Array.from({ length: Math.max(...col.values()) + 1 }, () => []);
+  for (const n of nodes.values()) columns[col.get(n.id)].push(n);
+
+  // A long line gets a free lane in each column that it crosses.
+  const segments = [];
+  for (const e of edges) {
+    let from = nodes.get(e.user);
+    e.via = [];
+    for (let c = col.get(e.user) + 1; c < col.get(e.provider); c += 1) {
+      const lane = { lane: true, h: THIN };
+      columns[c].push(lane); e.via.push(lane); segments.push([from, lane, null]); from = lane;
+    }
+    segments.push([from, nodes.get(e.provider), e.contract]);
+  }
+  const rowOf = (n, contract) => (n.lane || n.external ? n.h / 2 : HEAD + (n.rows.findIndex((r) => r.id === contract) + .5) * ROW);
+  const outOf = (n) => (n.lane ? n.h / 2 : HEAD / 2);
+
+  const crossings = () => {
+    let count = 0;
+    const place = new Map(columns.flatMap((c) => c.map((n, i) => [n, i])));
+    const at = segments.map(([a, b, contract]) => ({ c: columns.findIndex((k) => k.includes(a)), a: place.get(a), b: place.get(b) + (contract === null ? .5 : rowOf(b, contract) / (b.h + 1)) }));
+    for (let i = 0; i < at.length; i += 1) for (let j = i + 1; j < at.length; j += 1) {
+      if (at[i].c === at[j].c && (at[i].a - at[j].a) * (at[i].b - at[j].b) < 0) count += 1;
+    }
+    return count;
+  };
+  const place = () => {
+    for (const c of columns) { let y = 0; for (const n of c) { n.y = y; y += n.h + SPACE; } }
+    const settle = (c, wish) => {
+      // Moves the boxes of a column as near as possible to their wishes, and keeps the order and the space.
+      const blocks = [];
+      let offset = 0;
+      for (const n of c) {
+        const { y, w } = wish(n);
+        blocks.push({ sum: (y - offset) * w, w, items: [[n, offset]] });
+        offset += n.h + SPACE;
+        while (blocks.length > 1 && blocks.at(-2).sum / blocks.at(-2).w > blocks.at(-1).sum / blocks.at(-1).w) {
+          const last = blocks.pop(), prev = blocks.at(-1);
+          prev.sum += last.sum; prev.w += last.w; prev.items.push(...last.items);
+        }
+      }
+      for (const b of blocks) for (const [n, o] of b.items) n.y = b.sum / b.w + o;
+    };
+    const wishOf = (n, pulls) => (pulls.length === 0 ? { y: n.y, w: .1 } : { y: pulls.reduce((s, p) => s + p, 0) / pulls.length, w: n.lane ? 3 : pulls.length });
+    for (let round = 0; round < 14; round += 1) {
+      for (const c of columns) settle(c, (n) => wishOf(n, segments.filter((s) => s[1] === n).map(([a, , k]) => a.y + outOf(a) - rowOf(n, k))));
+      for (const c of [...columns].reverse()) settle(c, (n) => wishOf(n, segments.filter((s) => s[0] === n).map(([, b, k]) => b.y + rowOf(b, k) - outOf(n))));
+    }
+  };
+  const length = () => segments.reduce((s, [a, b, k]) => s + Math.abs(a.y + outOf(a) - b.y - rowOf(b, k)), 0);
+  const permutations = (list) => (list.length < 2 ? [list] : list.flatMap((x, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((r) => [x, ...r])));
+  // Tries the orders of each column until no other order has fewer crossings, or shorter lines.
+  const score = () => { place(); return crossings() * 400 + length(); };
+  let best = score();
+  for (let better = true; better;) {
+    better = false;
+    for (let i = 0; i < columns.length; i += 1) {
+      let kept = columns[i];
+      for (const order of permutations(kept)) {
+        columns[i] = order;
+        const s = score();
+        if (s < best - .5) { best = s; kept = order; better = true; }
+      }
+      columns[i] = kept;
+    }
+  }
+  place();
+
+  const top = Math.min(...columns.flat().map((n) => n.y));
+  columns.forEach((c, i) => { for (const n of c) { n.x = i * (W + GAP); n.y -= top; } });
+  const height = Math.max(...columns.flat().map((n) => n.y + n.h));
+
+  for (const n of nodes.values()) {
+    const outs = edges.filter((e) => e.user === n.id).map((e) => {
+      const next = e.via[0] ?? nodes.get(e.provider);
+      return { e, y: next.y + (next.lane ? next.h / 2 : rowOf(next, e.contract)) };
+    }).sort((a, b) => a.y - b.y);
+    outs.forEach(({ e }, i) => { e.start = [n.x + W, n.y + HEAD / 2 + (i - (outs.length - 1) / 2) * 12]; });
+  }
+  const bend = ([x1, y1], [x2, y2]) => `C ${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}`;
+  for (const e of edges) {
+    const target = nodes.get(e.provider);
+    const end = [target.x - 1, target.y + rowOf(target, e.contract)];
+    let at = e.start, d = `M ${at[0]} ${at[1]}`;
+    for (const lane of e.via) {
+      const y = lane.y + lane.h / 2;
+      d += ` ${bend(at, [lane.x, y])} L ${lane.x + W} ${y}`;
+      at = [lane.x + W, y];
+    }
+    e.d = `${d} ${bend(at, [end[0] - 8, end[1]])}`;
+    e.head = `M ${end[0]} ${end[1]} l -9 -5 v 10 z`;
+  }
+  return { nodes: [...nodes.values()], edges, width: columns.length * (W + GAP) - GAP, height };
+};
+const layouts = { small: layout(SYSTEMS.small), large: layout(SYSTEMS.large) };
+
+// ---------------------------------------------------------------- state
+const fresh = (view, step) => ({ view, step, proposal: 1, reason: null, answer: null, earlier: null, approve: null, asking: false, comment: "", sent: null, stage: 0, selected: null });
+let state = fresh("small", "decision");
+let timers = [];
+const later = (ms, f) => timers.push(setTimeout(f, ms));
+const set = (change) => { state = { ...state, ...change }; render(); };
+const go = (next) => { timers.forEach(clearTimeout); timers = []; state = next; render(); };
+
+/** The status of each feature in each part, for a moment of the build. */
+const cells = () => {
+  const { view, step, stage } = state;
+  const sys = SYSTEMS[view];
+  const base = {};
+  const put = (part, feature, status) => { base[`${part}/${feature}`] = status; };
+  const isMemory = (state.sent?.answer ?? "In memory") === "In memory";
+  if (view === "small") {
+    for (const p of sys.parts) for (const f of p.features) put(p.id, f, "planned");
+    const kept = isMemory ? "temporary" : "complete";
+    if (step === "build") {
+      put("service", "Add a note", "building"); put("service", "List all notes", stage >= 1 ? kept : "building");
+      put("cli", "Add a note", "building"); put("cli", "List all notes", stage >= 2 ? "complete" : "building");
+    }
+    if (step === "complete") for (const f of sys.parts[0].features) { put("service", f, kept); put("cli", f, "complete"); }
+  } else {
+    for (const p of sys.parts) for (const f of p.features) put(p.id, f, "complete");
+    put("billing", "Return a bicycle", "temporary");
+    const added = [["rider", "Enter a phone number"], ["rental", "Enter a phone number"], ["rental", "Send a message at the end"], ["messages", "Send a message at the end"]];
+    const status = step === "complete" ? "complete" : step === "build" ? "building" : "planned";
+    for (const [p, f] of added) put(p, f, status);
+    if (step === "build") { put("rider", "Enter a phone number", "planned"); if (stage >= 1) put("rental", "Enter a phone number", "complete"); }
+  }
+  return base;
+};
+const partStatus = (part, all) => {
+  const own = part.features.map((f) => all[`${part.id}/${f}`]);
+  if (own.every((s) => s === "planned")) return "planned";
+  if (own.some((s) => s === "building" || s === "planned")) return "building";
+  return own.includes("temporary") ? "temporary" : "complete";
+};
+
+const MOMENTS = {
+  small: [
+    { done: 0, now: "In progress: “Save and list notes in the service” and “Add and list notes from the terminal”." },
+    { done: 1, now: "In progress: “Add and list notes from the terminal” (attempt 2, because a test failed in attempt 1)." },
+    { done: 2, now: "In progress: “Check notes from the terminal to the service”." },
+  ],
+  large: [
+    { done: 0, now: "In progress: “Store the phone number of the rider” and “Send text messages”." },
+    { done: 1, now: "In progress: “Send text messages”." },
+  ],
+};
+const play = () => {
+  set({ step: "plan", selected: null });
+  later(2200, () => set({ step: "build", stage: 0 }));
+  const count = MOMENTS[state.view].length;
+  for (let i = 1; i < count; i += 1) later(2200 + i * 3200, () => set({ stage: i }));
+  later(2200 + count * 3200, () => set({ step: "complete" }));
+};
+const propose = (reason, answer) => {
+  set({ step: "proposal", proposal: state.proposal + 1, reason, sent: null, selected: null });
+  later(3000, () => set({ step: "decision", earlier: answer, answer: null, approve: null, asking: false, comment: "" }));
+};
+const approve = () => { const answer = state.answer ?? state.earlier; set({ sent: { answer } }); play(); scrollTo({ top: 0, behavior: "smooth" }); };
+const sendAnswer = () => { propose({ kind: "answer", text: state.answer }, state.answer); scrollTo({ top: 0, behavior: "smooth" }); };
+const sendComment = () => { propose({ kind: "comment", text: state.comment.trim() }, state.answer ?? state.earlier); scrollTo({ top: 0, behavior: "smooth" }); };
+
+// ---------------------------------------------------------------- drawing
+const h = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k === "style") Object.assign(node.style, v);
+    else if (["checked", "disabled", "value", "open"].includes(k)) node[k] = v;
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+};
+const svg = (tag, props) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(props)) n.setAttribute(k, v); return n; };
+
+const diagram = (mode) => {
+  const sys = SYSTEMS[state.view], l = layouts[state.view], all = cells();
+  const sel = state.selected;
+  const near = sel === null ? null : new Set([sel, ...l.edges.filter((e) => e.user === sel).map((e) => e.provider), ...l.edges.filter((e) => e.provider === sel).map((e) => e.user)]);
+  const lines = svg("svg", { width: l.width, height: l.height, "aria-hidden": "true" });
+  const isLit = (e) => sel !== null && (e.user === sel || e.provider === sel);
+  for (const e of [...l.edges].sort((a, b) => isLit(a) - isLit(b))) {
+    const mark = mode === "approve" && sys.marks.contracts[e.contract] ? " new" : "";
+    const c = sel === null ? mark : isLit(e) ? " lit" : ` dim${mark}`;
+    lines.append(svg("path", { d: e.d, class: `line${c}` }), svg("path", { d: e.head, class: `head${c}` }));
+  }
+  const boxes = l.nodes.map((n) => {
+    const id = n.id;
+    const contractMark = n.external ? sys.marks.contracts[n.external.id] : null;
+    let kind, words;
+    if (mode === "approve") {
+      const mark = n.external ? contractMark && "New external system" : sys.marks.parts[id];
+      const toBuild = n.external ? 0 : n.part.features.filter((f) => all[`${id}/${f}`] === "planned").length;
+      const features = `${toBuild} ${toBuild === 1 ? "feature" : "features"}`;
+      kind = mark ? "new" : "planned";
+      words = n.external ? mark || "External system" : mark ? `${mark}, ${features}` : toBuild > 0 ? `${features} to build` : "No change";
+    } else if (n.external) { kind = "planned"; words = "External system"; }
+    else {
+      kind = partStatus(n.part, all); words = STATUS[kind];
+      if (kind === "building") words += `, ${n.part.features.filter((f) => ["complete", "temporary"].includes(all[`${id}/${f}`])).length} of ${n.part.features.length} features`;
+    }
+    return h("button", {
+      type: "button", class: `part ${kind}${n.external ? " external" : ""}${near !== null && !near.has(id) ? " dim" : ""}`, "aria-pressed": String(sel === id), "data-part": id,
+      style: { left: `${n.x}px`, top: `${n.y}px`, width: `${W}px`, height: `${n.h}px` },
+      onclick: () => set({ selected: sel === id ? null : id }),
+    },
+    h("span", { class: "head" }, h("span", { class: "title" }, n.external ? n.external.title : n.part.title), h("span", { class: "status" }, words)),
+    n.rows.map((c) => { const m = mode === "approve" ? sys.marks.contracts[c.id] : null; return h("span", { class: `contract${m ? " new" : ""}` }, c.title, m && h("em", {}, m)); }));
+  });
+  const legend = mode === "approve"
+    ? [["new", "New or changed in the structure"]]
+    : Object.entries(STATUS);
+  return h("div", {},
+    h("div", { class: "scroll" }, h("div", { class: "diagram", style: { width: `${l.width}px`, height: `${l.height}px` } }, lines, boxes)),
+    h("div", { class: "legend" },
+      h("span", {}, "→ means “uses”. The arrow points to the contract, inside the part that provides it."),
+      legend.map(([k, words]) => h("span", {}, h("i", { class: k }), words))),
+    detail(mode, all));
+};
+
+const detail = (mode, all) => {
+  const sys = SYSTEMS[state.view];
+  if (state.selected === null) return h("p", { class: "detail quiet" }, "Select a part to show its features and connections.");
+  const nameOf = (id) => sys.parts.find((p) => p.id === id)?.title ?? "External system";
+  const part = sys.parts.find((p) => p.id === state.selected);
+  if (part === undefined) {
+    const c = sys.contracts.find((k) => `ext:${k.id}` === state.selected);
+    return h("div", { class: "detail" }, h("h3", {}, c.title), h("p", { class: "quiet" }, `An external system. Maket does not build or change it. Used by: ${c.to.map(nameOf).join(", ")}.`));
+  }
+  const uses = sys.contracts.filter((c) => c.to.includes(part.id)), gives = sys.contracts.filter((c) => c.from === part.id);
+  return h("div", { class: "detail" },
+    h("h3", {}, part.title), h("p", { class: "quiet" }, part.about),
+    h("div", { class: "cols" },
+      h("div", {}, h("h4", {}, "Features"), h("ul", {}, part.features.map((f) => { const s = all[`${part.id}/${f}`]; return h("li", {}, f, h("span", { class: `st ${s}` }, STATUS[s])); }))),
+      uses.length > 0 && h("div", {}, h("h4", {}, "Uses"), h("ul", {}, uses.map((c) => h("li", {}, c.title, h("span", { class: "quiet" }, c.from === null ? "external" : nameOf(c.from)))))),
+      gives.length > 0 && h("div", {}, h("h4", {}, "Provides"), h("ul", {}, gives.map((c) => h("li", {}, c.title, h("span", { class: "quiet" }, `to ${c.to.map(nameOf).join(", ")}`)))))));
+};
+
+const requestCard = () => {
+  const sys = SYSTEMS[state.view], { step } = state;
+  const at = { proposal: 0, decision: 1, plan: 2, build: 3, complete: 4 }[step];
+  const moment = MOMENTS[state.view][Math.min(state.stage, MOMENTS[state.view].length - 1)];
+  const now = {
+    proposal: [`The agent writes proposal ${state.proposal}.`, `No action is required. You decide again when the proposal is ready. Reason for the new proposal: ${state.reason?.kind === "answer" ? `you answered “${state.reason.text}”.` : `you requested changes: “${state.reason?.text}”`}`],
+    decision: ["Maket waits for your decision.", "Nothing is built before you approve."],
+    plan: ["The agent divides the approved proposal into tasks.", "No action is required."],
+    build: ["The agent builds each task. Maket runs the tests, and merges a task when all tests pass.", `No action is required. ${moment.now}`],
+    complete: ["Complete. All tasks are built and tested, and the result is in the main branch of the project.", "No action is required."],
+  }[step];
+  return h("section", { class: "card request", "aria-label": "Request" },
+    h("p", { class: "kind" }, "Request"), h("h2", {}, sys.request),
+    h("details", {}, h("summary", {}, "Show the full request"), h("pre", {}, sys.full)),
+    h("ol", { class: "steps", style: { padding: 0, listStyle: "none" } }, STEPS.map((s, i) => h("li", { class: i < at || step === "complete" ? "past" : i === at ? `now${step === "decision" ? " you" : ""}` : "", "aria-current": i === at ? "step" : null }, s))),
+    h("p", { class: "now-line", role: "status" }, now[0]),
+    (step === "build" || step === "complete") && h("div", {},
+      h("div", { class: "bar" }, h("span", { style: { width: `${(step === "complete" ? 1 : moment.done / sys.tasks) * 100}%` } })),
+      h("p", {}, `${step === "complete" ? sys.tasks : moment.done} of ${sys.tasks} tasks complete`)),
+    h("p", { class: "now-more" }, now[1]),
+    state.sent !== null && h("ul", { class: "sent" },
+      h("li", {}, h("span", { class: "q" }, "Your decisions:")),
+      h("li", {}, h("span", { class: "q" }, sys.question.text), h("b", {}, state.sent.answer)),
+      h("li", {}, h("span", { class: "q" }, "Proposed structure:"), h("b", {}, "Approved"))),
+    step === "complete" && h("div", { class: "sent" },
+      h("p", {}, "To change the system, send a new request:"),
+      command(`node ~/git/maket/packages/cli/src/main.ts request ~/tmp/maket-${state.view === "small" ? "notes" : "rental"} request.md`)));
+};
+const command = (text) => h("div", { class: "command" }, h("code", {}, text), h("button", { class: "button", type: "button", onclick: (e) => { navigator.clipboard?.writeText(text); e.target.textContent = "Copied"; } }, "Copy"));
+
+const questionCard = () => {
+  const { question } = SYSTEMS[state.view];
+  return h("article", { class: "card question" },
+    h("p", { class: "kind" }, `Question about proposal ${state.proposal}`), h("h3", { id: "q" }, question.text),
+    state.proposal > 1 && h("p", { class: "quiet", style: { margin: "-.4rem 0 .6rem" } }, "This question is asked again, because you did not answer it for the previous proposal."),
+    h("div", { role: "radiogroup", "aria-labelledby": "q" }, question.options.map((o) => h("label", { class: "option" },
+      h("input", { type: "radio", name: "answer", checked: state.answer === o.name, onchange: () => set({ answer: o.name }) }),
+      h("span", {}, h("span", { class: "name" }, o.name), o.recommended && h("span", { class: "tag" }, "Recommended")),
+      h("span", { class: "effect" }, o.effect)))));
+};
+
+const commentField = () => h("div", {},
+  h("label", { class: "field", for: "comment" }, "What should change?"),
+  h("textarea", { id: "comment", value: state.comment, placeholder: "The agent receives this text.", oninput: (e) => {
+    state.comment = e.target.value;
+    for (const b of document.querySelectorAll("[data-needs-comment]")) b.disabled = state.comment.trim() === "" ;
+  } }));
+
+const decisions = () => {
+  const sys = SYSTEMS[state.view];
+  const isOpen = state.earlier === null;
+  const recommended = sys.question.options.find((o) => o.recommended).name;
+  const differs = isOpen && state.answer !== null && state.answer !== recommended;
+  const isUnanswered = isOpen && state.answer === null;
+  const count = isOpen ? 2 : 1;
+  const because = state.reason === null ? null : h("div", { class: "notice" },
+    h("p", {}, h("b", {}, `Proposal ${state.proposal} replaces proposal ${state.proposal - 1}. `), state.reason.kind === "answer" ? `You answered “${state.reason.text}”, so the agent wrote a new proposal.` : `You requested changes: “${state.reason.text}”`),
+    !isOpen && h("p", {}, "Your answer is kept: ", sys.question.text, " ", h("b", {}, state.earlier)));
+
+  const differsText = `This structure was proposed for the answer “${recommended}”. With “${state.answer}”, the agent writes a new proposal, and you approve that one.`;
+  const body = actions({ isOpen, differs, isUnanswered, differsText });
+  return h("section", { "aria-label": "Action required" },
+    h("h2", {}, "Action required ", h("span", { class: "count" }, `(${count})`)),
+    h("p", { class: "sub" }, `For the request “${sys.request}”`),
+    because, isOpen && questionCard(),
+    h("article", { class: "card approval" },
+      h("p", { class: "kind" }, `Approval of proposal ${state.proposal}`), h("h3", {}, "Do you approve this structure?"), h("p", { class: "counts" }, sys.counts),
+      diagram("approve"), body.act));
+};
+
+/** The button that approves also sends the answers. */
+const actions = ({ isOpen, differs, isUnanswered, differsText }) => {
+  if (state.asking) {
+    return { act: h("div", { class: "act" }, commentField(), h("div", { class: "row" },
+      h("button", { class: "button main", type: "button", "data-needs-comment": true, disabled: state.comment.trim() === "", onclick: sendComment }, "Send"),
+      h("button", { class: "button", type: "button", onclick: () => set({ asking: false }) }, "Cancel"),
+      h("span", { class: "quiet" }, "The agent writes a new proposal, and you decide again. Nothing is built before that."))) };
+  }
+  const first = differs
+    ? h("div", { class: "choice" }, h("button", { class: "button main", type: "button", onclick: sendAnswer }, "Send answer"), h("p", {}, "The agent writes a new proposal. Nothing is built before you approve it."))
+    : h("div", { class: "choice" }, h("button", { class: "button main", type: "button", disabled: isUnanswered, onclick: approve }, "Approve"),
+      h("p", {}, isUnanswered ? "Answer the question above first." : `${isOpen ? "Sends your answer and your approval" : "Sends your approval"}. Maket then plans, builds and tests without further questions, and merges the result into the main branch.`));
+  return { act: h("div", { class: "act" }, differs && h("p", { class: "notice" }, differsText), h("div", { class: "choices" }, first,
+    h("div", { class: "choice" }, h("button", { class: "button", type: "button", onclick: () => { set({ asking: true }); document.getElementById("comment").focus(); } }, "Request changes"), h("p", {}, "Opens a text field. You describe what should change, and the agent writes a new proposal.")))) };
+};
+
+const temporaryList = () => {
+  const { view, step, stage } = state;
+  const isMemory = (state.sent?.answer ?? "In memory") === "In memory";
+  const isUsed = view === "large" || (isMemory && ((step === "build" && stage >= 1) || step === "complete"));
+  if (!isUsed) return null;
+  const t = SYSTEMS[view].temporary;
+  return h("section", { "aria-label": "Temporary solutions" },
+    h("h2", {}, "Temporary solutions ", h("span", { class: "count" }, "(1)")),
+    h("p", { class: "sub" }, "These work now, and must be replaced later. No action is required."),
+    h("article", { class: "card temp" }, h("h3", {}, t.title), h("dl", {}, h("dt", {}, "Effect"), h("dd", {}, t.effect), h("dt", {}, "Part"), h("dd", {}, t.part), h("dt", {}, "To replace it"), h("dd", {}, t.replace))));
+};
+
+const render = () => {
+  const sys = SYSTEMS[state.view], keep = document.activeElement?.id === "comment";
+  const showsDiagram = state.step !== "decision" && !(state.view === "small" && state.step === "proposal" && state.proposal === 1);
+  document.getElementById("page").replaceChildren(...[
+    h("p", { class: "product" }, "Maket Build Dashboard"), h("h1", {}, sys.title), h("p", { class: "purpose" }, sys.purpose),
+    h("p", { class: "simulated" }, h("b", {}, "Simulated agent. "), "A script returns prepared results. It does not react to your comments."),
+    requestCard(),
+    state.step === "decision" && decisions(),
+    showsDiagram && h("section", { "aria-label": "Structure" }, h("h2", {}, state.step === "proposal" ? `Structure of proposal ${state.proposal - 1}, which will be replaced` : "Structure"), h("div", { class: "card" }, diagram("status"))),
+    temporaryList(),
+  ].filter(Boolean));
+  if (keep) document.getElementById("comment")?.focus();
+  controls();
+};
+
+const controls = () => {
+  const views = [
+    ["1. Waiting for you", () => fresh("small", "decision")],
+    ["2. Building", () => ({ ...fresh("small", "build"), stage: 1, sent: { answer: "In memory" } })],
+    ["2. Complete", () => ({ ...fresh("small", "complete"), sent: { answer: "In memory" } })],
+    ["3. Larger system, waiting", () => fresh("large", "decision")],
+    ["3. Larger system, building", () => ({ ...fresh("large", "build"), stage: 1, sent: { answer: "Try again for one hour" } })],
+  ];
+  const now = state.view === "small" ? { decision: 0, build: 1, complete: 2 }[state.step] : { decision: 3, build: 4 }[state.step];
+  document.getElementById("views").replaceChildren(...views.map(([name, make], i) => h("button", { type: "button", "aria-pressed": String(i === now), onclick: () => { go(make()); scrollTo(0, 0); } }, name)));
+};
+render();
+</script>
+</body>
+</html>

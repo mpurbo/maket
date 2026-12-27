@@ -1,0 +1,164 @@
+{
+  "title": "Notes",
+  "purpose": "Save short notes and list them from the terminal.",
+  "simulated": "Simulated agent. A script returns prepared results. It does not react to your comments.",
+  "notice": null,
+  "request": {
+    "id": "20261226121809-1",
+    "title": "Save short notes from the terminal and list them later.",
+    "text": "Save short notes from the terminal and list them later.\n\n- `notes add <text>` saves a note and prints its id.\n- `notes list` prints all notes, oldest first, one note per line.\n- A note without text is refused.\n\nA small service keeps the notes. The command line tool talks to it over HTTP, and never reads its data in another way.\n",
+    "steps": [
+      {
+        "name": "Proposal",
+        "state": "done"
+      },
+      {
+        "name": "Your decision",
+        "state": "current"
+      },
+      {
+        "name": "Plan",
+        "state": "next"
+      },
+      {
+        "name": "Build",
+        "state": "next"
+      },
+      {
+        "name": "Complete",
+        "state": "next"
+      }
+    ],
+    "now": "Maket waits for your decision.",
+    "action": "Action is required. Nothing is built before you decide.",
+    "tasks": null,
+    "decided": [],
+    "problems": []
+  },
+  "decision": {
+    "request": "20261226121809-1",
+    "proposal": 1,
+    "count": 2,
+    "reason": null,
+    "kept": [],
+    "questions": [
+      {
+        "id": "storage",
+        "text": "Where should notes be stored?",
+        "again": null,
+        "selected": null,
+        "choices": [
+          {
+            "name": "In memory",
+            "effect": "Notes are lost when the service stops. This is a temporary solution.",
+            "isRecommended": true
+          },
+          {
+            "name": "In a file",
+            "effect": "Notes are kept when the service stops.",
+            "isRecommended": false
+          }
+        ]
+      }
+    ],
+    "approval": {
+      "counts": "2 new parts, 1 new contract",
+      "decisions": [],
+      "breaks": []
+    }
+  },
+  "retry": null,
+  "failed": [],
+  "structure": {
+    "title": "Structure",
+    "shows": "changes",
+    "width": 430,
+    "height": 100,
+    "boxes": [
+      {
+        "id": "cli",
+        "title": "Command line tool",
+        "isExternal": false,
+        "text": "Reads the arguments, sends a request to the service and prints the answer.",
+        "kind": "New",
+        "words": "New, 2 features",
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "New"
+          },
+          {
+            "title": "List all notes",
+            "words": "New"
+          }
+        ],
+        "x": 0,
+        "y": 42,
+        "width": 184,
+        "height": 58,
+        "rows": [],
+        "uses": [
+          {
+            "title": "Notes API",
+            "from": "Notes service"
+          }
+        ],
+        "provides": []
+      },
+      {
+        "id": "service",
+        "title": "Notes service",
+        "isExternal": false,
+        "text": "Keeps the notes and answers requests over HTTP.",
+        "kind": "New",
+        "words": "New, 2 features",
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "New"
+          },
+          {
+            "title": "List all notes",
+            "words": "New"
+          }
+        ],
+        "x": 246,
+        "y": 0,
+        "width": 184,
+        "height": 84,
+        "rows": [
+          {
+            "contract": "notes-api",
+            "title": "Notes API",
+            "mark": "New",
+            "y": 71
+          }
+        ],
+        "uses": [],
+        "provides": [
+          {
+            "title": "Notes API",
+            "to": [
+              "Command line tool"
+            ]
+          }
+        ]
+      }
+    ],
+    "lines": [
+      {
+        "user": "cli",
+        "provider": "service",
+        "contract": "notes-api",
+        "mark": "New",
+        "path": "M 184 71 C 210.5 71, 210.5 71, 237 71",
+        "head": "M 245 71 l -9 -5 v 10 z"
+      }
+    ]
+  },
+  "temporary": [],
+  "commands": {
+    "request": "node /opt/maket/packages/cli/src/main.ts request /tmp/notes request.md",
+    "deleteRunData": "node /opt/maket/packages/cli/src/main.ts delete-run-data /tmp/notes"
+  }
+}

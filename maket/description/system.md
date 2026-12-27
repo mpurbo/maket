@@ -18,17 +18,30 @@ risks:
   - area: deletion
     paths:
       - adapters/workspace-git/**
+      - packages/cli/src/delete.ts
+      - packages/cli/src/run-data.ts
 ---
 
-Maket is at milestone 1. It works with a scripted fake in place of a real agent.
+This version has no real agent. Wherever this page says "agent", a simulated agent returns prepared results from a script.
 
-A run goes from a request to merged, tested code:
+You send a request, and Maket turns it into tested code in the main branch of your project. You follow the request and make your decisions on the Build Dashboard, in your browser.
 
-1. **Shape.** A session proposes a change of the description, and asks its questions.
-2. **Approve.** The owner answers the questions, and approves the structure when it changes.
-3. **Plan.** A session proposes tasks. Code checks them.
-4. **Build.** Each task gets its own folder and its own session. Code proves that the new tests failed before the task and pass after it.
-5. **Merge.** Tasks merge into the branch of the change, one at a time, and all tests run after each merge.
-6. **Close.** The branch merges into the local main branch.
+- **The description** is the set of pages in `maket/description` of your project. They say what the system is and does. At the start it can be empty.
+- **A part** is a piece of the system that runs or ships separately, such as an app or a service. **The structure** is the parts and the connections between them.
+- **A temporary solution** is something simple that works now and must be replaced later, such as notes that are kept only in memory. The Build Dashboard lists it until a later request replaces it.
 
-The engine decides each of these steps, and the runner carries it out. Each part has one page under `parts`.
+| Step | Who acts | What goes in | What comes out |
+|---|---|---|---|
+| 1. Proposal | An agent | Your request, and the description of the system | New and changed pages of the description, and questions for you |
+| 2. Your decision | You | The questions, and a diagram of the new structure | Your answers, and your approval or the changes that you request |
+| 3. Plan | An agent | The approved description | A list of tasks |
+| 4. Build | One agent for each task | The task, and the pages of the description that it needs | Tests and code |
+| 5. Complete | Maket | The tested code of all tasks | An updated main branch on your computer |
+
+- **After step 1,** Maket checks that the pages can be read and agree with each other. After step 3, it checks that each new behaviour belongs to exactly one task. If a check finds a problem, a new agent tries again with the problems. After three failed attempts, the request stops.
+- **After step 2,** step 3 follows when you approve, or when you give the recommended answers and nothing needs your approval. The agent that wrote the proposal recommends one answer to each question. When you request changes or choose another answer, step 1 starts again with your decision.
+- **Step 2 is left out** when there is no question, the structure stays the same, and you did not request changes to an earlier proposal of the same request.
+- **During step 4,** Maket runs the tests of each task without the new code and with it. Without it, the new tests must fail. With it, all tests must pass. A task that touches a risk area, such as code that deletes files, is also reviewed by two other agents. Then Maket adds the task to the branch of the request, and runs the tests of every part again.
+- **Some tests check several parts together.** They are a task of their own, which comes last. They may pass without new code, because the parts exist already. Maket runs them again before step 5.
+- **When a test or a review fails,** the attempt of the task has failed, and a new agent tries again with the reason. After three failed attempts, the task stops and is shown as failed. The request then can't be completed in this version.
+- **Maket never pushes** to a remote repository.

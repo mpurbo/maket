@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as fc from "fast-check";
 import { EventDataSchema } from "@maket/contracts";
-import type { Effect, EventData, NewItem, Snapshot } from "@maket/contracts";
+import type { Effect, EventData, Item, NewItem, Snapshot } from "@maket/contracts";
 import { apply, initial, MAX_PARALLEL, pending, snapshot } from "@maket/engine";
-import { answer, badly, checked, ended, failed, happy, request, start, statesOf, step, tasks, verified } from "./run.ts";
+import { answer, badly, checked, decision, ended, failed, happy, request, start, statesOf, step, tasks, verified } from "./run.ts";
 import type { Played } from "./run.ts";
 
 type Choice = { which: number; how: "works" | "is refused" | "fails" | "is interrupted" | "needs more" };
 
+/** Asks whether the structure may change. */
+const approval: NewItem = { id: "approval:structure", kind: "approval", text: "New part", options: ["approve", "change it"], recommendation: null, blocks: true };
 const item: NewItem = { id: "question:storage", kind: "question", text: "Where?", options: ["memory", "file"], recommendation: "memory", blocks: true };
 
 // Two more tasks that need nothing, so that more tasks are ready than may run.
@@ -20,12 +22,27 @@ const factFor = (s: Snapshot, e: Effect, how: Choice["how"]): EventData => {
   if (how === "fails") return failed(e.id, "It crashed");
   switch (e.kind) {
     case "run-session": return how === "is interrupted" ? ended(e.id, "interrupted") : e.role === "review" ? ended(e.id, "finished", { approved: false, findings: badly }) : ended(e.id, "failed");
-    case "check-proposal": return how === "needs more" ? checked(e.id, { items: [item] }) : checked(e.id, { problems: badly });
+    case "check-proposal": return how === "needs more" ? checked(e.id, { items: e.id.endsWith(":2") ? [item] : [item, approval] }) : checked(e.id, { problems: badly });
     case "check-plan": return { kind: "plan-checked", effect: e.id, problems: badly, tasks: [] };
     case "verify-task": return how === "needs more" ? verified(e.id, { risks: ["money"] }) : verified(e.id, { problems: badly });
     case "merge-task": return { kind: "merge-refused", effect: e.id, problems: badly };
     case "close-change": return { kind: "close-refused", effect: e.id, problems: badly };
     default: return works;
+  }
+};
+
+/** What a random owner sends while a proposal waits: decisions that are valid, decisions that are not, and single answers as in milestone 1. */
+const ownerSays = (s: Snapshot, open: Item, { which, how }: Choice): EventData => {
+  const n = s.proposal?.number ?? 0;
+  const single = answer(open.id, how === "works" || open.kind !== "question" ? open.options[0]! : open.options.at(-1)!);
+  if (s.proposal === null) return single;
+  const hasApproval = s.proposal.items.includes(approval.id);
+  switch (how) {
+    case "works": return decision(n, { answers: { storage: "memory" }, verdict: hasApproval ? "approved" : null });
+    case "is refused": return decision(n, { answers: which % 2 === 0 ? { storage: "file" } : {}, verdict: "changes-requested", text: "Use one part." });
+    case "fails": return decision(n + which, { answers: { other: "memory" }, verdict: "approved" });
+    case "is interrupted": return decision(n, { answers: { storage: "file" } });
+    case "needs more": return single;
   }
 };
 
@@ -41,7 +58,7 @@ const playChoices = (choices: Choice[]): Played => {
     }
     const open = snapshot(p.state).items.find((x) => x.blocks && x.answer === null);
     if (open === undefined || i > 1000) return p;
-    p = step(p, answer(open.id, how === "works" || open.kind !== "question" ? open.options[0]! : open.options.at(-1)!));
+    p = step(p, ownerSays(snapshot(p.state), open, { which, how }));
   }
 };
 
@@ -82,4 +99,15 @@ test("every run comes to an end within 500 events", () => always((p) => {
   const s = snapshot(p.state);
   assert.ok(p.events.length <= 500, `${p.events.length} events`);
   assert.ok(["closed", "stopped", "waiting-for-owner"].includes(s.change!.phase) || s.tasks.some((t) => t.status === "set-aside"), s.change!.phase);
+}));
+
+test("a proposal is committed only after a decision that accepts it, when something was asked", () => always((p) => {
+  const states = statesOf(p.events);
+  p.events.forEach((e, i) => {
+    if (e.kind !== "effect-requested" || e.request.kind !== "commit-proposal") return;
+    const { proposal, decisions } = snapshot(states[i]!);
+    if (proposal!.items.length === 0) return;
+    const last = decisions.at(-1);
+    assert.ok(last !== undefined && last.proposal === proposal!.number && last.verdict !== "changes-requested" && last.open.length === 0 && last.answers.every((a) => a.isRecommended));
+  });
 }));

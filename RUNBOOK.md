@@ -10,7 +10,7 @@ Follow the parts in order. Each part says what to do, what you should see, and w
 | 4 | Finish milestone 1 | you, about 10 minutes |
 | 5 | Create and test the separate macOS account (recommended) | you, about 1 hour |
 | 6 | The steps that every later milestone follows | read once, then use for parts 6b to 12 |
-| 6b | Milestone 1b: a page that is clear | Claude, with your review of mock-ups first |
+| 6b | Milestone 1b: a clear Build Dashboard | Claude, with your review of mock-ups first |
 | 7 | Milestone 2: the real Claude Code | Claude, with your review |
 | 8 | Milestone 3: pages that people can read | Claude, with your review, and one other engineer |
 | 9 | Milestone 4: the full build loop | Claude, with your review |
@@ -21,12 +21,13 @@ Follow the parts in order. Each part says what to do, what you should see, and w
 
 Parts 8 to 13 are less exact than parts 1 to 5, because each plan depends on what you learn from the milestone before it. The last task of every milestone corrects this runbook.
 
-**The new macOS account is needed from part 5 on, not earlier.** Milestone 1 uses a scripted fake in place of a real agent, so it runs in your own account.
+**The new macOS account is needed from part 5 on, not earlier.** Milestones 1 and 1b use a simulated agent, which returns prepared results from a script, so they run in your own account.
 
 **This runbook uses two accounts.** Maket also works in one. Read the warning in `README.md`, under "Choose where Maket runs", before you decide. If you use one account, skip part 5 and read "the Maket account" as "your own account" in the later parts.
 
 - Design: `docs/superpowers/specs/2026-12-24-maket-design.md`
 - Plan: `docs/superpowers/plans/2026-12-24-milestone-1.md`
+- Terms: `docs/terms.md`
 
 ---
 
@@ -140,7 +141,7 @@ node packages/cli/src/main.ts check .     # expect: no problems
 
 ## Part 3: Try it
 
-Session 3 gives you the exact commands, and `README.md` holds them too. If they differ from the ones here, use those.
+`README.md` holds these commands too, and says for each step who acts, what goes in and what comes out. The commands here are those of milestone 1b.
 
 **3.1 Make an empty project outside this repository.**
 
@@ -149,23 +150,32 @@ mkdir -p ~/tmp/maket-notes && cd ~/tmp/maket-notes
 git init -b main && git commit --allow-empty -m "start"
 ```
 
-**3.2 Start Maket,** and open the address that it prints:
+**3.2 Start Maket,** and open the address that it prints. This is the Build Dashboard:
 
 ```bash
 cd ~/git/maket
-node packages/cli/src/main.ts serve ~/tmp/maket-notes --fake examples/notes/script.ts
+node packages/cli/src/main.ts serve ~/tmp/maket-notes --simulated-agent examples/notes/script.ts
 ```
 
 **3.3 Send the request** from a second terminal:
 
 ```bash
 cd ~/git/maket
-node packages/cli/src/main.ts change ~/tmp/maket-notes examples/notes/request.md
+node packages/cli/src/main.ts request ~/tmp/maket-notes examples/notes/request.md
 ```
 
-**3.4 In the browser:** answer the question about storage, approve the structure, and watch the parts change until the change is closed. One item stays in your list: the stand-in for the file store. That is correct.
+**3.4 On the Build Dashboard:** select an answer to the question about storage. With "In memory", press **Approve**. With "In a file", press **Send answer**, and approve the second proposal. Then watch the parts in the diagram until the request is complete. With "In memory", the list "Temporary solutions" has one entry at the end. That is correct.
 
 **3.5 Test the restart.** Do 3.1 to 3.3 again with another folder. While tasks are being built, stop Maket with Ctrl+C and start it again. It must finish the work.
+
+**To start again in the same folder,** stop Maket with Ctrl+C, run this, and continue with 3.2:
+
+```bash
+cd ~/git/maket
+node packages/cli/src/main.ts delete-run-data ~/tmp/maket-notes --restore-main
+```
+
+It says what it deletes, and asks for the name of the project, `maket-notes`. The commits that leave main are kept in the branch `maket-backup-1`.
 
 **3.6 Write down what you think** in `docs/feedback/milestone-1.md`. Short notes are enough:
 
@@ -176,7 +186,7 @@ node packages/cli/src/main.ts change ~/tmp/maket-notes examples/notes/request.md
 
 **Who reads this file:** the session that plans the next milestone (part 6, step 1). Until then nobody uses it. That session must say what it does with each remark. If a remark contradicts the design, it proposes a change of the design to you before it plans.
 
-**Stop here if the page confuses you.** Tell Claude before you go on. The later milestones build on this page.
+**Stop here if the Build Dashboard confuses you.** Tell Claude before you go on. The later milestones build on it.
 
 ---
 
@@ -313,7 +323,7 @@ Milestone 1b is part 6b, milestone 2 is part 7, milestone 3 is part 8, milestone
   2. **Every open point, every answer of the owner and every remark in `docs/feedback`,** with one of: solved in this milestone, later (which one), or dropped (why).
 - When a question for the owner has no answer yet, ask it before you plan.
 - When the plan depends on a fact that nobody has tested, the first task tests it with a small experiment.
-- Automatic tests use only the fake harness. A task that uses a real agent states the most it may spend, in tokens or money.
+- Automatic tests use only the simulated agent. A task that uses a real agent states the most it may spend, in tokens or money.
 - The new version must open a project that the previous version made, or the plan says how to convert it.
 - Divide the tasks into sessions of 3 to 6 tasks. If the plan has more than about 15 tasks, make two milestones, each with something that the owner can try.
 - The last task updates `maket/description`, `README.md`, `docs/open-points.md` and `RUNBOOK.md`.
@@ -379,7 +389,7 @@ Use the commands of part 4 with the new branch name. Then check that the Actions
 
 From milestone 2 on, Maket runs in the separate account, from its own clone. If you use one account, make a second clone for this, so that a session that changes Maket never changes the Maket that is running. The repository is public, so the clone needs no sign-in: `git clone https://github.com/mpurbo/maket.git`.
 
-**Update only when no change is active in any project.** Stop Maket, run `git pull` and `pnpm install --frozen-lockfile`, and start it again. An update in the middle of a change can stop that change.
+**Update only when no request is active in any project.** Stop Maket, run `git pull` and `pnpm install --frozen-lockfile`, and start it again. An update in the middle of a request can stop that request.
 
 ### Requirements that no milestone names yet
 
@@ -387,22 +397,24 @@ The milestone table does not mention these parts of the design. The last column 
 
 | Requirement | Design section | Milestone |
 |---|---|---|
-| Copy the main branch to the shared folder when a change closes, if the owner has set such a folder | 14 | 2 |
+| Copy the main branch to the shared folder when a request is complete, if the owner has set such a folder | 14 | 2 |
 | No new session when the battery is low | 14 | 2 |
 | Rules for new packages: normal registries, no install scripts, a log | 14 | 2 |
 | The coverage list: every requirement of a source document is kept, deferred or dropped with a reason | 4.1 | 3 |
 | The answers "you didn't need to tell me" and "you should have told me" | 7 | 3 |
+| The field `repo` on the page of a part. The design says that it is there from the start, but the code does not have it | 2 | 3 |
 | The import check for languages other than TypeScript | 6 | 4 |
-| Comparing a change with the owner's earlier answers and rules | 7 | 4 |
+| Comparing a proposal with the owner's earlier answers and rules | 7 | 4 |
+| The limit of about 400 changed lines for a task. The code checks only the limit of 8 steps | 8.3 | 4 |
 | Queued human checks, with screenshots for visual design | 5, 7 | 4 |
 | Approving an amount before a task may spend money | 7 | 4 |
 | The way in for a bug: a failing test and its fix, with no change of the description | 5 | 5 |
 
 ---
 
-## Part 6b: Milestone 1b, a page that is clear
+## Part 6b: Milestone 1b, a clear Build Dashboard
 
-The owner tried milestone 1 and found the page confusing (`docs/feedback/milestone-1.md`). In milestone 2 you judge the work of a real agent through this page, so it is repaired first. This milestone uses only the fake harness.
+The owner tried milestone 1 and found the page in the browser confusing (`docs/feedback/milestone-1.md`). In milestone 2 you judge the work of a real agent through it, so it is repaired first. It is now called the Build Dashboard. This milestone uses only the simulated agent.
 
 **When:** after part 4. It does not need the separate account, so you can do it while you wait for part 5.
 
@@ -443,13 +455,14 @@ Use superpowers:brainstorming. Show me mock-ups in the browser, and wait for my 
 | Do this | It must be true |
 |---|---|
 | Run the example of part 3 in a new project | You are never surprised by what a button does |
+| Run it once more with the answer "In a file" | Maket says why there is a second proposal, and does not ask the question again |
 | Press "Request changes" and write what you want | The newest file `shape...` in `maket/build/context` of the project holds your text. This is what the agent received |
-| Look at the page for ten seconds, then look away | You can draw the parts and their connections |
-| Delete the run data with the new command, and run the example again in the same folder | It starts clean |
+| Look at the Build Dashboard for ten seconds, then look away | You can draw the parts and their connections |
+| Stop Maket. Delete the run data with `delete-run-data ~/tmp/maket-notes --restore-main`, as part 3 shows, and run the example again in the same folder | It starts clean. Without `--restore-main`, main keeps the code of the first run, and the parts say "No record" |
 | Delete only the project folder, make it again, and start Maket | Maket says that this is another project |
 | Read `maket/description/system.md` | You can explain each step of a run to a colleague. You did not read a sentence twice |
 
-Then write `docs/feedback/milestone-1b.md`, and finish with part 6, steps 5 and 6. **If the page still confuses you, repeat this part.** Do not start milestone 2.
+Then write `docs/feedback/milestone-1b.md`, and finish with part 6, steps 5 and 6. **If the Build Dashboard still confuses you, repeat this part.** Do not start milestone 2.
 
 ---
 
@@ -466,18 +479,18 @@ Plan milestone 2 of Maket. Follow part 6, step 1, and part 7 of RUNBOOK.md.
 **The plan must contain:**
 
 - First, experiments for the facts under "To confirm in the first week" in sections 9 and 14 of the design. Use the results in `docs/feedback/account-tests.md`.
-- Claude Code as a real harness. It passes the same conformance suite as the fake one.
+- Claude Code as a real harness. It passes the same conformance suite as the simulated agent.
 - Lost network, sleep, and usage limits. None of them counts as a failed attempt.
 - The steps to install and start Maket, written in `README.md` for both choices: a separate account, and your own account. The warning stays before the first command that starts an agent.
 - Nothing in Maket that needs a second account. The shared folder is a setting.
 - One real run of the example project `notes`, without the script, and with a limit on spending.
 
-**Try it in the Maket account.** Open the page from your own account.
+**Try it in the Maket account.** Open the Build Dashboard from your own account.
 
 | Do this | It must be true |
 |---|---|
-| Run the example with the real Claude Code | The change closes, and you only used the browser in your own account |
-| While a task is being built, turn off Wi-Fi for 10 minutes | The page says why it waits. It continues by itself, and no attempt is counted as failed |
+| Run the example with the real Claude Code | The request is complete, and you only used the browser in your own account |
+| While a task is being built, turn off Wi-Fi for 10 minutes | The Build Dashboard says why it waits. It continues by itself, and no attempt is counted as failed |
 | Close the lid for 10 minutes | The same |
 | Stop Maket with Ctrl+C and start it again | It continues, and no task is merged twice |
 | Compare the code outside the adapter's folder with milestone 1 | Nothing there knows about Claude Code. Ask a session to prove it. This is test S7 |
@@ -506,7 +519,7 @@ A usage limit is difficult to cause on purpose, so its first real test comes in 
 
 | Do this | It must be true |
 |---|---|
-| Run the example again. Read the first page, one feature and one contract | You can say which parts exist and what passes between them, without reading code |
+| Run the example again. Read the Build Dashboard, one feature and one contract | You can say which parts exist and what passes between them, without reading code |
 | Give the overview and one feature page to the other engineer. Explain nothing | They can explain both. They mark each word or sentence that they read twice. This is test S5 |
 | Follow the guide in your own account, and do only what it says | The example runs. This is test S6 |
 | Give Maket a source document of one or two pages with 10 requirements | All 10 are in the coverage list |
@@ -520,7 +533,7 @@ Put the marked words and sentences in the feedback. Add a word to the word list 
 **Before you plan:** decide which programming languages the first real product will use, for all of its parts. Your private notes hold the choice. For each language other than TypeScript, the plan must answer three questions:
 
 1. **Can the test command write a JUnit report in which the name of each test holds the id of the behaviour?** Without this, Maket refuses every task in that language.
-2. **Who refuses a forbidden import, the compiler or Maket?** When the modules of a part are separate packages, some compilers do it already. Then Maket only needs to read which dependencies are declared. Without any check, the page says "imports not checked" and the run continues.
+2. **Who refuses a forbidden import, the compiler or Maket?** When the modules of a part are separate packages, some compilers do it already. Then Maket only needs to read which dependencies are declared. Without any check, the Build Dashboard says "imports not checked" and the run continues.
 3. **How long does the test command take when nothing is built yet?** Each task works in its own folder, and the limit for a command is 10 minutes.
 
 Tell the planning session only the names of the languages.
@@ -530,15 +543,15 @@ Tell the planning session only the names of the languages.
 - **4a, changes to the structure:** structural changes during a run, merge groups, contract compatibility, the import check for each language of the first product, a behaviour that belongs to several parts.
 - **4b, quality and endings:** sampled and double reviews, splitting a task, proofs for setup and restructuring tasks, human checks, approval of spending, closing without unfinished tasks, the release check.
 
-**The plan must contain** a second example project with at least three parts, and one scripted case for each new rule. For example: a task that needs a changed contract, a test that was made weaker, a task that fails three times, and a merge that breaks another part.
+**The plan must contain** a second example project with at least three parts, and one scripted case for each new rule. For example: a task that needs a changed contract, a test that was made weaker, a failed task, and a merge that breaks another part.
 
 **Try it:**
 
 | Do this | It must be true |
 |---|---|
-| Start each scripted case and watch the page | You can say what happened and why, from the page only |
-| Run the second example with the real Claude Code, and leave it alone for a night with the lid open | In the morning it is closed, or it waits for something that only you can decide |
-| Read the health page | You can see tokens and time per task, and what the reviews found |
+| Start each scripted case and watch the Build Dashboard | You can say what happened and why, from the Build Dashboard only |
+| Run the second example with the real Claude Code, and leave it alone for a night with the lid open | In the morning the request is complete, or it waits for something that only you can decide |
+| Read the view of run health | You can see tokens and time per task, and what the reviews found |
 
 **Do not start part 10 while a run needs you for something that Maket could have decided.** The first product is much larger, and the same questions would come many times.
 
@@ -575,20 +588,20 @@ The cost of two requests is that you may have to approve the structure twice.
 1. Can I explain each part in one sentence?
 2. For each contract: who produces it, who uses it, and what happens when the other side can't be reached?
 3. Which requirements were deferred or dropped in the coverage list?
-4. Which stand-ins will be used?
+4. Which temporary solutions will be used?
 
 If one answer is not clear, ask in the conversation. Do not approve yet.
 
-**10.5 While it runs,** open the page about once a day and answer the queue.
+**10.5 While it runs,** open the Build Dashboard about once a day, and decide what stands under "Action required".
 
 **When something goes wrong, repair Maket, not the product.** If you correct the product by hand, the test shows nothing. Write down what happened. Then start a session in your own account, in Maket's repository, and paste:
 
 ```text
 Maket did this in a real run: <what happened, in general words, without the product's name>.
-Use superpowers:systematic-debugging. Repeat the problem with the fake harness in a failing test, then fix it on a new branch. Do not push.
+Use superpowers:systematic-debugging. Repeat the problem with the simulated agent in a failing test, then fix it on a new branch. Do not push.
 ```
 
-The rule of part 6, step 7 has one exception here: a fix may be needed while a change is active. In that case ask the session if the fix changes how the log is read, and make a copy of the project and of Maket's log before you update.
+The rule of part 6, step 7 has one exception here: a fix may be needed while a request is active. In that case ask the session if the fix changes how the log is read, and make a copy of the project and of Maket's log before you update.
 
 **10.6 Check request 1 before you send request 2.**
 
@@ -597,7 +610,7 @@ The rule of part 6, step 7 has one exception here: a fix may be needed while a c
 | Use the app in the simulator | The path of request 1 works from start to finish |
 | Look at the builds of the app | They succeeded, and no person helped |
 | Read the page of each part and contract | You still agree with the structure. If not, change it now, while the product is small |
-| Read the health page | You can say how many tokens one task costs. Compare this with the limits of your Claude subscription before you start the larger request |
+| Read the view of run health | You can say how many tokens one task costs. Compare this with the limits of your Claude subscription before you start the larger request |
 
 **10.7 Send request 2.** It adds to a system that already exists, and Maket gets its full support for this only in milestone 5. If Maket changes pages or parts that the request does not concern, stop. Build milestone 5 first, then send request 2 again.
 
@@ -608,12 +621,12 @@ While request 2 runs, do each of these once:
 | Restart the Mac, and sign in to the Maket account | The run continues |
 | Turn off the network for 10 minutes. Later, close the lid for 30 minutes | The run continues by itself |
 | Let it reach a usage limit | It waits until the limit ends, then continues by itself |
-| Stay away for a day, then open the first page for five minutes | You can say which parts exist, what passes between them, and what changed. This is test S4 |
+| Stay away for a day, then open the Build Dashboard for five minutes | You can say which parts exist, what passes between them, and what changed. This is test S4 |
 
 **10.8 It is finished when:**
 
 - the first user journey works in the simulator of the first platform;
-- the page lists every stand-in that is still in use;
+- the Build Dashboard lists every temporary solution that is still in use;
 - you can follow the guide in your own account and run the product;
 - the description has fewer words than the code (test S8). Run this in the product, with the folder of the requirements in place of `context`:
 
@@ -665,7 +678,7 @@ Keep `answer.md` in your own account. Maket must not see it. The project needs N
 | Adopt the prepared project | Maket finds the same top-level parts and contracts as `answer.md`. It lists and explains each difference, and you judge the list. This is test S3 |
 | Look at the project's code afterwards | Adopt changed no code |
 | Adopt a copy of one of your own projects that has no such documents | You recognise your system in the overview |
-| Bring in one small feature in that copy | The first change adds tests for the behaviours that it touches |
+| Bring in one small feature in that copy | The first request adds tests for the behaviours that it touches |
 
 ---
 

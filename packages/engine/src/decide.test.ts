@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
 import { apply, decide, pending, snapshot } from "@maket/engine";
 import {
-  alwaysFail, answer, badly, built, but, checked, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, request, requested, start, statesOf, step, tasks, verified,
+  alwaysFail, answer, badly, built, but, checked, decision, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, request, requested, start, statesOf, step, tasks, verified,
 } from "./run.ts";
 import type { Facts, Played } from "./run.ts";
 
@@ -44,7 +44,7 @@ test("change-requested, no change is active: the shape session runs", () => {
 
 test("change-requested, a change is active: the command is refused and the active change stays", () => {
   const p = step(step(start, request), { ...request, change: "c2" } as EventData);
-  assert.deepEqual(refusals(p), ["Another change is active."]);
+  assert.deepEqual(refusals(p), ["Another request is active."]);
   assert.equal(snapshot(p.state).change?.id, "c1");
   assert.equal(pending(p.state).length, 1);
 });
@@ -109,15 +109,12 @@ test("the last blocking item is answered as recommended or approved: the proposa
   assert.equal(phase(playOn(both, happy)), "closed");
 });
 
-test("the last blocking item is answered and an answer differs: shape again with every answer as a note", () => {
+test("the last blocking item is answered and an answer differs: shape again with the answers to the questions as notes", () => {
   const p = step(step(play(asks), answer("question:storage", "In a file")), answer("approval:structure", "approve"));
   assert.deepEqual(pending(p.state).map((e) => e.id), ["shape:2:1"]);
   assert.equal(phase(p), "shaping");
   assert.equal(count(p, "structure-changed"), 0);
-  const notes = notesOf(p, "shape:2:1");
-  assert.equal(notes.length, 2);
-  assert.match(notes[0]!, /Where should notes be stored\?.*In a file/s);
-  assert.match(notes[1]!, /New part: service.*approve/s);
+  assert.deepEqual(notesOf(p, "shape:2:1"), ["Proposal 1, question: Where should notes be stored?\nAnswer: In a file"]);
 });
 
 test("an answer of an earlier round is kept for later sessions, and does not decide a later round", () => {
@@ -242,7 +239,7 @@ test("task-merged: its behaviours are proven, and each new stand-in is queued on
   assert.deepEqual(snapshot(p.state).proven, ["notes.add/1", "notes.add/3"]);
   assert.deepEqual(snapshot(p.state).standIns, [{ ...standIn, behaviours: ["notes.add/1", "notes.add/3"] }]);
   assert.deepEqual(snapshot(p.state).items.map((i) => [i.id, i.kind, i.blocks]), [["stand-in:memory-store", "stand-in", false]]);
-  assert.match(snapshot(p.state).items[0]!.text, /a file store.*Write a file store/s);
+  assert.equal(snapshot(p.state).items[0]!.text, "Temporary solution: used instead of a file store. To replace it: Write a file store");
   assert.equal(count(p, "item-queued"), 1);
   assert.equal(taskOf(p, "e2e-notes").status, "preparing");
 });
@@ -379,4 +376,143 @@ test("the snapshot remembers when somebody last looked", () => {
   assert.equal(snapshot(p.state).lookedAt, p.events.length);
   assert.ok(snapshot(p.state).structure[0]!.seq < p.events.length);
   assert.equal(p.events[snapshot(p.state).structure[0]!.seq - 1]!.kind, "structure-changed");
+});
+
+// One decision with all answers
+
+const decided = (o: Parameters<typeof decision>[1], n = 1): Played => step(play(asks), decision(n, o));
+
+test("a decision that approves with the recommended answer commits the proposal, and is kept", () => {
+  const p = decided({ answers: { storage: "In memory" }, verdict: "approved" });
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["commit-proposal:1:1"]);
+  assert.deepEqual(snapshot(p.state).decisions, [{
+    proposal: 1, open: [], verdict: "approved", text: null, hadApproval: true,
+    answers: [{ question: "storage", text: "Where should notes be stored?", choice: "In memory", isRecommended: true }],
+  }]);
+});
+test("another answer starts the next proposal and tells the agent", () => {
+  const p = decided({ answers: { storage: "In a file" } });
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["shape:2:1"]);
+  assert.deepEqual(notesOf(p, "shape:2:1"), ["Proposal 1, question: Where should notes be stored?\nAnswer: In a file"]);
+  assert.equal(snapshot(p.state).round, 2);
+  assert.deepEqual(snapshot(p.state).items, []);
+});
+test("requested changes start the next proposal, also with an open question", () => {
+  const p = decided({ verdict: "changes-requested", text: "Use one part." });
+  assert.deepEqual(notesOf(p, "shape:2:1"), ["Proposal 1, requested changes: Use one part."]);
+  assert.deepEqual(snapshot(p.state).decisions[0]!.open, ["storage"]);
+});
+test("a wrong decision is refused with a reason, and changes nothing", () => {
+  const memoryAnswer = { storage: "In memory" };
+  const cases: [number, Parameters<typeof decision>[1], RegExp][] = [
+    [2, { answers: memoryAnswer, verdict: "approved" }, /Proposal 2 does not wait for a decision\. Proposal 1 does\./],
+    [1, { answers: { ...memoryAnswer, other: "yes" }, verdict: "approved" }, /asks no question other/],
+    [1, { answers: { storage: "On paper" } }, /"On paper".*In memory, In a file/],
+    [1, { verdict: "approved" }, /question storage has no answer/],
+    [1, { answers: { storage: "In a file" }, verdict: "approved" }, /written for the answer "In memory"/],
+    [1, { answers: memoryAnswer, verdict: "changes-requested", text: " \n" }, /what should change/],
+    [1, { answers: memoryAnswer }, /approve the proposal, or request changes/],
+  ];
+  for (const [n, o, reason] of cases) {
+    const p = decided(o, n);
+    assert.match(refusals(p)[0] ?? "", reason);
+    assert.deepEqual([phase(p), snapshot(p.state).decisions, pending(p.state)], ["waiting-for-owner", [], []]);
+  }
+});
+test("a decision about another request is refused, also when the number of the proposal fits", () => {
+  const p = decided({ request: "c0", answers: { storage: "In memory" }, verdict: "approved" });
+  assert.match(refusals(p)[0] ?? "", /^This decision is for another request/);
+  assert.deepEqual([phase(p), snapshot(p.state).decisions, pending(p.state)], ["waiting-for-owner", [], []]);
+});
+test("no proposal waits: a decision is refused", () => {
+  for (const p of [start, step(start, request), play(happy)]) assert.match(refusals(step(p, decision(1, { verdict: "approved" })))[0]!, /No proposal waits for a decision/);
+});
+test("single answers of an old log lead to a decision too", () => {
+  const p = step(step(play(asks), answer("question:storage", "In memory")), answer("approval:structure", "change it"));
+  assert.deepEqual(snapshot(p.state).decisions, [{
+    proposal: 1, open: [], verdict: "changes-requested", text: null, hadApproval: true,
+    answers: [{ question: "storage", text: "Where should notes be stored?", choice: "In memory", isRecommended: true }],
+  }]);
+  assert.deepEqual(notesOf(p, "shape:2:1"), [
+    "Proposal 1, question: Where should notes be stored?\nAnswer: In memory", "Proposal 1, requested changes: The owner did not write what should change.",
+  ]);
+});
+test("a decision replaces a single answer that was given before", () => {
+  const p = step(step(play(asks), answer("question:storage", "In a file")), decision(1, { answers: { storage: "In memory" }, verdict: "approved" }));
+  assert.deepEqual(snapshot(p.state).decisions[0]!.answers.map((a) => a.choice), ["In memory"]);
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["commit-proposal:1:1"]);
+});
+test("each decision stays in the notes of all later proposals, before the problems of the last attempt", () => {
+  const p = playOn(decided({ answers: { storage: "In a file" } }), but({ "check-proposal:2:1": (e) => checked(e, { changes, items: [approval] }) }));
+  assert.deepEqual(snapshot(p.state).proposal, { number: 2, changes, items: ["approval:structure"] });
+  const third = playOn(step(p, decision(2, { verdict: "changes-requested", text: "Use one part." })), but({ "check-proposal:3:1": (e) => checked(e, { problems: badly }), "shape:3:2": null }));
+  assert.deepEqual(notesOf(third, "shape:3:2"), [
+    "Proposal 1, question: Where should notes be stored?\nAnswer: In a file", "Proposal 2, requested changes: Use one part.", "cli-notes: The test failed",
+  ]);
+});
+test("a question with a kept answer does not wait, and can't be answered again", () => {
+  const kept: NewItem = { ...question, blocks: false, kept: "In a file" };
+  const p = playOn(decided({ answers: { storage: "In a file" } }), but({ "check-proposal:2:1": (e) => checked(e, { changes, items: [kept, approval] }) }));
+  assert.deepEqual(snapshot(p.state).items.map((i) => i.answer), ["In a file", null]);
+  assert.match(refusals(step(p, decision(2, { answers: { storage: "In memory" }, verdict: "approved" })))[0]!, /asks no question storage/);
+  assert.deepEqual(pending(step(p, decision(2, { verdict: "approved" })).state).map((e) => e.id), ["commit-proposal:2:1"]);
+});
+test("the next request starts without the decisions of the one before", () => {
+  const p = step(playOn(decided({ answers: { storage: "In memory" }, verdict: "approved" }), happy), { ...request, change: "c2" } as EventData);
+  assert.deepEqual([snapshot(p.state).decisions, snapshot(p.state).round, snapshot(p.state).proposal], [[], 1, null]);
+});
+
+// What the owner reads
+
+test("a temporary solution leaves the list when a later request replaces it", () => {
+  const standIn: StandIn = { id: "memory-store", title: "Notes are stored in memory", effect: "They are lost.", behaviours: ["notes.add/1"], insteadOf: "a file store", todo: "Write a file store" };
+  const first = play(but({ "verify:service-notes:1": (e) => verified(e, { standIns: [standIn] }) }));
+  assert.deepEqual(snapshot(first.state).items.map((i) => i.text), ["Temporary solution: Notes are stored in memory. To replace it: Write a file store"]);
+  const replaces = (e: string): EventData => ({ ...(verified(e, {}) as Extract<EventData, { kind: "task-verified" }>), replaced: ["memory-store"] });
+  const second = step(first, { ...request, change: "c2" } as EventData);
+  const listOf = (p: Played) => [snapshot(p.state).standIns.map((s) => s.id), snapshot(p.state).items.filter((i) => i.kind === "stand-in").map((i) => i.id)];
+
+  const waits = playOn(second, but({ "verify:service-notes:1": replaces, "merge:service-notes:1": null }));
+  assert.deepEqual(listOf(waits), [["memory-store"], ["stand-in:memory-store"]]);
+  assert.deepEqual(listOf(playOn(waits, happy)), [[], []]);
+  // The attempt that would replace it is not merged, and the next one replaces nothing.
+  const refused = playOn(waits, but({ "merge:service-notes:1": (e) => ({ kind: "merge-refused", effect: e, problems: badly }) }));
+  assert.deepEqual([phase(refused), ...listOf(refused)], ["closed", ["memory-store"], ["stand-in:memory-store"]]);
+});
+
+test("a request that stops says where and why", () => {
+  const fails = (kind: string): Facts => (s, e) => (e.kind === kind || (e.kind === "run-session" && e.role === kind) ? failed(e.id, "The disk is full") : happy(s, e));
+  for (const [kind, where, problem, text] of [
+    ["shape", "proposal", "Proposal, attempt 3: The disk is full", /because the agent could not write a valid proposal in 3 attempts\./],
+    ["check-proposal", "proposal", "Proposal, attempt 3: The disk is full", /a valid proposal/],
+    ["commit-proposal", "description", "Description, attempt 3: The disk is full", /because Maket could not save the description in 3 attempts\./],
+    ["plan", "plan", "Plan, attempt 3: The disk is full", /because the agent could not write a valid plan in 3 attempts\./],
+  ] as const) {
+    const p = play(fails(kind));
+    assert.deepEqual([phase(p), snapshot(p.state).stopped], ["stopped", { step: where, problems: [problem] }], kind);
+    assert.match(notifications(p).at(-1)!, text);
+    assert.doesNotMatch(notifications(p).join("\n") + problem, /shape|:\d/);
+    assert.equal(snapshot(step(p, { ...request, change: "c2" } as EventData).state).stopped, null);
+  }
+});
+
+test("a failure of an effect is named in words, and never with the id of the effect", () => {
+  const crash = (e: string) => failed(e, "It crashed");
+  const cases: [string, string, string][] = [
+    ["shape:1:1", "shape:1:2", "Proposal, attempt 1"], ["check-plan:1", "plan:2", "Plan, attempt 1"],
+    ["prepare:cli-notes:1", "build:cli-notes:2", "Task cli-notes, attempt 1"], ["build:cli-notes:1", "build:cli-notes:2", "Task cli-notes, attempt 1"],
+    ["verify:cli-notes:1", "build:cli-notes:2", "Task cli-notes, attempt 1"], ["merge:cli-notes:1", "build:cli-notes:2", "Task cli-notes, attempt 1"],
+    ["review:cli-notes:1:2", "build:cli-notes:2", "Review 2 of cli-notes"],
+  ];
+  for (const [id, next, name] of cases) assert.deepEqual(notesOf(play((s, e) => (e.id === id ? crash(id) : risky(s, e))), next), [`${name}: It crashed`]);
+});
+
+test("the notifications use the terms of the Build Dashboard", () => {
+  assert.deepEqual(notifications(play(asks)), ["Maket waits for your decision on proposal 1."]);
+  assert.deepEqual(notifications(play(happy)), ["The request is complete. The result is in the main branch."]);
+  assert.deepEqual(notifications(play(alwaysFail("cli-notes"))), ['The task "cli-notes" failed 3 times. Maket does not try it again.\n- cli-notes: The test failed']);
+});
+
+test("the snapshot says which tasks a task needs", () => {
+  assert.deepEqual(taskOf(play(happy), "e2e-notes").needs, ["service-notes", "cli-notes"]);
 });

@@ -1,9 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import { chmod, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-type Env = Record<string, string | undefined>;
+/** The full path of the program, for the commands that Maket shows. */
+export const PROGRAM = fileURLToPath(new URL("./main.ts", import.meta.url));
+
+export type Env = Record<string, string | undefined>;
 
 /** The folder for the data of all projects. */
 export const dataHome = (env: Env, platform: string = process.platform, home: string = homedir()): string => {
@@ -22,17 +26,46 @@ export type ProjectData = {
   addressFile: string;
   /** Holds the process id of the engine while it runs. */
   lockFile: string;
+  /** Holds how the engine was started last. It stays when the engine stops. */
+  startFile: string;
+  /** Holds the id of the project that this data belongs to. */
+  idFile: string;
+  /** Holds the message about run data that was moved, until the first request. */
+  noticeFile: string;
 };
 
-/** Where the data of one project is: a folder named after the project and a short hash of its path. */
-export const projectData = async (project: string, env: Env): Promise<ProjectData> => {
-  const path = await realpath(project);
-  const name = basename(path).replace(/[^A-Za-z0-9._-]/g, "_") || "project";
-  const dir = join(dataHome(env), `${name}-${createHash("sha256").update(path).digest("hex").slice(0, 8)}`);
-  return { dir, log: join(dir, "log.jsonl"), tokenFile: join(dir, "token"), addressFile: join(dir, "address"), lockFile: join(dir, "lock") };
-};
+/** What the start file holds. `script` is a full path. */
+export type LastStart = { script: string; port: number };
 
 const isMissing = (e: unknown): boolean => e instanceof Error && "code" in e && e.code === "ENOENT";
+
+export const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false);
+
+/** Fails with a sentence when there is no such folder. */
+export const requireFolder = async (project: string): Promise<void> => {
+  if (!(await exists(project))) throw new Error(`The folder ${resolve(project)} does not exist.`);
+};
+
+/** The real path of a folder. The folder may be gone. Then the folders above it still count. */
+const realPathOf = async (path: string): Promise<string> => {
+  try {
+    return await realpath(path);
+  } catch (e) {
+    if (!isMissing(e) || dirname(path) === path) throw e;
+    return join(await realPathOf(dirname(path)), basename(path));
+  }
+};
+
+/** Where the data of one project is, also when the project is gone: a folder named after the project and a short hash of its path. */
+export const projectData = async (project: string, env: Env): Promise<ProjectData> => {
+  const path = await realPathOf(resolve(project));
+  const name = basename(path).replace(/[^A-Za-z0-9._-]/g, "_") || "project";
+  const dir = join(dataHome(env), `${name}-${createHash("sha256").update(path).digest("hex").slice(0, 8)}`);
+  return {
+    dir, log: join(dir, "log.jsonl"), tokenFile: join(dir, "token"), addressFile: join(dir, "address"), lockFile: join(dir, "lock"), startFile: join(dir, "start.json"),
+    idFile: join(dir, "project-id"), noticeFile: join(dir, "notice"),
+  };
+};
 
 /** The text of a file without the space around it, or null when there is no such file. */
 export const readText = async (file: string): Promise<string | null> => {
@@ -41,6 +74,16 @@ export const readText = async (file: string): Promise<string | null> => {
   } catch (e) {
     if (isMissing(e)) return null;
     throw e;
+  }
+};
+
+/** How the engine was started last, or null when it never was, or when the file can't be read. */
+export const lastStart = async (file: string): Promise<LastStart | null> => {
+  try {
+    const { script, port } = JSON.parse((await readText(file)) ?? "null") as Partial<LastStart>;
+    return typeof script === "string" && typeof port === "number" ? { script, port } : null;
+  } catch {
+    return null;
   }
 };
 
@@ -66,6 +109,12 @@ const isRunning = (pid: number): boolean => {
   }
 };
 
+/** The process of the engine that holds this lock, or null when none runs. */
+export const runningProcess = async (lockFile: string): Promise<number | null> => {
+  const owner = Number(await readText(lockFile));
+  return Number.isInteger(owner) && owner > 0 && isRunning(owner) ? owner : null;
+};
+
 export class AlreadyRunning extends Error {}
 
 /**
@@ -84,8 +133,8 @@ export const lockProject = async (file: string): Promise<() => Promise<void>> =>
     } catch (e) {
       if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
     }
-    const owner = Number(await readText(file));
-    if (Number.isInteger(owner) && owner > 0 && isRunning(owner)) {
+    const owner = await runningProcess(file);
+    if (owner !== null) {
       throw new AlreadyRunning(`Maket already runs for this project, as process ${owner}. Use that one, or stop it first.`);
     }
     await rm(file, { force: true });

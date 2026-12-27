@@ -18,16 +18,44 @@ export const ItemSchema = z.strictObject({
   blocks: z.boolean(),
   answer: z.string().nullable(),
   answeredBy: z.string().nullable(),
+  /** What each option means for the owner, in the order of the options. */
+  effects: z.array(z.string()).exactOptional(),
+  /** The answer to the same question for an earlier proposal. It still counts, so the question does not wait. */
+  kept: z.string().exactOptional(),
+  /** Why a question of an earlier proposal is asked again. */
+  again: z.string().exactOptional(),
 });
 export type Item = z.infer<typeof ItemSchema>;
 
 export const NewItemSchema = ItemSchema.omit({ answer: true, answeredBy: true });
 export type NewItem = z.infer<typeof NewItemSchema>;
 
+export const VerdictSchema = z.enum(["approved", "changes-requested"]);
+
+/** What the owner decided about one proposal. `open` holds the ids of the questions without an answer. */
+export const OwnerDecisionSchema = z.strictObject({
+  proposal: z.int(),
+  answers: z.array(z.strictObject({ question: z.string(), text: z.string(), choice: z.string(), isRecommended: z.boolean() })),
+  open: z.array(z.string()),
+  verdict: VerdictSchema.nullable(),
+  text: z.string().nullable(),
+  /** Whether an approval waited for this proposal. */
+  hadApproval: z.boolean(),
+});
+export type OwnerDecision = z.infer<typeof OwnerDecisionSchema>;
+
+/**
+ * What a client sends when the owner decides. `answers`: the id of a question, without "question:" -> the choice.
+ * `request` is there because the numbers of the proposals begin again with each request.
+ */
+export const DecisionBodySchema = z.strictObject({ request: z.string(), proposal: z.int(), answers: z.record(z.string(), z.string()), verdict: VerdictSchema.nullable(), text: z.string().nullable() });
+export type DecisionBody = z.infer<typeof DecisionBodySchema>;
+
 /** What a person asks for. */
 export const CommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("change-requested"), change: z.string(), text: z.string(), by: z.string() }),
   z.strictObject({ kind: z.literal("item-answered"), item: z.string(), answer: z.string(), by: z.string() }),
+  DecisionBodySchema.extend({ kind: z.literal("decision-sent"), by: z.string() }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
 
@@ -40,7 +68,7 @@ export const FactSchema = z.discriminatedUnion("kind", [
   z.strictObject({ effect, kind: z.literal("proposal-committed"), commit: z.string(), behaviours: z.array(z.string()) }),
   z.strictObject({ effect, kind: z.literal("plan-checked"), problems: z.array(ProblemSchema), tasks: z.array(TaskSchema) }),
   z.strictObject({ effect, kind: z.literal("task-prepared") }),
-  z.strictObject({ effect, kind: z.literal("task-verified"), report: VerifyReportSchema, risks: z.array(z.string()), standIns: z.array(StandInSchema) }),
+  z.strictObject({ effect, kind: z.literal("task-verified"), report: VerifyReportSchema, risks: z.array(z.string()), standIns: z.array(StandInSchema), replaced: z.array(z.string()).exactOptional() }),
   z.strictObject({ effect, kind: z.literal("task-merged"), commit: z.string() }),
   z.strictObject({ effect, kind: z.literal("merge-refused"), problems: z.array(ProblemSchema) }),
   z.strictObject({ effect, kind: z.literal("change-closed"), commit: z.string() }),
@@ -67,11 +95,15 @@ export const EffectSchema = z.discriminatedUnion("kind", [
 ]);
 export type Effect = z.infer<typeof EffectSchema>;
 
+/** Where a request stopped, and the problems of the last attempt. */
+export const StoppedSchema = z.strictObject({ step: z.enum(["proposal", "description", "plan"]), problems: z.array(z.string()) });
+export type Stopped = z.infer<typeof StoppedSchema>;
+
 /** What the engine decided. */
 export const DecisionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("effect-requested"), request: EffectSchema }),
   z.strictObject({ kind: z.literal("command-refused"), reason: z.string() }),
-  z.strictObject({ kind: z.literal("phase-changed"), phase: PhaseSchema }),
+  z.strictObject({ kind: z.literal("phase-changed"), phase: PhaseSchema, stopped: StoppedSchema.exactOptional() }),
   z.strictObject({ kind: z.literal("item-queued"), item: NewItemSchema }),
   z.strictObject({ kind: z.literal("tasks-accepted"), tasks: z.array(TaskSchema) }),
   z.strictObject({ kind: z.literal("task-changed"), task: z.string(), status: TaskStatusSchema, notes: z.array(z.string()) }),
@@ -90,11 +122,20 @@ export type Event = z.infer<typeof EventSchema>;
 
 export const SnapshotSchema = z.strictObject({
   change: z.strictObject({ id: z.string(), text: z.string(), phase: PhaseSchema }).nullable(),
+  /** The number of the proposal that is written now, or that was written last. */
+  round: z.int(),
+  /** Every decision of the active request. */
+  decisions: z.array(OwnerDecisionSchema),
+  /** Null while the request has not stopped. A log of milestone 1 does not say why it stopped, so it is null there too. */
+  stopped: StoppedSchema.nullable(),
+  /** The latest valid proposal, until it is in the description. `items` holds what the owner must answer for it. */
+  proposal: z.strictObject({ number: z.int(), changes: z.array(StructuralChangeSchema), items: z.array(z.string()) }).nullable(),
   tasks: z.array(z.strictObject({
     id: z.string(),
     title: z.string(),
     part: z.string().nullable(),
     behaviours: z.array(z.string()),
+    needs: z.array(z.string()),
     status: TaskStatusSchema,
     attempts: z.int(),
     notes: z.array(z.string()),

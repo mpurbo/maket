@@ -1,11 +1,9 @@
-import { BuildResultSchema, PlanResultSchema, ShapeResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, NewItem, Phase, StandIn, TaskStatus } from "@maket/contracts";
-import { apply, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
+import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ShapeResultSchema } from "@maket/contracts";
+import type { Command, Effect, EventData, Fact, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
+import { apply, attemptIn, isWaiting, nameOf, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
-export const MAX_ATTEMPTS = 3;
 export const MAX_PARALLEL = 2;
-export const MAX_PLAN_ATTEMPTS = 3;
 
 type Decided = { events: EventData[]; effects: Effect[] };
 type Step = (s: State) => Decided;
@@ -30,9 +28,6 @@ const notify = (about: string, text: string): Decided => ask({ id: `notify:${abo
 const taskTo = (t: TaskState, status: TaskStatus, notes = t.notes): Decided => emit({ kind: "task-changed", task: t.id, status, notes });
 const lines = (notes: string[]): string => notes.map((n) => `- ${n}`).join("\n");
 
-/** An id ends with the number of the attempt, before a possible `:r<n>`. Reviews end with 1 or 2 instead. */
-const attemptIn = (id: string): number => Number(id.replace(/:r\d+$/, "").split(":").at(-1));
-
 const again = (session: Session): Effect => {
   const [, base, times] = /^(.*?)(?::r(\d+))?$/.exec(session.id)!;
   return { ...session, id: `${base}:r${Number(times ?? 0) + 1}` };
@@ -40,17 +35,27 @@ const again = (session: Session): Effect => {
 
 // Shaping
 
-const answersSoFar = (s: State): string[] =>
-  s.items.filter((i) => (i.kind === "question" || i.kind === "approval") && i.answer !== null).map((i) => `${i.text}\nAnswer: ${i.answer}`);
+const notesOf = (d: OwnerDecision): string[] => [
+  ...d.answers.map((a) => `Proposal ${d.proposal}, question: ${a.text}\nAnswer: ${a.choice}`),
+  ...(d.verdict === "changes-requested" ? [`Proposal ${d.proposal}, requested changes: ${d.text ?? "The owner did not write what should change."}`] : []),
+];
 
 const shape = (attempt: number, problems: string[]): Step => (s) =>
-  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...answersSoFar(s), ...problems] });
+  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...s.decisions.flatMap(notesOf), ...problems] });
 
-const stop = (what: string, notes: string[]): Decided =>
-  both(phase("stopped"), notify("stopped", `The run has stopped, because ${what} failed ${MAX_PLAN_ATTEMPTS} times.\n${lines(notes)}`));
+const STOPPED: Record<Stopped["step"], string> = {
+  proposal: "the agent could not write a valid proposal",
+  description: "Maket could not save the description",
+  plan: "the agent could not write a valid plan",
+};
+
+const stop = (step: Stopped["step"], problems: string[]): Decided => both(
+  emit({ kind: "phase-changed", phase: "stopped", stopped: { step, problems } }),
+  notify("stopped", `The request has stopped, because ${STOPPED[step]} in ${MAX_ATTEMPTS} attempts.\n${lines(problems)}`),
+);
 
 const shapeAgain = (failed: number, problems: string[]): Step =>
-  failed >= MAX_PLAN_ATTEMPTS ? () => stop("shaping the change", problems) : shape(failed + 1, problems);
+  failed >= MAX_ATTEMPTS ? () => stop("proposal", problems) : shape(failed + 1, problems);
 
 const commit = (attempt: number): Step => (s) =>
   s.proposal === null ? nothing : ask({ id: `commit-proposal:${s.round}:${attempt}`, kind: "commit-proposal", result: s.proposal.result });
@@ -64,7 +69,7 @@ const proposalChecked = (f: Extract<Fact, { kind: "proposal-checked" }>, attempt
   if (f.problems.length > 0) return shapeAgain(attempt, f.problems.map(say))(s);
   const queued = emit(...f.items.map((item): EventData => ({ kind: "item-queued", item })));
   return f.items.some((i) => i.blocks)
-    ? both(queued, phase("waiting-for-owner"), notify(`waiting:${s.round}`, "The run waits for your answers before it starts."))
+    ? both(queued, phase("waiting-for-owner"), notify(`waiting:${s.round}`, `Maket waits for your decision on proposal ${s.round}.`))
     : both(queued, accept(s));
 };
 
@@ -74,7 +79,7 @@ const plan = (attempt: number, notes: string[]): Decided =>
   ask({ id: `plan:${attempt}`, kind: "run-session", role: "plan", task: null, attempt, notes });
 
 const planAgain = (failed: number, problems: string[]): Decided =>
-  failed >= MAX_PLAN_ATTEMPTS ? stop("planning the tasks", problems) : plan(failed + 1, problems);
+  failed >= MAX_ATTEMPTS ? stop("plan", problems) : plan(failed + 1, problems);
 
 // Building
 
@@ -82,7 +87,7 @@ const prepare = (t: TaskState, notes: string[]): Decided =>
   both(taskTo(t, "preparing", notes), ask({ id: `prepare:${t.id}:${t.attempts + 1}`, kind: "prepare-task", task: t.id }));
 
 const setAside = (t: TaskState, notes: string[]): Decided => {
-  const text = `The task "${t.title}" was set aside after ${t.attempts} attempts. Tasks that need it wait.\n${lines(notes)}`;
+  const text = `The task "${t.title}" failed ${t.attempts} times. Maket does not try it again.\n${lines(notes)}`;
   const item: NewItem = { id: `set-aside:${t.id}`, kind: "set-aside", text, options: [], recommendation: null, blocks: false };
   return both(taskTo(t, "set-aside", notes), emit({ kind: "item-queued", item }), notify(`set-aside:${t.id}`, text));
 };
@@ -98,7 +103,7 @@ const review = (t: TaskState, risks: string[]): Decided => both(
 
 // The rule for a stand-in item is also in @maket/attention. A module may not import another, and the event needs the item.
 const standInItem = (s: StandIn): NewItem => ({
-  id: `stand-in:${s.id}`, kind: "stand-in", text: `A stand-in is used instead of ${s.insteadOf}. To replace it: ${s.todo}`, options: [], recommendation: null, blocks: false,
+  id: `stand-in:${s.id}`, kind: "stand-in", text: `Temporary solution: ${s.title ?? `used instead of ${s.insteadOf}`}. To replace it: ${s.todo}`, options: [], recommendation: null, blocks: false,
 });
 
 const merged = (t: TaskState, s: State): Decided => both(
@@ -131,7 +136,7 @@ const closeWhenDone: Step = (s) => (s.tasks.every((t) => t.status === "merged") 
 const continueBuilding: Step = (s) => (s.phase === "building" ? inOrder(mergeNext, prepareReady, closeWhenDone)(s) : nothing);
 
 const closeRefused = (closeId: string, reasons: string[]): Decided => {
-  const text = `The change is complete, but it can't be merged into the main branch.\n${lines(reasons)}`;
+  const text = `Maket could not finish the request.\n${lines(reasons)}`;
   const item: NewItem = { id: closeId, kind: "question", text, options: [TRY_AGAIN], recommendation: TRY_AGAIN, blocks: true };
   return both(emit({ kind: "item-queued", item }), phase("waiting-for-owner"), notify(`refused:${closeId}`, text));
 };
@@ -142,11 +147,14 @@ const onCommand = (c: Command): Step => (s) => {
   if (s.latest.refused !== null) return emit({ kind: "command-refused", reason: s.latest.refused });
   if (c.kind === "change-requested") return inOrder(() => phase("shaping"), shape(1, []))(s);
 
-  if (!s.items.some((i) => i.id === c.item && i.blocks)) return nothing;
-  if (s.proposal === null) return close(s);
-  const asked = s.items.filter((i) => s.proposal!.items.includes(i.id));
-  if (asked.some((i) => i.answer === null)) return nothing;
-  return asked.every((i) => i.answer === i.recommendation || i.answer === "approve")
+  if (c.kind === "item-answered") {
+    if (!s.items.some((i) => i.id === c.item && i.blocks)) return nothing;
+    if (s.proposal === null) return close(s);
+    if (isWaiting(s)) return nothing;
+  }
+  const decision = s.decisions.at(-1)!;
+  // The proposal was written for the recommended answers.
+  return decision.verdict !== "changes-requested" && decision.answers.every((a) => a.isRecommended)
     ? accept(s)
     : inOrder(() => phase("shaping"), shape(1, []))(s);
 };
@@ -184,11 +192,11 @@ const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step =
 
 /** An effect could not be carried out. This is a failed attempt of the step it belongs to. */
 const effectFailed = (f: Extract<Fact, { kind: "effect-failed" }>, effect: Effect, task: TaskState | null): Step => (s) => {
-  const notes = [say({ where: effect.id, what: f.reason })];
+  const notes = [say({ where: nameOf(effect), what: f.reason })];
   switch (effect.kind) {
     case "run-session": return sessionEnded(f, effect, task)(s);
     case "check-proposal": return shapeAgain(attemptIn(effect.id), notes)(s);
-    case "commit-proposal": return attemptIn(effect.id) >= MAX_ATTEMPTS ? stop("saving the description", notes) : commit(attemptIn(effect.id) + 1)(s);
+    case "commit-proposal": return attemptIn(effect.id) >= MAX_ATTEMPTS ? stop("description", notes) : commit(attemptIn(effect.id) + 1)(s);
     case "check-plan": return planAgain(attemptIn(effect.id), notes);
     case "prepare-task":
     case "verify-task":
@@ -224,7 +232,7 @@ const onFact = (f: Fact): Step => (s) => {
       return f.risks.length > 0 ? review(task, f.risks) : taskTo(task, "to-merge");
     case "task-merged": return task === null ? nothing : merged(task, s);
     case "merge-refused": return task === null ? nothing : attemptFailed(task, f.problems.map(say));
-    case "change-closed": return both(phase("closed"), notify("closed", "The change is complete and merged into the main branch."));
+    case "change-closed": return both(phase("closed"), notify("closed", "The request is complete. The result is in the main branch."));
     case "close-refused": return closeRefused(effect.id, f.problems.map(say));
     case "notified": return nothing;
   }
@@ -235,6 +243,7 @@ export const decide = (s: State, e: EventData): Decided => {
   switch (e.kind) {
     case "change-requested":
     case "item-answered":
+    case "decision-sent":
       return onCommand(e)(s);
     case "viewer-looked":
     case "effect-requested":

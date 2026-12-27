@@ -6,7 +6,7 @@ export type Store = {
   all(): Note[];
 };
 
-/** Keeps the notes in memory. This is a stand-in for a file store: the notes are lost when the service stops. */
+/** Keeps the notes in memory. This is a temporary solution: the notes are lost when the service stops. */
 export const createMemoryStore = (): Store => {
   const notes: Note[] = [];
   return {

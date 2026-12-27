@@ -8,26 +8,425 @@
     "purpose": {
       "type": "string"
     },
-    "phase": {
+    "simulated": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "notice": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "request": {
       "anyOf": [
         {
-          "type": "string",
-          "enum": [
-            "shaping",
-            "waiting-for-owner",
-            "planning",
-            "building",
-            "closing",
-            "closed",
-            "stopped"
-          ]
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "enum": [
+                      "Proposal",
+                      "Your decision",
+                      "Plan",
+                      "Build",
+                      "Complete"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "done",
+                      "current",
+                      "next",
+                      "not needed",
+                      "stopped"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "now": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "tasks": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "complete": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "all": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "current": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "attempt": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "attempts": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "reasons": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "attempt",
+                          "attempts",
+                          "reasons"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "complete",
+                    "all",
+                    "current"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decided": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "proposal": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "question": {
+                          "type": "string"
+                        },
+                        "choice": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "question",
+                        "choice"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "verdict": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "text": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "proposal",
+                  "answers",
+                  "verdict",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "text",
+            "steps",
+            "now",
+            "action",
+            "tasks",
+            "decided",
+            "problems"
+          ],
+          "additionalProperties": false
         },
         {
           "type": "null"
         }
       ]
     },
-    "needsYou": {
+    "decision": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            },
+            "proposal": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "count": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kept": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string"
+                  },
+                  "choice": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "question",
+                  "choice"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "again": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "selected": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "choices": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "effect": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "isRecommended": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "effect",
+                        "isRecommended"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "text",
+                  "again",
+                  "selected",
+                  "choices"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "approval": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "counts": {
+                      "type": "string"
+                    },
+                    "decisions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "breaks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "contract": {
+                            "type": "string"
+                          },
+                          "users": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "contract",
+                          "users"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "counts",
+                    "decisions",
+                    "breaks"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "request",
+            "proposal",
+            "count",
+            "reason",
+            "kept",
+            "questions",
+            "approval"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "retry": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "wayOut": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "text",
+            "reasons",
+            "wayOut"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "failed": {
       "type": "array",
       "items": {
         "type": "object",
@@ -35,182 +434,355 @@
           "id": {
             "type": "string"
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "question",
-              "approval",
-              "stand-in",
-              "set-aside"
-            ]
-          },
-          "text": {
+          "title": {
             "type": "string"
           },
-          "options": {
+          "reasons": {
             "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "recommendation": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "blocks": {
-            "type": "boolean"
-          },
-          "answer": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "answeredBy": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "text",
-          "options",
-          "recommendation",
-          "blocks",
-          "answer",
-          "answeredBy"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "parts": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "features": {
+          "waiting": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "title": {
-                  "type": "string"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "planned",
-                    "building",
-                    "works with a stand-in",
-                    "done"
-                  ]
-                },
-                "note": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "id",
-                "title",
-                "status",
-                "note"
-              ],
-              "additionalProperties": false
+              "type": "string"
             }
           }
         },
         "required": [
           "id",
           "title",
-          "features"
+          "reasons",
+          "waiting"
         ],
         "additionalProperties": false
       }
     },
-    "links": {
+    "structure": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "shows": {
+          "type": "string",
+          "enum": [
+            "status",
+            "changes"
+          ]
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "boxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "isExternal": {
+                "type": "boolean"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "No features",
+                      "Planned",
+                      "Building",
+                      "No record",
+                      "Temporary solution",
+                      "Complete"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "New",
+                      "Changed",
+                      "Removed",
+                      "No change"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "const": "External system"
+                  }
+                ]
+              },
+              "words": {
+                "type": "string"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "contract": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "mark": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "New",
+                            "Changed",
+                            "Removed",
+                            "No change"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "contract",
+                    "title",
+                    "mark",
+                    "y"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "text": {
+                "type": "string"
+              },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "words": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "words"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "uses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "from"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "provides": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "isExternal",
+              "kind",
+              "words",
+              "x",
+              "y",
+              "width",
+              "height",
+              "rows",
+              "text",
+              "features",
+              "uses",
+              "provides"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "user": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "contract": {
+                "type": "string"
+              },
+              "mark": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "New",
+                      "Changed",
+                      "Removed",
+                      "No change"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "head": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "user",
+              "provider",
+              "contract",
+              "mark",
+              "path",
+              "head"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "title",
+        "shows",
+        "width",
+        "height",
+        "boxes",
+        "lines"
+      ],
+      "additionalProperties": false
+    },
+    "temporary": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "contract": {
+          "id": {
             "type": "string"
           },
           "title": {
             "type": "string"
           },
-          "from": {
-            "type": "string"
+          "effect": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "to": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "todo": {
             "type": "string"
           }
         },
         "required": [
-          "contract",
+          "id",
           "title",
-          "from",
-          "to"
+          "effect",
+          "parts",
+          "todo"
         ],
         "additionalProperties": false
       }
     },
-    "changed": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "part-added",
-              "part-removed",
-              "contract-added",
-              "contract-removed",
-              "contract-changed",
-              "decision-changed"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "breaks": {
-            "type": "boolean"
-          }
+    "commands": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "string"
         },
-        "required": [
-          "kind",
-          "id",
-          "breaks"
-        ],
-        "additionalProperties": false
-      }
+        "deleteRunData": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "deleteRunData"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
     "title",
     "purpose",
-    "phase",
-    "needsYou",
-    "parts",
-    "links",
-    "changed"
+    "simulated",
+    "notice",
+    "request",
+    "decision",
+    "retry",
+    "failed",
+    "structure",
+    "temporary",
+    "commands"
   ],
   "additionalProperties": false
 }

@@ -27,7 +27,7 @@ const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>
   const seen = { tokens: 0, isLate: false };
   const timers = new AbortController();
   const wait = (ms: number): Promise<void> => sleep(ms, undefined, { signal: timers.signal });
-  const lateReason = `The session was stopped after ${duration(timeLimitMs)}.`;
+  const lateReason = `The agent was stopped after ${duration(timeLimitMs)}.`;
 
   const untilEnd = async (): Promise<Omit<SessionEnd, "tokens">> => {
     for await (const e of begin()) {
@@ -43,14 +43,14 @@ const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>
           : { outcome: e.outcome, result: e.result ?? null, reason: e.reason ?? null };
       }
     }
-    return { outcome: "failed", result: null, reason: "The harness did not say how the session ended." };
+    return { outcome: "failed", result: null, reason: "The agent ended and did not say how." };
   };
   const untilLate = async (): Promise<Omit<SessionEnd, "tokens">> => {
     await wait(timeLimitMs);
     seen.isLate = true;
     if (live.session !== null) await harness.stop(live.session);
     await wait(GRACE_MS);
-    return { outcome: "stopped", result: null, reason: `${lateReason} The harness did not end it.` };
+    return { outcome: "stopped", result: null, reason: `${lateReason} It did not end by itself.` };
   };
 
   running.add(live);

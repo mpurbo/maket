@@ -12,7 +12,7 @@ commands:
   check: pnpm types
 ---
 
-One process on the owner's computer. It runs the engine, stores the log, and answers the web page and the command line through the local API.
+One process on the owner's computer. It runs the engine, stores the log, and answers the Build Dashboard and the command line through the local API.
 
 - **Pure core:** description, planning, attention, engine, views.
 - **Shell:** runner, server, cli.

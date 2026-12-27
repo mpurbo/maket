@@ -1,4 +1,4 @@
-import type { Behaviour, ContractPage, Description, Event, EventData, FeaturePage, PartPage, Snapshot, Task, TaskStatus } from "@maket/contracts";
+import type { Behaviour, ContractPage, Description, Event, EventData, FeaturePage, Item, OwnerDecision, PartPage, Snapshot, StandIn, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 // Written out as data, because this module may not import the module that reads pages.
 export const part = (id: string, parent: string | null = null): PartPage => ({
@@ -25,10 +25,37 @@ export const notes: Description = {
 };
 
 export const task = (id: string, behaviours: string[], status: TaskStatus): Snapshot["tasks"][number] =>
-  ({ id, title: id, part: null, behaviours, status, attempts: 1, notes: [] });
+  ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, tasks: [], items: [], proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], ...o });
+
+/** The snapshot in a phase of the change. */
+export const inPhase = (phase: NonNullable<Snapshot["change"]>["phase"], o: Partial<Snapshot> = {}): Snapshot =>
+  snapshot({ change: { id: "c1", text: "Save notes\n\nMore words", phase }, ...o });
+
+export const question: Item = {
+  id: "question:storage", kind: "question", text: "Where should notes be stored?", options: ["In memory", "In a file"], recommendation: "In memory",
+  effects: ["They are lost.", "They are kept."], blocks: true, answer: null, answeredBy: null,
+};
+export const approval: Item = {
+  id: "approval:structure", kind: "approval", text: "", options: ["approve", "change it"], recommendation: null, blocks: true, answer: null, answeredBy: null,
+};
+/** A proposal that waits for these items. */
+export const waitsFor = (items: Item[], changes: StructuralChange[] = [], o: Partial<Snapshot> = {}): Snapshot =>
+  inPhase("waiting-for-owner", { items, proposal: { number: o.round ?? 1, changes, items: items.filter((i) => i.blocks).map((i) => i.id) }, ...o });
+/** The end of the change was refused for these reasons. */
+export const refusedEnd = (...reasons: string[]): Snapshot => inPhase("waiting-for-owner", {
+  tasks: [task("a", [], "merged")],
+  items: [{ ...question, id: "close:1", text: ["Maket could not finish the request.", ...reasons.map((r) => `- ${r}`)].join("\n"), options: ["try again"], recommendation: "try again" }],
+});
+
+export const decided = (o: Partial<OwnerDecision> = {}): OwnerDecision => ({ proposal: 1, answers: [], open: [], verdict: null, text: null, hadApproval: true, ...o });
+export const answered = (choice: string, isRecommended: boolean): OwnerDecision["answers"][number] => ({ question: "storage", text: question.text, choice, isRecommended });
+
+export const standIn: StandIn = {
+  id: "memory-store", title: "Notes are stored in memory", effect: "Notes are lost when the service stops.", behaviours: ["notes.add/1"], insteadOf: "a file store", todo: "Write the file",
+};
 
 /** Numbers the events. Each is [seconds after the start, cause, data]. */
 export const log = (...entries: [number, number | null, EventData][]): Event[] =>

@@ -10,11 +10,15 @@ export const withProposal = (files: Files, proposal: ShapeResult): Files => {
 
 const isOutside = (path: string): boolean => path === "" || posix.isAbsolute(path) || posix.normalize(path) !== path || path.startsWith("..");
 
+export const isEmpty = (text: string | undefined): boolean => text === undefined || text.trim() === "";
+
 const checkQuestions = (questions: Question[]): Problem[] => questions.flatMap((q, i) => {
   const wrong = [
     ...(questions.findIndex((other) => other.id === q.id) < i ? ["Two questions have this id"] : []),
     ...(q.options.length === 0 ? ["The question has no options"] : []),
     ...(q.options.includes(q.recommendation) ? [] : ["The recommendation is not one of the options"]),
+    ...q.options.filter((_, n) => isEmpty(q.effects?.[n])).map((o) => `The choice "${o}" has no effect`),
+    ...((q.effects ?? []).length > q.options.length ? ["The question has more effects than options"] : []),
   ];
   return wrong.map((what) => ({ where: `question ${q.id}`, what }));
 });

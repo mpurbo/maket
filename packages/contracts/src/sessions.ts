@@ -9,7 +9,10 @@ export type Role = z.infer<typeof RoleSchema>;
 export const OutcomeSchema = z.enum(["finished", "failed", "stopped", "interrupted"]);
 export type Outcome = z.infer<typeof OutcomeSchema>;
 
-export const QuestionSchema = z.strictObject({ id: z.string(), text: z.string(), options: z.array(z.string()), recommendation: z.string() });
+/** `effects` says for each option, in the same order, what the person gets or loses. Logs of milestone 1 have none. */
+export const QuestionSchema = z.strictObject({
+  id: z.string(), text: z.string(), options: z.array(z.string()), recommendation: z.string(), effects: z.array(z.string()).exactOptional(),
+});
 export type Question = z.infer<typeof QuestionSchema>;
 
 export const ShapeResultSchema = z.strictObject({
@@ -25,6 +28,8 @@ export const BuildResultSchema = z.strictObject({
   summary: z.string(),
   decisions: z.array(z.strictObject({ what: z.string(), why: z.string() })),
   standIns: z.array(StandInSchema),
+  /** The ids of the temporary solutions that the task made unnecessary. */
+  replaced: z.array(z.string()).exactOptional(),
 });
 export type BuildResult = z.infer<typeof BuildResultSchema>;
 
