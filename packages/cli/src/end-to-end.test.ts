@@ -40,11 +40,12 @@ const api = (engine: Engine) => async (method: "GET" | "POST", path: string, bod
 const dashboardOf = async (engine: Engine): Promise<Dashboard> => DashboardSchema.parse(await api(engine)("GET", "/api/dashboard"));
 
 const until = async <T>(ask: () => Promise<T>, isDone: (value: T) => boolean, what: string, seconds = 120): Promise<T> => {
+  let last: T | undefined;
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await pause(50)) {
-    const value = await ask();
-    if (isDone(value)) return value;
+    last = await ask();
+    if (isDone(last)) return last;
   }
-  throw new Error(`Waited more than ${seconds} seconds for: ${what}`);
+  throw new Error(`Waited more than ${seconds} seconds for: ${what}\n${JSON.stringify(last)}`);
 };
 
 const sendRequest = (engine: Engine): Promise<unknown> =>
