@@ -50,6 +50,8 @@ export type State = {
   held: Held[];
   /** Why Maket waits for the harness. It counts only while a wait is pending. */
   wait: Wait | null;
+  /** Whether the owner was told that the agent can't be started, in the wait that is pending. */
+  isWaitTold: boolean;
   /** How many sessions in a row ended because the harness failed. */
   harnessFailures: number;
   /** The id of a pending run-session -> the session that the harness started for it. */
@@ -72,7 +74,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, harnessFailures: 0, sessions: {}, repeats: 0, limitUsd: null, costUsd: 0,
+  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, sessions: {}, repeats: 0, limitUsd: null, costUsd: 0,
   proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -86,6 +88,8 @@ export const SPENDING = "spending";
 
 export const isPaused = (s: State): boolean => s.items.some((i) => i.id === HARNESS && i.answer === null);
 export const isWaitPending = (s: State): boolean => s.pending.some((e) => e.kind === "wait-for-harness");
+/** The id of the notification about a wait. */
+export const noticeOf = (wait: string): string => `notify:${wait}`;
 export const waitOf = (s: State): Wait | null => (isWaitPending(s) ? s.wait : null);
 
 const isActive = (s: State): boolean => s.change !== null && s.phase !== "closed" && s.phase !== "stopped";
@@ -240,6 +244,10 @@ export const needsCleanFolder = (f: Fact, request: Session): boolean =>
 export const needsWait = (f: Ended, request: Session): boolean =>
   f.outcome === "interrupted" && f.cause !== "restart" && f.cause !== "budget" && !(f.cause === "lost" && request.resume !== undefined);
 
+/** A new wait was not told yet. */
+const isWaitTold = (s: State, asked: Effect): boolean =>
+  asked.kind !== "wait-for-harness" && (s.isWaitTold || (asked.kind === "notify" && s.pending.some((e) => e.kind === "wait-for-harness" && noticeOf(e.id) === asked.id)));
+
 /** What a session has cost. One that reached its budget used all of it, also when the harness does not say so. Otherwise it could start for ever. */
 const costOf = (f: Ended, { budgetUsd = 0 }: Session): number => Math.max(f.costUsd ?? 0, f.cause === "budget" ? budgetUsd : 0);
 
@@ -376,7 +384,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
       return { ...idle, lookedAt: seq };
     case "effect-requested":
       return {
-        ...idle, pending: [...s.pending, e.request], repeats: Math.max(s.repeats, repeatIn(e.request.id)),
+        ...idle, pending: [...s.pending, e.request], isWaitTold: isWaitTold(s, e.request), repeats: Math.max(s.repeats, repeatIn(e.request.id)),
         // A held session that starts keeps its id, apart from the number of the repetition.
         held: e.request.kind === "run-session" ? s.held.filter((h) => withoutRepeat(h.request.id) !== withoutRepeat(e.request.id)) : s.held,
       };

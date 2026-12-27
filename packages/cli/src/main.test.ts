@@ -202,6 +202,18 @@ test("the setting for the battery decides whether an agent starts", async () => 
   assert.match((await until(reasons, (r) => r.length > 0, "the battery"))[0]!, /at 50 percent.*below 60 percent/);
 });
 
+test("the owner is told when the sign-in ends while Maket runs", async () => {
+  const { repo, home } = emptyProject();
+  useAgent(home, "example");
+  engines.push(await serveAgent(repo, home));
+  // From here on, nobody is signed in.
+  useAgent(home, "signed-out");
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const { log } = await projectData(repo, { MAKET_HOME: home });
+  const told = async (): Promise<string[]> => readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line).data).flatMap((d) => (d.kind === "effect-requested" && d.request.kind === "notify" ? [d.request.text] : []));
+  assert.match((await until(told, (t) => t.length > 0, "the notification"))[0]!, /^Maket waits, because the agent can't be started\. .*not signed in/);
+});
+
 test("the run data can be read only by its owner", async () => {
   const { repo, home } = emptyProject();
   const { dir } = await projectData(repo, { MAKET_HOME: home });

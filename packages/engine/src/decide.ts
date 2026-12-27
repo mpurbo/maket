@@ -1,7 +1,7 @@
 import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Command, Effect, EventData, Fact, Missing, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
 import { gate, holdBack, release, repeated } from "./hold.ts";
-import { apply, attemptIn, HARNESS, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
+import { apply, attemptIn, HARNESS, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, noticeOf, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
 export const MAX_PARALLEL = 2;
@@ -176,6 +176,14 @@ const closeRefused = (closeId: string, reasons: string[]): Decided => {
 const pauseHarness = (reason: string, about: string): Step => (s) =>
   (isPaused(s) ? nothing : askAgain(HARNESS, `The agent can't be started. Reason: ${reason}`, `${HARNESS}:${about}`));
 
+/** Tells the owner once in each wait that only a person can end. A crash after which the agent can start again never comes here. */
+const tellOfWait = (e: Extract<EventData, { kind: "harness-waits" }>): Step => (s) => {
+  const isNews = e.isConfirmed === true && e.cause === "harness" && !s.isWaitTold && !isPaused(s) && s.pending.some((p) => p.id === e.effect);
+  return isNews
+    ? ask({ id: noticeOf(e.effect), kind: "notify", text: `Maket waits, because the agent can't be started. It continues by itself when this is solved. Reason: ${e.reason}` })
+    : nothing;
+};
+
 /** Only the owner can help when no agent runs whose unused share could be enough for the held sessions. */
 const askForLimit: Step = (s) => {
   const isAsked = s.items.some((i) => i.id === SPENDING && i.answer === null);
@@ -329,11 +337,12 @@ export const decide = (s: State, e: EventData): Decided => {
     case "decision-sent":
     case "limit-set":
       return inOrder(onCommand(e), release, askForLimit)(s);
+    case "harness-waits":
+      return tellOfWait(e)(s);
     case "viewer-looked":
     case "slept":
     case "maket-started":
     case "session-started":
-    case "harness-waits":
     case "effect-requested":
     case "command-refused":
     case "phase-changed":

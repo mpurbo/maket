@@ -534,6 +534,44 @@ test("two agents whose harness fails lead to one question, and both continue aft
   assert.deepEqual(pending(q.state).map((e) => e.kind === "run-session" && e.task), ["cli-notes", "service-notes"]);
 });
 
+const waitsBecause = (p: Played, cause: Cause, reason: string, isConfirmed = true): EventData =>
+  ({ kind: "harness-waits", effect: waitsOf(p)[0]!.id, cause, reason, until: null, ...(isConfirmed ? { isConfirmed: true } : {}) } as EventData);
+const crashed = step(twoRun, interrupted("build:service-notes:1", "harness"));
+
+test("the owner is told once that the agent can't be started, however often the reason is given", () => {
+  const p = step(crashed, waitsBecause(crashed, "harness", "Nobody is signed in."));
+  assert.deepEqual(notifications(p), ["Maket waits, because the agent can't be started. It continues by itself when this is solved. Reason: Nobody is signed in."]);
+  const q = step(step(p, { kind: "notified", effect: requested(p.events).at(-1)! }), waitsBecause(p, "harness", "It is not installed."));
+  // The other agent fails for the same reason, and only joins the wait.
+  const r = step(step(q, interrupted("build:cli-notes:1", "harness")), waitsBecause(q, "harness", "Nobody is signed in."));
+  assert.equal(notifications(r).length, 1);
+
+  // It is solved. When it happens again later, it is news.
+  const ready = step(r, { kind: "harness-ready", effect: waitsOf(r)[0]!.id });
+  const again = step(step(ready, ended("build:service-notes:1:r1", "failed")), interrupted("build:cli-notes:1:r2", "harness"));
+  assert.equal(notifications(step(again, waitsBecause(again, "harness", "Nobody is signed in."))).length, 2);
+});
+
+test("a crash that solves itself, and a wait that ends by itself, are not told", () => {
+  // Before the harness was asked, nobody knows whether it can start again.
+  const p = step(crashed, waitsBecause(crashed, "harness", "It crashed.", false));
+  assert.deepEqual(notifications(step(p, { kind: "harness-ready", effect: waitsOf(p)[0]!.id })), []);
+  for (const cause of ["network", "limit", "battery"] as const) assert.deepEqual(notifications(step(crashed, waitsBecause(crashed, cause, "Why"))), [], cause);
+});
+
+test("a wait that began for another reason is told when the agent then can't be started", () => {
+  const p = step(twoRun, interrupted("build:service-notes:1", "limit", until));
+  assert.equal(notifications(step(p, waitsBecause(p, "harness", "Nobody is signed in."))).length, 1);
+});
+
+test("nothing is told twice when the owner is asked to try again already", () => {
+  // The third failure in a row comes while Maket waits for the second one.
+  const one = step(step(crashed, { kind: "harness-ready", effect: waitsOf(crashed)[0]!.id }), interrupted("build:service-notes:1:r1", "harness"));
+  const p = step(one, interrupted("build:cli-notes:1", "harness"));
+  assert.deepEqual([openRetries(p).map((i) => i.id), waitsOf(p).length, notifications(p).length], [["harness"], 1, 1]);
+  assert.equal(notifications(step(p, waitsBecause(p, "harness", "Nobody is signed in."))).length, 1);
+});
+
 // The spending limit
 
 const limited: Command = { ...request, limitUsd: 16 } as Command;

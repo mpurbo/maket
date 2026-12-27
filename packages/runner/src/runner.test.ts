@@ -424,6 +424,38 @@ const computerIn = (power: { percent: number | null; isOnPower: boolean }) => {
 const LOW = "The battery is at 12 percent, and the computer has no power supply. Maket starts no agent below 20 percent.";
 const startedIn = (runner: Runner): string[] => runner.events(0).flatMap((e) => (e.data.kind === "session-started" ? [e.data.effect] : []));
 
+const NOT_SIGNED_IN = { ready: false, reason: "Nobody is signed in.", until: null, cause: "harness" } as const;
+const aboutTheAgent = (m: Memory): string[] => m.notifications.filter((n) => n.includes("can't be started"));
+
+test("the owner is told once when the sign-in has ended, also when the session gave the same reason, and the run then continues", async () => {
+  for (const reason of ["The program ended with code 1.", NOT_SIGNED_IN.reason]) {
+    const m = waitingFor({ cause: "harness", reason }, [NOT_SIGNED_IN, NOT_SIGNED_IN, NOT_SIGNED_IN]);
+    const runner = await complete(m);
+    assert.deepEqual([phase(runner), aboutTheAgent(m)], ["closed", ["Maket waits, because the agent can't be started. It continues by itself when this is solved. Reason: Nobody is signed in."]]);
+    // Asking again adds nothing to the log.
+    assert.equal(waitsIn(runner.events(0)).length, 2);
+  }
+});
+
+test("the owner is not told about a crash after which the agent can start again", async () => {
+  const m = waitingFor({ cause: "harness", reason: "It crashed." }, []);
+  assert.deepEqual([phase(await complete(m)), aboutTheAgent(m)], ["closed", []]);
+});
+
+test("after a restart the owner is not told again about the same wait", async () => {
+  const first = waitingFor({ cause: "harness", reason: "It crashed." }, Array.from({ length: 1000 }, () => NOT_SIGNED_IN));
+  const runner = real(first, { readyDelaysMs: [0, 20], gapMs: Infinity });
+  await upToPlan(runner);
+  for (let i = 0; i < 200 && aboutTheAgent(first).length === 0; i += 1) await new Promise((done) => setTimeout(done, 5));
+  await runner.stop();
+
+  const second = waitingFor({ cause: "harness", reason: "It crashed." }, [NOT_SIGNED_IN], () => {}, first.log);
+  const next = runnerFor(second);
+  await next.start();
+  await next.idle();
+  assert.deepEqual([phase(next), aboutTheAgent(first).length, aboutTheAgent(second)], ["closed", 1, []]);
+});
+
 test("no agent starts on a low battery, a running one continues, and work goes on with power", async () => {
   const { power, computer } = computerIn({ percent: 80, isOnPower: false });
   // The battery becomes low while both build sessions run.

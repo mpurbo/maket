@@ -97,7 +97,11 @@ export type Fact = z.infer<typeof FactSchema>;
 /** What is known about an effect before it has ended. It does not answer the effect. */
 export const ProgressSchema = z.discriminatedUnion("kind", [
   z.strictObject({ effect, kind: z.literal("session-started"), session: z.string(), command: z.string().exactOptional() }),
-  z.strictObject({ effect, kind: z.literal("harness-waits"), cause: CauseSchema, reason: z.string(), until: z.string().nullable() }),
+  z.strictObject({
+    effect, kind: z.literal("harness-waits"), cause: CauseSchema, reason: z.string(), until: z.string().nullable(),
+    /** The harness was asked, and gave this answer. Without it, the reason is only how a session ended, and that can solve itself. */
+    isConfirmed: z.literal(true).exactOptional(),
+  }),
 ]);
 export type Progress = z.infer<typeof ProgressSchema>;
 

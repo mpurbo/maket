@@ -84,11 +84,13 @@ What happens when an agent can't work. The Build Dashboard and `status` say why 
 - **The service can't be reached:** Maket asks again after some seconds, later every 5 minutes, and the sessions continue.
 - **The computer sleeps:** Work goes on when it wakes up. The time asleep does not count for a time limit. While a request is worked on and the Mac has power, Maket keeps it awake, but not when the lid is closed.
 - **The battery is low:** No new agent starts below 20 percent without a power supply. Agents that run already continue.
-- **The sign-in has ended:** Maket waits, and the sessions continue some minutes after you signed in again. It does not notify you, but the Build Dashboard asks you to sign in again from 7 days before the end.
+- **The sign-in has ended, or Claude Code can't be started any more:** Maket notifies you once and waits. The sessions continue some minutes after you signed in again or repaired it. From 7 days before the sign-in ends, the Build Dashboard asks you to sign in again. Maket does not notify you about a crash after which the agent can start again.
 - **The agent fails to start or crashes three times in a row:** Maket tells you the reason. Solve it, and press **Try again**.
 - **The agent is missing something,** such as a program: Maket tells you what and why. Install it, and press **Try again**.
 
 None of these counts as a failed attempt of a task.
+
+Notifications come from your browser. Press **Turn on notifications** on the Build Dashboard once, and keep it open in a tab.
 
 Rules for the commands of your project, such as its tests:
 

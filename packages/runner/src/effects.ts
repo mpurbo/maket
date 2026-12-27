@@ -276,11 +276,12 @@ const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promis
   const { readyDelaysMs, limitDelayMs, afterResetMs, clockMs } = s.limits;
   // The state has the latest reason. Another session can reach a later limit in the meantime. An old log has no reason.
   const latest = (): Wait => snapshot(s.state()).wait ?? { cause: e.cause ?? "harness", reason: "The agent is not available.", until: e.until ?? null };
-  let told: Wait | null = null;
-  const tell = async (wait: Wait): Promise<void> => {
-    if (isDeepStrictEqual(wait, told)) return;
-    told = wait;
-    await s.tell({ effect: e.id, kind: "harness-waits", ...wait });
+  let told: { wait: Wait | null; isConfirmed: boolean } = { wait: null, isConfirmed: false };
+  /** An answer of the harness says more than the end of a session, also when the reason is the same. */
+  const tell = async (wait: Wait, isConfirmed = false): Promise<void> => {
+    if (isDeepStrictEqual(wait, told.wait) && (told.isConfirmed || !isConfirmed)) return;
+    told = { wait, isConfirmed };
+    await s.tell({ effect: e.id, kind: "harness-waits", ...wait, ...(isConfirmed ? { isConfirmed } : {}) });
   };
   /** The time that is left until the next try after a plan limit. */
   const untilReset = (until: string, from = s.now().getTime()): number => Date.parse(until) + afterResetMs - from;
@@ -312,7 +313,7 @@ const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promis
     const { until } = latest();
     if (until !== null && untilReset(until) > 0) continue;
     if (ready.ready) return { effect: e.id, kind: "harness-ready" };
-    await tell({ cause: ready.cause ?? "harness", reason: ready.reason, until: ready.until });
+    await tell({ cause: ready.cause ?? "harness", reason: ready.reason, until: ready.until }, true);
   }
 };
 
