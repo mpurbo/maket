@@ -1,0 +1,4 @@
+{"exit":1,"stderr":""}
+{"type":"system","subtype":"init","session_id":"0b8f6c1e-3a52-4c0e-9d5b-6a1f2e7c4d10","model":"claude-haiku-5-5","tools":["Read","Grep","Glob"]}
+{"type":"assistant","message":{"id":"msg_prepared_1","type":"message","role":"assistant","content":[{"type":"text","text":"I read the files first."}],"usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":5000,"output_tokens":30}},"session_id":"0b8f6c1e-3a52-4c0e-9d5b-6a1f2e7c4d10"}
+{"type":"system","subtype":"api_retry","attempt":1,"max_retries":4,"retry_delay_ms":600,"error_status":429,"error":"rate_limit","usage_limit":{"resets_at":1798383600,"rate_limit_type":"five_hour"},"session_id":"0b8f6c1e-3a52-4c0e-9d5b-6a1f2e7c4d10"}

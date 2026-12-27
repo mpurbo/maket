@@ -16,7 +16,7 @@ One process on the owner's computer. It runs the engine, stores the log, and ans
 
 - **Pure core:** description, planning, attention, engine, views.
 - **Shell:** runner, server, cli.
-- **Adapters, one for each port:** harness-fake, store-file, workspace-git, checks-local, scanner-typescript.
+- **Adapters, one or more for each port:** harness-claude-code, harness-fake, store-file, workspace-git, checks-local, scanner-typescript.
 - **Shared:** contracts, and conformance for tests.
 
 The field `uses` on the page of each part lists what the part may import.

@@ -24,6 +24,16 @@ importers:
         specifier: ^5.12.2
         version: 5.12.2
 
+  adapters/harness-claude-code:
+    dependencies:
+      '@maket/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+    devDependencies:
+      '@maket/conformance':
+        specifier: workspace:*
+        version: link:../../packages/conformance
+
   adapters/harness-fake:
     dependencies:
       '@maket/contracts':

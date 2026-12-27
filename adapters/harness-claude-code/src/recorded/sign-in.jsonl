@@ -1,0 +1,4 @@
+{"exit":1,"stderr":""}
+{"type":"system","subtype":"init","session_id":"0b8f6c1e-3a52-4c0e-9d5b-6a1f2e7c4d10","model":"claude-haiku-5-5","tools":["Read","Grep","Glob"]}
+{"type":"assistant","message":{"id":"prepared-error","model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Not logged in · Please run /login"}],"usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}},"session_id":"0b8f6c1e-3a52-4c0e-9d5b-6a1f2e7c4d10","error":"authentication_failed","is_api_error_message":true}
+{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"result":"Not logged in · Please run /login","session_id":"0b8f6c1e-3a52-4c0e-9d5b-6a1f2e7c4d10","total_cost_usd":0,"usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0},"modelUsage":{},"model_usage_since_last_result":{},"permission_denials":[],"terminal_reason":"api_error"}
