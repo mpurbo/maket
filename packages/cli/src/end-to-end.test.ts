@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { DashboardSchema, EventSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, Effect, Event } from "@maket/contracts";
@@ -264,4 +265,55 @@ test("the run ends closed, with each task merged once, when the engine is killed
   assert.equal(await useNotes(repo), "1 Water the plants\n2 Call Ana\n");
   // Every event of the log has the next number.
   assert.deepEqual(readLog(log).map((e) => e.seq), readLog(log).map((_, i) => i + 1));
+});
+
+test("Ctrl+C ends a check that would run for minutes, and the next start repeats it", async () => {
+  const { repo, home } = emptyProject();
+  // The fraction makes the command different from every other one on this computer.
+  const command = `sleep 300.${process.pid}`;
+  const slowFolder = folder("slow");
+  const [script, seen] = ["script.ts", "env.txt"].map((name) => join(slowFolder, name)) as [string, string];
+  writeFileSync(script, `
+    import { script as steps } from ${JSON.stringify(pathToFileURL(join(EXAMPLE, "script.ts")).href)};
+    const slow = (f) => ({ ...f, text: f.text.replace(/test: '.*'/g, "test: 'env > ${seen}; ${command}'") });
+    export const script = steps.map((s) => (s.role === "shape" ? { ...s, result: { ...s.result, files: s.result.files.map(slow) } } : s));
+  `);
+  const running = (): Promise<string[]> => run("pgrep", ["-f", `^${command}$`]).then((r) => r.stdout.trim().split("\n"), () => []);
+  const { log } = await projectData(repo, env(home));
+
+  const first = await serve(repo, home, "--simulated-agent", script);
+  engines.push(first);
+  await sendRequest(first);
+  await decideAll(first, await until(() => dashboardOf(first), (d) => d.decision !== null, "a decision"));
+  assert.equal((await until(running, (pids) => pids.length > 0, "the check")).length, 1);
+  // A command of the project follows the same rules for packages as an agent.
+  const variables = readFileSync(seen, "utf8").split("\n");
+  for (const rule of ["npm_config_ignore_scripts=true", "npm_config_registry=https://registry.npmjs.org/"]) assert.ok(variables.includes(rule), rule);
+  const began = Date.now();
+  first.child.kill("SIGINT");
+  await once(first.child, "exit");
+  assert.ok(Date.now() - began < 10_000, `${Date.now() - began} ms`);
+  assert.deepEqual(await running(), []);
+  // Nothing says that the task failed.
+  assert.deepEqual(readLog(log).filter((e) => e.data.kind === "task-verified" || e.data.kind === "effect-failed"), []);
+
+  const second = await serve(repo, home, "--simulated-agent", script);
+  engines.push(second);
+  assert.equal((await until(running, (pids) => pids.length > 0, "the check after a new start")).length, 1);
+  assert.deepEqual((await dashboardOf(second)).request?.now.includes("failed"), false);
+  await second.stop();
+  assert.deepEqual(await running(), []);
+});
+
+test("git status in the project shows nothing of Maket while a request runs", async () => {
+  const { repo, home } = emptyProject();
+  const engine = await started(repo, home);
+  await sendRequest(engine);
+  const waits = await until(() => dashboardOf(engine), (d) => d.decision !== null, "a decision");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  // The folder is there, so git has something to ignore.
+  assert.notEqual(git(repo, "status", "--porcelain", "--ignored"), "");
+  await decideAll(engine, waits);
+  await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.equal(git(repo, "status", "--porcelain"), "");
 });

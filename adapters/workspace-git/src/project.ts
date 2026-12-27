@@ -1,11 +1,12 @@
-import { lstat, realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { GitError, gitFor } from "./git.ts";
 
 export const MAIN = "refs/heads/main";
 /** Names the commit before the first request. It is not a branch, so it does not appear among the branches of the owner. */
 export const START = "refs/maket/start";
 
+const BUILD_FOLDER = "maket/build/";
 const ID = "maket.projectid";
 const BACKUP = "refs/heads/maket-backup-";
 /** A branch of a request. The server names requests by the time and a count. Other branches below maket/ belong to the owner. */
@@ -59,6 +60,8 @@ export type GitProject = {
   /** Deletes finished branches of requests and Maket's own refs, except the mark. Gives the branches that stay. */
   forgetRequests(): Promise<{ kept: string[] }>;
   forgetStart(): Promise<void>;
+  /** Makes git ignore what Maket writes into the project. This changes no file of the project, and it works before the first request is built. */
+  ignoreBuildFolder(): Promise<void>;
 };
 
 export const createGitProject = (repo: string): GitProject => {
@@ -173,6 +176,16 @@ export const createGitProject = (repo: string): GitProject => {
       return { kept };
     },
     forgetStart: async () => void await git("update-ref", "-d", START),
+    ignoreBuildFolder: async () => {
+      const file = resolve(repo, await git("rev-parse", "--git-path", "info/exclude"));
+      const text = await readFile(file, "utf8").catch((e: unknown) => {
+        if (isMissing(e)) return "";
+        throw e;
+      });
+      if (text.split(/\r?\n/).includes(BUILD_FOLDER)) return;
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${BUILD_FOLDER}\n`);
+    },
     id: async () => (await ask("config", "--local", "--get", ID)) || null,
     setId: async (id) => void await git("config", "--local", ID, id),
     hasAll: async (commits) => {

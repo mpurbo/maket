@@ -26,5 +26,9 @@ export const StandInSchema = z.strictObject({
 });
 export type StandIn = z.infer<typeof StandInSchema>;
 
+/** A package that a task added to a package.json. `file` is the path of that file. */
+export const NewPackageSchema = z.strictObject({ name: z.string(), version: z.string(), file: z.string() });
+export type NewPackage = z.infer<typeof NewPackageSchema>;
+
 export const VerifyReportSchema = z.strictObject({ ok: z.boolean(), problems: z.array(ProblemSchema), proven: z.array(z.string()) });
 export type VerifyReport = z.infer<typeof VerifyReportSchema>;

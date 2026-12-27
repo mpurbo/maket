@@ -108,6 +108,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
       scanner: { scan: async () => ({ imports: [], notChecked: [] }) },
       notifier: { notify: async (text) => void notifications.push(text) },
       checks: {
+        stopAll: async () => {},
         run: async () => ({ ok: true, output: "" }),
         // The folder of a task has its name. Its behaviours work there, fail on the base with its tests, and are not tested on the base.
         tests: async ({ dir }) => {

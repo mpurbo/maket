@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -100,4 +100,28 @@ test("a mark that was set by hand is kept by the first request", async () => {
   await project.setStart(start);
   await createGitWorkspace({ repo, dataDir: join(repo, "../data") }).openChange("c1");
   assert.equal(await project.start(), start);
+});
+
+test("git ignores the build folder without a change to a file of the project, and the line is there once", async () => {
+  const { repo, project } = made();
+  commit(repo, "Start");
+  const exclude = join(repo, ".git/info/exclude");
+  writeFileSync(exclude, "mine");
+  for (let i = 0; i < 2; i += 1) await project.ignoreBuildFolder();
+  assert.equal(readFileSync(exclude, "utf8"), "mine\nmaket/build/\n");
+  mkdirSync(join(repo, "maket/build"), { recursive: true });
+  writeFileSync(join(repo, "maket/build/a"), "1");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  rmSync(join(repo, ".git/info"), { recursive: true });
+  await project.ignoreBuildFolder();
+  assert.equal(readFileSync(exclude, "utf8"), "maket/build/\n");
+});
+
+test("in another working copy, the line is in the git data that all copies share", async () => {
+  const { repo } = made();
+  commit(repo, "Start");
+  const copy = join(root, "copy");
+  git(repo, "worktree", "add", "--quiet", copy);
+  await createGitProject(copy).ignoreBuildFolder();
+  assert.match(readFileSync(join(repo, ".git/info/exclude"), "utf8"), /^maket\/build\/$/m);
 });

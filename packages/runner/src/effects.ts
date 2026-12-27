@@ -1,14 +1,17 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
-import type { BuildResult, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
+import type { BuildResult, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
 import type { Awake } from "./awake.ts";
 import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
+import { fromElsewhere, newPackages } from "./packages.ts";
 import { checkProposal, isEmpty, newBehaviours, withProposal } from "./pages.ts";
 import { buildPrompt, continueMessage, planPrompt, reviewPrompt, shapePrompt } from "./prompts.ts";
 import { runSession } from "./session.ts";
@@ -179,6 +182,16 @@ const checkStandIns = ({ standIns, replaced = [] }: BuildResult, inUse: StandIn[
   ];
 };
 
+/** What the task changed in the package.json files: the new packages, and those that do not come from the registry. */
+const packagesOf = async (changed: string[], baseDir: string, headDir: string): Promise<{ packages: NewPackage[]; problems: Problem[] }> => {
+  const read = (dir: string, file: string): Promise<string | null> => readFile(join(dir, file), "utf8").catch(() => null);
+  const found = await Promise.all(changed.filter((file) => /(^|\/)package\.json$/.test(file)).map(async (file) => {
+    const [before, after] = [await read(baseDir, file), await read(headDir, file)];
+    return after === null ? { packages: [], problems: [] } : { packages: newPackages(before, after, file), problems: fromElsewhere(before, after, file) };
+  }));
+  return { packages: found.flatMap((f) => f.packages), problems: found.flatMap((f) => f.problems) };
+};
+
 const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
   const { workspace, checks } = s.ports;
   const task = taskOf(s, e.task);
@@ -188,13 +201,17 @@ const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
   const tests = changed.filter((file) => target.tests.some((pattern) => matches(file, pattern)));
   const { dir: baseDir } = await workspace.baseOf(task.id, []);
   const { dir: baseWithTestsDir } = await workspace.baseOf(task.id, tests);
+  const headDir = await workspace.taskDir(task.id);
+  // The tests can change these files, so they are read before.
+  const { packages, problems: elsewhere } = await packagesOf(changed, baseDir, headDir);
   const report = await verifyTask({
-    task, target, changed, headDir: await workspace.taskDir(task.id), baseDir, baseWithTestsDir, checks, timeLimitMs: s.limits.commandMs,
+    task, target, changed, headDir, baseDir, baseWithTestsDir, checks, timeLimitMs: s.limits.commandMs,
   });
-  const problems = [...checkStandIns(e.result, s.state().standIns, description), ...report.problems];
+  const problems = [...checkStandIns(e.result, s.state().standIns, description), ...elsewhere, ...report.problems];
   return {
     effect: e.id, kind: "task-verified", standIns: e.result.standIns, ...(e.result.replaced === undefined ? {} : { replaced: e.result.replaced }), risks: riskAreas(description.system.risks, changed),
     report: { ...report, ok: problems.length === 0, problems },
+    ...(packages.length === 0 ? {} : { packages }),
   };
 };
 

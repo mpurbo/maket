@@ -9,6 +9,7 @@ import { buildFolder } from "./build-folder.ts";
 import { carryOut } from "./effects.ts";
 import type { Limits, Ports, Shell } from "./effects.ts";
 import { newBehaviours, withProposal } from "./pages.ts";
+import { inTurns } from "./turns.ts";
 
 export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Partial<Limits>;
   /** Without power, no agent starts when the battery is below this level. It is read before each session. */
@@ -20,7 +21,7 @@ export type Views = { main: Result<Description>; shown: Result<Description>; req
 export interface Runner {
   /** Reads the log and continues where it ends. */
   start(): Promise<void>;
-  /** Stops all sessions. Nothing more is recorded, so the next start continues from the last stored event. */
+  /** Stops all sessions and checks. Nothing more is recorded, so the next start continues from the last stored event. */
   stop(): Promise<void>;
   /** Waits until nothing runs. The run is then complete, or it waits for the owner. */
   idle(): Promise<void>;
@@ -74,7 +75,8 @@ const missingAfter = (events: Event[]): { cause: number; data: EventData[] } | n
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export const createRunner = (o: Options): Runner => {
-  const { ports, repo } = o;
+  const { repo } = o;
+  const ports: Ports = { ...o.ports, checks: inTurns(o.ports.checks) };
   let events: Event[] = [];
   let state: State = initial;
   /** Why the runner accepts nothing more. */
@@ -222,6 +224,7 @@ export const createRunner = (o: Options): Runner => {
     awake.stop();
     updateAwake();
     await queue;
+    await ports.checks.stopAll().catch(() => {});
     // A session that has not said yet that it started is stopped when it does.
     await Promise.allSettled([...shell.running].map(async ({ session, harness }) => (session === null ? undefined : harness.stop(session))));
     const ended = async (): Promise<void> => {

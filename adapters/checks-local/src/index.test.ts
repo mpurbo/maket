@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -46,6 +46,17 @@ test("a command that never ends is stopped with its children", async () => {
   assert.match(r.output, /stopped after 0\.5 seconds/);
   assert.ok(Date.now() - started < 5000);
   assert.throws(() => process.kill(pidIn("child.pid"), 0));
+});
+
+test("stopping ends the running commands with their children, and no command starts later", async () => {
+  const local = createLocalChecks();
+  const running = local.run({ dir, command: "sleep 60 & echo $! > stop-child.txt; wait", timeLimitMs });
+  while (!existsSync(join(dir, "stop-child.txt")) || pidIn("stop-child.txt") === 0) await new Promise((done) => setTimeout(done, 10));
+  // This one has not started its process yet.
+  const next = local.run({ dir, command: "echo no", timeLimitMs });
+  await local.stopAll();
+  assert.equal(isAlive(pidIn("stop-child.txt")), false);
+  assert.deepEqual([(await running).ok, (await next).ok, (await local.run({ dir, command: "echo no", timeLimitMs })).ok], [false, false, false]);
 });
 
 test("a command is not stopped for time asleep", async () => {

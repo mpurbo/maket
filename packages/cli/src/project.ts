@@ -156,8 +156,8 @@ export const commandsIn = (out: string, name: string): string[] =>
 export type Engine = { child: ChildProcess; url: string; token: string; printed(): string; stop(): Promise<void> };
 
 /** Starts `maket serve` with the script of the example, and waits for the address that it prints. */
-export const serve = (repo: string, home: string, option = "--simulated-agent"): Promise<Engine> =>
-  addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0", option, join(EXAMPLE, "script.ts")], { env: env(home), stdio: ["ignore", "pipe", "pipe"] }));
+export const serve = (repo: string, home: string, option = "--simulated-agent", script = join(EXAMPLE, "script.ts")): Promise<Engine> =>
+  addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0", option, script], { env: env(home), stdio: ["ignore", "pipe", "pipe"] }));
 
 /** Starts `maket serve` with the agent of the settings. */
 export const serveAgent = (repo: string, home: string, more: Record<string, string> = {}): Promise<Engine> =>

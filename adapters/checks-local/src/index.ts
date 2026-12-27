@@ -50,12 +50,13 @@ const afterAwake = (ms: number, now: () => number, end: () => void): (() => void
   return () => clearInterval(timer);
 };
 
-const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, string>, now: () => number): Promise<Ended> =>
+const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, string>, now: () => number, groups: Set<number>): Promise<Ended> =>
   new Promise((resolve) => {
     let output = "";
     let stopped = false;
     // `detached` gives the command its own process group, so that its children can be stopped with it.
     const child = spawn("/bin/sh", ["-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    if (child.pid !== undefined) groups.add(child.pid);
     const collect = (text: string): void => { output = (output + text).slice(-MAX_OUTPUT); };
     child.stdout.setEncoding("utf8").on("data", collect);
     child.stderr.setEncoding("utf8").on("data", collect);
@@ -76,6 +77,7 @@ const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, strin
         // A process that left the group can still hold the output, so the wait for it is short.
         .then(() => Promise.race([closed, sleep(1000, undefined, { ref: false })]))
         .then(() => {
+          groups.delete(child.pid!);
           child.stdout.destroy();
           child.stderr.destroy();
           const note = stopped ? `${output.endsWith("\n") || output === "" ? "" : "\n"}The command was stopped after ${timeLimitMs / 1000} seconds.\n` : "";
@@ -86,14 +88,25 @@ const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, strin
 
 /** Runs commands on this computer. The time limit counts by the clock `now`, without the time asleep. A command sees only the variables in PASSED_ON, MAKET_REPORT and `env`. */
 export const createLocalChecks = (o: { env?: Record<string, string>; now?: () => number } = {}): Checks => {
+  /** The process groups of the commands that run now. */
+  const groups = new Set<number>();
+  const running = new Set<Promise<unknown>>();
+  let isStopped = false;
+
   /** Runs the command, and reads the report that it wrote to MAKET_REPORT. */
-  const withReport = async (input: Input): Promise<Ended & { report: string }> => {
+  const withReport = (input: Input): Promise<Ended & { report: string }> => {
+    const done = reported(input).finally(() => running.delete(done));
+    running.add(done);
+    return done;
+  };
+  const reported = async (input: Input): Promise<Ended & { report: string }> => {
     const known = Object.fromEntries(PASSED_ON.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
     const folder = await mkdtemp(join(tmpdir(), "maket-report-"));
     const file = join(folder, "report.xml");
     try {
       await stat(input.dir);
-      const ended = await execute(input, { ...known, ...o.env, MAKET_REPORT: file }, o.now ?? Date.now);
+      if (isStopped) throw new Error("The checks were stopped, so this command did not start.");
+      const ended = await execute(input, { ...known, ...o.env, MAKET_REPORT: file }, o.now ?? Date.now, groups);
       return { ...ended, report: await readFile(file, "utf8").catch(() => "") };
     } catch (e) {
       return { exitCode: null, stopped: false, output: (e as Error).message, report: "" };
@@ -103,6 +116,11 @@ export const createLocalChecks = (o: { env?: Record<string, string>; now?: () =>
   };
 
   return {
+    stopAll: async () => {
+      isStopped = true;
+      for (const group of groups) killGroup(group);
+      await Promise.allSettled([...running]);
+    },
     run: async (input) => {
       const { exitCode, stopped, output } = await withReport(input);
       return { ok: exitCode === 0 && !stopped, output };

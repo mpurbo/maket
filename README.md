@@ -92,6 +92,11 @@ What happens when an agent can't work:
 
 None of these counts as a failed attempt of a task.
 
+Rules for the commands of your project, such as its tests:
+
+- They run one at a time, also when several agents work, because they may use the same port or database.
+- When they install packages, no script of a package runs, and packages come from the npm registry. A task that adds a package from an address or a git repository fails its check. `trace` shows each new package.
+
 ### Settings
 
 The settings are optional. They are in the file `settings.json` in the folder of the run data, which is `~/Library/Application Support/Maket` on macOS. Maket reads them again before each session. A wrong or unknown setting is an error.
@@ -198,7 +203,7 @@ Run them as `node packages/cli/src/main.ts <command>`. `<project>` is the folder
 | What | Where |
 |---|---|
 | The description of a project | `maket/description` in the project, committed |
-| Files for debugging | `maket/build` in the project, ignored by git |
+| Files for debugging | `maket/build` in the project. Git ignores it through a line in `.git/info/exclude`, and later through `.gitignore` |
 | Run data: the log, your decisions, the sign-in token and the working folders | `$MAKET_HOME`. The default is `~/Library/Application Support/Maket` on macOS and `~/.local/share/maket` elsewhere |
 | Your settings | `settings.json` in the same folder |
 | The id of the project, which connects it with its run data | The setting `maket.projectid` in the git settings of the project, not committed |

@@ -80,7 +80,12 @@ export const trace = (events: Event[], task: string): TraceLine[] => {
     // The history of a task shows how an effect ended.
     if (data.kind === "session-started") return seen;
     // The cause of a fact is the request of its effect.
-    if ("effect" in data) return above === undefined ? seen : add(factText(data), depth);
+    if ("effect" in data) {
+      if (above === undefined) return seen;
+      const added = add(factText(data), depth);
+      const packages = data.kind === "task-verified" ? data.packages ?? [] : [];
+      return { ...added, lines: [...added.lines, ...packages.map((p) => ({ seq, at, depth: depth + 1, text: `New package: ${p.name} ${p.version}` }))] };
+    }
     if (data.kind === "item-queued") return above === undefined ? seen : add(itemText(data.item, standIns), depth);
     return seen;
   }, start).lines;

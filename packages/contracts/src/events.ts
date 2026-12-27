@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ProblemSchema, StructuralChangeSchema } from "./description.ts";
 import { BuildResultSchema, CauseSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema } from "./sessions.ts";
-import { StandInSchema, TaskSchema, VerifyReportSchema } from "./tasks.ts";
+import { NewPackageSchema, StandInSchema, TaskSchema, VerifyReportSchema } from "./tasks.ts";
 
 export const PhaseSchema = z.enum(["shaping", "waiting-for-owner", "planning", "building", "closing", "closed", "stopped"]);
 export type Phase = z.infer<typeof PhaseSchema>;
@@ -79,7 +79,7 @@ export const FactSchema = z.discriminatedUnion("kind", [
   z.strictObject({ effect, kind: z.literal("proposal-committed"), commit: z.string(), behaviours: z.array(z.string()) }),
   z.strictObject({ effect, kind: z.literal("plan-checked"), problems: z.array(ProblemSchema), tasks: z.array(TaskSchema) }),
   z.strictObject({ effect, kind: z.literal("task-prepared") }),
-  z.strictObject({ effect, kind: z.literal("task-verified"), report: VerifyReportSchema, risks: z.array(z.string()), standIns: z.array(StandInSchema), replaced: z.array(z.string()).exactOptional() }),
+  z.strictObject({ effect, kind: z.literal("task-verified"), report: VerifyReportSchema, risks: z.array(z.string()), standIns: z.array(StandInSchema), replaced: z.array(z.string()).exactOptional(), packages: z.array(NewPackageSchema).exactOptional() }),
   z.strictObject({ effect, kind: z.literal("task-merged"), commit: z.string() }),
   z.strictObject({ effect, kind: z.literal("merge-refused"), problems: z.array(ProblemSchema) }),
   z.strictObject({ effect, kind: z.literal("change-closed"), commit: z.string() }),

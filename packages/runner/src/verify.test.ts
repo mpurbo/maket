@@ -21,6 +21,7 @@ const verify = (runs: Partial<Runs> = {}, o: { task?: Task; changed?: string[] }
   const checks: Checks = {
     run: async () => ({ ok: all.check ?? true, output: "The check output" }),
     tests: async ({ dir }) => all[dir as "head" | "base" | "tests"],
+    stopAll: async () => {},
   };
   return verifyTask({
     task, target, changed: ["service/src/store.ts"], headDir: "head", baseDir: "base", baseWithTestsDir: "tests", checks, timeLimitMs: 1000, ...o,

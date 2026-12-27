@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { itemsBeforeRun, standInItem } from "@maket/attention";
@@ -817,6 +817,64 @@ test("the build folder holds each prompt, each result and the tasks", async () =
 });
 
 // Merging and closing
+
+/** The task `cli-notes` changes its package.json from the first text to the second. */
+const withPackages = (before: string | null, after: string): Memory => {
+  const m = memory({
+    ports: ({ ports }) => ({
+      workspace: {
+        ...ports.workspace,
+        commitTask: async (task, message) => {
+          const { changed } = await ports.workspace.commitTask(task, message);
+          if (task !== "cli-notes") return { changed };
+          for (const [dir, text] of [[await ports.workspace.taskDir(task), after], [(await ports.workspace.baseOf(task, [])).dir, before]] as const) {
+            mkdirSync(join(dir, "cli"), { recursive: true });
+            if (text !== null) writeFileSync(join(dir, "cli/package.json"), text);
+          }
+          return { changed: [...changed, "cli/package.json", "cli/old/package.json"] };
+        },
+      },
+    }),
+  });
+  return m;
+};
+
+test("the packages that a task adds are in the log", async () => {
+  const runner = await complete(withPackages(null, `{ "dependencies": { "yaml": "2.8.0" } }`));
+  const [cli, service] = ["verify:cli-notes:1", "verify:service-notes:1"].map((id) => factOf(runner.events(0), id));
+  assert.ok(cli?.kind === "task-verified" && service?.kind === "task-verified");
+  assert.deepEqual(cli.packages, [{ name: "yaml", version: "2.8.0", file: "cli/package.json" }]);
+  assert.equal("packages" in service, false);
+  assert.equal(phase(runner), "closed");
+});
+
+test("a package from another place than the registry is a problem of the task", async () => {
+  const runner = await complete(withPackages(`{ "dependencies": { "yaml": "2.8.0" } }`, `{ "dependencies": { "yaml": "github:owner/yaml" } }`));
+  const fact = factOf(runner.events(0), "verify:cli-notes:1");
+  assert.ok(fact.kind === "task-verified" && !fact.report.ok);
+  assert.deepEqual(fact.report.problems, [{ where: "cli/package.json", what: "The package yaml does not come from the registry." }]);
+});
+
+test("the checks of tasks that are built together run one after the other, and stop with the runner", async () => {
+  let [running, most, stops] = [0, 0, 0];
+  const m = memory({
+    ports: ({ ports: { checks } }) => ({
+      checks: {
+        ...checks, stopAll: async () => { stops += 1; },
+        tests: async (i) => {
+          running += 1;
+          most = Math.max(most, running);
+          await new Promise((done) => setTimeout(done, 2));
+          running -= 1;
+          return checks.tests(i);
+        },
+      },
+    }),
+  });
+  const runner = await complete(m);
+  await runner.stop();
+  assert.deepEqual([phase(runner), most, stops], ["closed", 1, 1]);
+});
 
 test("a merge is refused when a part imports from a part that its page does not list", async () => {
   let scans = 0;

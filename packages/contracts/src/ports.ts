@@ -93,6 +93,8 @@ type CommandInput = { dir: string; command: string; timeLimitMs: number };
 export interface Checks {
   run(input: CommandInput): Promise<{ ok: boolean; output: string }>;
   tests(input: CommandInput): Promise<TestRun>;
+  /** Ends every command that runs, with its children. No command starts afterwards. */
+  stopAll(): Promise<void>;
 }
 
 /** `from` and `to` are part ids. `notChecked` holds the parts whose imports could not be read. */

@@ -90,6 +90,13 @@ test("the trace says why a session waits, and until when", () => {
   assert.deepEqual(trace(events, "b").map((l) => l.text), ["Review 1 starts later, because no agent can start now", "Maket waits for a new spending limit"]);
 });
 
+test("the packages that a task adds stand below its check", () => {
+  const packages = [{ name: "yaml", version: "2.8.0", file: "cli/package.json" }, { name: "zod", version: "^4", file: "cli/package.json" }];
+  const checked: EventData = { kind: "task-verified", effect: "verify:a:1", risks: [], report: { ok: true, problems: [], proven: [] }, standIns: [], packages };
+  const lines = trace(log([0, null, verify("a", 1)], [1, 1, checked]), "a");
+  assert.deepEqual(lines.map((l) => [l.depth, l.text]), [[0, "Run the checks"], [1, "All checks passed"], [2, "New package: yaml 2.8.0"], [2, "New package: zod ^4"]]);
+});
+
 test("the trace uses the terms of the Build Dashboard", () => {
   const lines = trace(log(
     [0, null, verify("a", 1)],

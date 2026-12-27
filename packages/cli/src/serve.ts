@@ -21,6 +21,9 @@ import { readSettings } from "./settings.ts";
 
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
 
+/** Commands of the project may install packages. These rules are the same as for the agents: no script of a package runs, and only the registry is used. */
+const PACKAGE_RULES = { npm_config_ignore_scripts: "true", npm_config_registry: "https://registry.npmjs.org/" };
+
 /** Without a script, Claude Code is the agent. */
 export type ServeOptions = { project: string; port: number; script: string | null; env: Env; print(text: string): void };
 
@@ -74,6 +77,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
   const cleanUps: (() => Promise<unknown>)[] = [unlock];
   try {
     const store = createFileStore(data.log);
+    await createGitProject(o.project).ignoreBuildFolder();
     const { notice } = await openRunData(data, createGitProject(o.project), await store.read());
     // The workspace must know the request that was open when Maket stopped.
     const change = (await store.read()).reduce((s, e) => apply(s, e.seq, e.data), initial).change?.id;
@@ -87,7 +91,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       limits: Number.isNaN(afterResetMs) ? {} : { afterResetMs },
       ports: {
         harness: { shape: harness, plan: harness, build: harness, review: harness },
-        workspace, store, checks: createLocalChecks(), scanner: createTypeScriptScanner(), notifier: notifications,
+        workspace, store, checks: createLocalChecks({ env: PACKAGE_RULES }), scanner: createTypeScriptScanner(), notifier: notifications,
         computer: createComputer({ env: o.env }),
       },
       batteryPercent: async () => {
