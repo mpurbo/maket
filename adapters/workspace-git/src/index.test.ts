@@ -217,3 +217,11 @@ test("an error of git names the git command", async () => {
   // The options that Maket adds stand before the command.
   await assert.rejects(gitFor(repo)(repo, ["-c", "core.quotePath=false", "--no-pager", "rev-parse", "HEAD"]), /^Error: git rev-parse failed: /);
 });
+
+test("tasks that are prepared at the same moment do not disturb each other in the git data", async () => {
+  const { workspace, repo } = await open();
+  const names = Array.from({ length: 24 }, (_, i) => `task-${i}`);
+  const prepared = await Promise.allSettled(names.map((task) => workspace.prepareTask(task)));
+  assert.deepEqual(prepared.flatMap((p) => (p.status === "rejected" ? [String(p.reason)] : [])), []);
+  assert.equal(git(repo, "worktree", "list").split("\n").length, names.length + 2);
+});

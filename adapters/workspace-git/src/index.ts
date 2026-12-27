@@ -19,12 +19,22 @@ type Place = {
   worktrees: string;
 };
 
+/** These commands change data that all worktrees share. Two of them at the same moment can disturb each other, for example when one removes an empty folder of refs that the other needs. */
+const SHARED: readonly (string | undefined)[] = ["update-ref", "worktree"];
+
 const isBelow = (dir: string, parent: string): boolean => dir === parent || dir.startsWith(parent + sep);
 
 const findPlace = async (repoPath: string, dataDir: string): Promise<Place> => {
   const repo = await realpath(repoPath);
   const run = gitFor(repo);
-  const git: Place["git"] = async (dir, ...args) => (await run(dir, args)).toString("utf8").replace(/\n$/, "");
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = (job: () => Promise<Buffer>): Promise<Buffer> => {
+    const done = last.then(job);
+    last = done.catch(() => {});
+    return done;
+  };
+  const git: Place["git"] = async (dir, ...args) =>
+    (await (SHARED.includes(args[0]) ? inTurn(() => run(dir, args)) : run(dir, args))).toString("utf8").replace(/\n$/, "");
   if ((await git(repo, "rev-parse", "--show-toplevel")) !== repo) throw new Error(`${repo} is not the top folder of a git repository.`);
   await git(repo, "rev-parse", "--verify", "--quiet", `${MAIN}^{commit}`).catch(() => {
     throw new Error(`${repo} has no branch main with a commit.`);
