@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { DashboardSchema, EventSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, Effect, Event } from "@maket/contracts";
 import { projectData } from "./config.ts";
-import { emptyProject, env, EXAMPLE, folder, git, maket, serve } from "./project.ts";
+import { emptyProject, env, EXAMPLE, folder, git, maket, serve, serveAgent, useAgent } from "./project.ts";
 import type { Engine } from "./project.ts";
 
 const run = promisify(execFile);
@@ -184,6 +184,35 @@ const readLog = (file: string): Event[] => {
     throw e;
   }
 };
+
+test("the example is built through the adapter of the real agent, also when its plan limit is reached", async () => {
+  const { repo, home } = emptyProject();
+  useAgent(home, "example");
+  const engine = await serveAgent(repo, home, { MAKET_AFTER_RESET_MS: "0" });
+  engines.push(engine);
+  await sendRequest(engine);
+  const waiting = await until(() => dashboardOf(engine), (d) => d.decision !== null, "the decision");
+  assert.equal(waiting.simulated, null);
+  await decideAll(engine, waiting);
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
+
+  const events = readLog((await projectData(repo, env(home))).log);
+  // One building session reached the limit. After the reset, the same session continued.
+  const [limited, ...more] = events.flatMap((e) => (e.data.kind === "session-ended" && e.data.outcome === "interrupted" ? [{ ...e.data, at: e.at }] : []));
+  assert.ok(limited !== undefined && more.length === 0);
+  assert.equal(limited.cause, "limit");
+  const session = events.flatMap((e) => (e.data.kind === "session-started" && e.data.effect === limited.effect ? [e.data.session] : []))[0]!;
+  const continued = events.flatMap((e) => (e.data.kind === "effect-requested" && e.data.request.kind === "run-session" && e.data.request.resume !== undefined ? [{ at: e.at, ...e.data.request.resume }] : []));
+  assert.deepEqual(continued.map((c) => [c.session, c.because]), [[session, "interrupted"]]);
+  assert.ok(Date.parse(continued[0]!.at) >= Date.parse(limited.until!), `${continued[0]!.at} is before ${limited.until}`);
+
+  const attempts = (task: string): number => events.filter(({ data: d }) => d.kind === "effect-requested" && d.request.kind === "prepare-task" && d.request.task === task).length;
+  assert.deepEqual(["service-notes", "cli-notes", "e2e-notes"].map(attempts), [1, 2, 1]);
+  assert.deepEqual(tasksOnMain(repo), ["cli-notes", "e2e-notes", "service-notes"]);
+  assert.equal(await useNotes(repo), "1 Water the plants\n2 Call Ana\n");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+});
 
 /** Kills the engine as soon as the log holds a new request that `isWanted` accepts. Gives the id of that request. */
 const killAfter = async (engine: Engine, log: string, seen: Set<string>, isWanted: (e: Effect) => boolean): Promise<string> => {

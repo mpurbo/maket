@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { dataHome, ensureToken, projectData } from "./config.ts";
-import { commandsIn, emptyProject, EXAMPLE, finishedProject, folder, git, MAIN, maket, root, serve, serveWith, shell, statusWith, until, write } from "./project.ts";
+import { commandsIn, emptyProject, EXAMPLE, finishedProject, folder, git, MAIN, maket, root, serve, serveAgent, serveWith, shell, statusWith, until, useAgent, write } from "./project.ts";
 import type { Engine } from "./project.ts";
 
 const engines: Engine[] = [];
@@ -109,11 +109,97 @@ test("`decide` with options that don't fit together prints the list of commands 
   }
 });
 
-test("`serve` without a script says that this version needs one", async () => {
+// The real agent. A program that gives prepared output takes its place.
+
+const LIMITED = 'Agents may change files only in the folder of their task. The tests that Maket runs are not limited in this way. See "Choose where Maket runs" in README.md.';
+const NOT_LIMITED = "The sandbox is off, so commands of agents can reach everything that this account can reach.";
+
+test("`serve` without a script starts the real agent", async () => {
   const { repo, home } = emptyProject();
+  useAgent(home, "finished");
+  const engine = await serveAgent(repo, home);
+  engines.push(engine);
+  await until(async () => engine.printed(), (out) => out.includes("Stop it with Ctrl+C"), "the start");
+  assert.ok(engine.printed().includes(LIMITED), engine.printed());
+  assert.ok(!engine.printed().includes(NOT_LIMITED));
+  const status = await maket(home, "status", repo);
+  assert.equal(status.code, 0, status.out);
+  assert.doesNotMatch(status.out, /Simulated agent/);
+
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const { log } = await projectData(repo, { MAKET_HOME: home });
+  await until(async () => readFileSync(log, "utf8"), (text) => text.includes('"session-ended"'), "the end of a session");
+});
+
+test("without the sandbox, `serve` says what the agents can reach", async () => {
+  const { repo, home } = emptyProject();
+  useAgent(home, "finished", { sandbox: false });
+  const engine = await serveAgent(repo, home);
+  engines.push(engine);
+  await until(async () => engine.printed(), (out) => out.includes("Stop it with Ctrl+C"), "the start");
+  assert.ok(engine.printed().includes(NOT_LIMITED) && !engine.printed().includes(LIMITED), engine.printed());
+});
+
+test("`serve` says how to sign in, and writes no run data", async () => {
+  const { repo, home } = emptyProject();
+  useAgent(home, "signed-out");
   const { code, out } = await maket(home, "serve", repo);
-  assert.equal(code, 2);
-  assert.match(out, /--simulated-agent <script>/);
+  assert.equal(code, 1, out);
+  assert.match(out, /not signed in\. .*sign in\./);
+  assert.deepEqual(readdirSync(home), ["settings.json"]);
+});
+
+test("`serve` says so when the agent is not installed, the settings are wrong, or they ask for an API key", async () => {
+  const { repo, home } = emptyProject();
+  const none = await maket(home, "serve", repo);
+  assert.equal(none.code, 1, none.out);
+  assert.match(none.out, /is not installed, or the setting "program" is wrong/);
+  assert.deepEqual(readdirSync(home), []);
+
+  for (const [settings, words] of [[{ sandbox: "no" }, /settings\.json.*sandbox/s], [{ apiKey: true }, /spending limit.*settings\.json/s]] as const) {
+    useAgent(home, "finished", settings);
+    const { code, out } = await maket(home, "serve", repo);
+    assert.equal(code, 1, out);
+    assert.match(out, words);
+    assert.deepEqual(readdirSync(home), ["settings.json"]);
+  }
+});
+
+test("`serve` starts when the service of the agent can't be reached, and says so", async () => {
+  const { repo, home } = emptyProject();
+  useAgent(home, "finished");
+  const engine = await serveAgent(repo, home, { TEST_CURL_EXIT: "7" });
+  engines.push(engine);
+  await until(async () => engine.printed(), (out) => out.includes("Stop it with Ctrl+C"), "the start");
+  assert.match(engine.printed(), /can't be reached\. Maket starts, and waits when an agent needs it\./);
+});
+
+test("the run data can be read only by its owner", async () => {
+  const { repo, home } = emptyProject();
+  const { dir } = await projectData(repo, { MAKET_HOME: home });
+  mkdirSync(dir);
+  for (const open of [home, dir]) chmodSync(open, 0o755);
+  engines.push(await serve(repo, home));
+  assert.deepEqual([home, dir].map((path) => statSync(path).mode & 0o777), [0o700, 0o700]);
+});
+
+test("a script that does not exist is named", async () => {
+  const { repo, home } = emptyProject();
+  const script = join(root, "no-script.ts");
+  const { code, out } = await maket(home, "serve", repo, "--simulated-agent", script);
+  assert.equal(code, 1, out);
+  assert.equal(out.trim(), `The script ${script} does not exist.`);
+});
+
+test("request changes with a text that begins with a hyphen is sent unchanged", async () => {
+  const { repo, home } = emptyProject();
+  engines.push(await serve(repo, home));
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const [approve] = commandsIn(await statusWith(home, repo, "Action required"), "decide");
+  const id = /--request (\S+)/.exec(approve!)![1]!;
+  const sent = await maket(home, "decide", repo, "--request", id, "--proposal", "1", "--request-changes", "- Use a database.\n- Use colours.");
+  assert.equal(sent.code, 0, sent.out);
+  assert.match(await statusWith(home, repo, "Changes requested"), /Changes requested: - Use a database\.\n\s*- Use colours\./);
 });
 
 test("`serve` refuses a folder that is not a git repository with a branch main", async () => {
@@ -169,14 +255,26 @@ test("a command that needs the engine says how to start it, when it does not run
   assert.equal(never.code, 1);
   assert.match(never.out, /Maket does not run for this project\. Start it with:/);
   assert.deepEqual(commandsIn(never.out, "serve"), [`node ${MAIN} serve ${repo}`]);
-  assert.match(never.out, /Add --simulated-agent and the path of a script\./);
 
   const engine = await serve(repo, home);
   await engine.stop();
   const later = await maket(home, "status", repo);
   assert.equal(later.code, 1);
   assert.deepEqual(commandsIn(later.out, "serve"), [`node ${MAIN} serve ${repo} --simulated-agent ${join(EXAMPLE, "script.ts")} --port 0`]);
-  assert.doesNotMatch(later.out, /Add --simulated-agent/);
+});
+
+test("the start command in a message has no script when the last start had none", async () => {
+  const { repo, home } = emptyProject();
+  useAgent(home, "finished");
+  await (await serveAgent(repo, home)).stop();
+  assert.deepEqual(commandsIn((await maket(home, "status", repo)).out, "serve"), [`node ${MAIN} serve ${repo} --port 0`]);
+
+  // A start file of milestone 1b, with the port that was usual then, and one with the usual port of now.
+  const { startFile } = await projectData(repo, { MAKET_HOME: home });
+  for (const [last, options] of [[{ script: "/a/script.ts", port: 4317 }, " --simulated-agent /a/script.ts --port 4317"], [{ script: null, port: 4747 }, ""]] as const) {
+    writeFileSync(startFile, JSON.stringify(last));
+    assert.deepEqual(commandsIn((await maket(home, "status", repo)).out, "serve"), [`node ${MAIN} serve ${repo}${options}`]);
+  }
 });
 
 test("every command in a message runs in a shell, also when the path of the project holds a space and a quote", async () => {

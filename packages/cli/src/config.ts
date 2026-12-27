@@ -34,8 +34,8 @@ export type ProjectData = {
   noticeFile: string;
 };
 
-/** What the start file holds. `script` is a full path. */
-export type LastStart = { script: string; port: number };
+/** What the start file holds. `script` is a full path, or null when the real agent worked. */
+export type LastStart = { script: string | null; port: number };
 
 const isMissing = (e: unknown): boolean => e instanceof Error && "code" in e && e.code === "ENOENT";
 
@@ -81,9 +81,17 @@ export const readText = async (file: string): Promise<string | null> => {
 export const lastStart = async (file: string): Promise<LastStart | null> => {
   try {
     const { script, port } = JSON.parse((await readText(file)) ?? "null") as Partial<LastStart>;
-    return typeof script === "string" && typeof port === "number" ? { script, port } : null;
+    return (typeof script === "string" || script === null) && typeof port === "number" ? { script, port } : null;
   } catch {
     return null;
+  }
+};
+
+/** Makes the folder of all run data and the folder of the project, and closes both to other accounts, also when they exist. */
+export const closeToOthers = async ({ dir }: ProjectData): Promise<void> => {
+  for (const folder of [dirname(dir), dir]) {
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    await chmod(folder, 0o700);
   }
 };
 

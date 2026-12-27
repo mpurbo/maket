@@ -1,12 +1,13 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import type { ChildProcess, ChildProcessByStdio } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { commandLine } from "@maket/contracts";
 import { projectData } from "./config.ts";
 import type { ProjectData } from "./config.ts";
 import { notesFiles } from "../../description/src/fixture.ts";
@@ -25,9 +26,35 @@ process.once("exit", () => rmSync(root, { recursive: true, force: true }));
 const gitConfig = join(root, "gitconfig");
 writeFileSync(gitConfig, "[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n");
 
+const program = (path: string, lines: string): string => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `#!/bin/sh\n${lines}\n`);
+  chmodSync(path, 0o755);
+  return path;
+};
+
+// No test may start a real agent or need the internet. So these two come first in PATH: a `claude` that never works,
+// and a `curl` that reaches everything, or nothing when TEST_CURL_EXIT says so.
+const bin = join(root, "bin");
+program(join(bin, "claude"), "exit 1");
+program(join(bin, "curl"), 'exit "${TEST_CURL_EXIT:-0}"');
+
 /** What `maket` and git see. The fake sessions of the example take no time. */
-export const env = (home: string): NodeJS.ProcessEnv =>
-  ({ ...process.env, MAKET_HOME: home, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: "1", NOTES_DELAY_MS: "0" });
+export const env = (home: string): NodeJS.ProcessEnv => ({
+  ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"]}`, MAKET_HOME: home, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: "1", NOTES_DELAY_MS: "0",
+});
+
+const REPLAY = here("../../../adapters/harness-claude-code/src/replay.ts");
+
+/**
+ * Writes settings whose program gives prepared output in place of the real agent. `plays` is the name of recorded output,
+ * or the script of the example, whose steps are then played.
+ */
+export const useAgent = (home: string, plays: "finished" | "signed-out" | "example", settings: object = {}): void => {
+  const what = plays === "example" ? JSON.stringify({ script: join(EXAMPLE, "script.ts"), folder: folder("played") }) : plays;
+  const file = program(join(folder("agent"), "agent"), `exec ${commandLine(process.execPath, REPLAY, what)} "$@"`);
+  write(home, "settings.json", JSON.stringify({ program: file, ...settings }));
+};
 
 export const write = (dir: string, path: string, text: string): void => {
   mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -126,6 +153,10 @@ export type Engine = { child: ChildProcess; url: string; token: string; printed(
 /** Starts `maket serve` with the script of the example, and waits for the address that it prints. */
 export const serve = (repo: string, home: string, option = "--simulated-agent"): Promise<Engine> =>
   addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0", option, join(EXAMPLE, "script.ts")], { env: env(home), stdio: ["ignore", "pipe", "pipe"] }));
+
+/** Starts `maket serve` with the agent of the settings. */
+export const serveAgent = (repo: string, home: string, more: Record<string, string> = {}): Promise<Engine> =>
+  addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0"], { env: { ...env(home), ...more }, stdio: ["ignore", "pipe", "pipe"] }));
 
 /** Starts the engine with a line that Maket printed. */
 export const serveWith = (home: string, line: string): Promise<Engine> =>

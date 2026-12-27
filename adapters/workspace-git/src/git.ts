@@ -3,11 +3,18 @@ import { spawn } from "node:child_process";
 /** Runs git in `dir` and gives its output. `input` is what git reads from its standard input. */
 export type Git = (dir: string, args: string[], input?: string) => Promise<Buffer>;
 
+/** The git command in these arguments. The options of git itself stand before it. */
+const commandIn = (args: string[]): string => {
+  const [first = "", ...rest] = args;
+  if (first === "-c" || first === "-C") return commandIn(rest.slice(1));
+  return first.startsWith("-") ? commandIn(rest) : first;
+};
+
 export class GitError extends Error {
   /** What git and the hooks wrote. */
   readonly output: string;
   constructor(args: string[], output: string) {
-    super(`git ${args[0]} failed: ${output}`);
+    super(`git ${commandIn(args)} failed: ${output}`);
     this.output = output;
   }
 }

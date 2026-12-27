@@ -12,6 +12,7 @@ uses:
   - runner
   - server
   - harness-fake
+  - harness-claude-code
   - store-file
   - workspace-git
   - checks-local
@@ -22,5 +23,7 @@ commands:
 
 The command `maket`. `serve` connects the runner with its adapters and starts the server. The other commands use the local API, except these two: `check` reads the files of a project, and `delete-run-data` works only while Maket does not run for the project.
 
+- `serve` uses the real agent, or the simulated agent when it gets a script. When a person must do something first, such as sign in, it says so and writes nothing.
+- The settings are in the file `settings.json`, in the folder of all run data. They are read again before each session. A wrong or unknown setting is an error.
 - The run data of a project is outside the project. Both hold the same id, so that `serve` notices another project in the same folder.
 - `delete-run-data` first says what it deletes, and asks for the name of the project. After an interruption it can be repeated.

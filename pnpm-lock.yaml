@@ -102,6 +102,9 @@ importers:
       '@maket/engine':
         specifier: workspace:*
         version: link:../engine
+      '@maket/harness-claude-code':
+        specifier: workspace:*
+        version: link:../../adapters/harness-claude-code
       '@maket/harness-fake':
         specifier: workspace:*
         version: link:../../adapters/harness-fake
@@ -120,6 +123,9 @@ importers:
       '@maket/workspace-git':
         specifier: workspace:*
         version: link:../../adapters/workspace-git
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/conformance:
     dependencies:

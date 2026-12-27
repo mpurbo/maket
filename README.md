@@ -6,7 +6,9 @@ The name is Indonesian for an architect's scale model.
 
 ## Status
 
-Maket is at **milestone 1b**. One run goes from a request to tested code in the main branch of your project. **This version has no real agent.** A simulated agent returns prepared results from a script. A real agent comes with milestone 2.
+**Milestone 2** is in work. One run goes from a request to tested code in the main branch of your project. The agent is Claude Code, or a simulated agent that returns prepared results from a script.
+
+These things are not ready yet: Maket does not keep the computer awake, it has no spending limit and so it refuses an API key, and the Build Dashboard does not show that Maket waits for the plan limit, the network or a sign-in. The command `trace` shows it.
 
 - Design: [docs/superpowers/specs/2026-12-24-maket-design.md](docs/superpowers/specs/2026-12-24-maket-design.md)
 - Maket's description of itself: [maket/description/system.md](maket/description/system.md)
@@ -49,9 +51,69 @@ chmod 700 ~
 
 Part 5 of [RUNBOOK.md](RUNBOOK.md) describes the setup and four tests. A virtual machine can also protect your files without a second account, but nobody has tried Maket in one.
 
-The example below uses the simulated agent and starts no real one, so you can run it in your own account.
+## Start with Claude Code
+
+Read "Choose where Maket runs" first. From here on, agents write and run programs in the account in which you start Maket. To see Maket without a real agent, go to "Run the example".
+
+**1. Install Claude Code, version 2.1.302 or later, and sign in.** Start `claude` once in the account in which Maket will run, and follow its instructions. The sessions of Maket count towards the usage limit of your plan.
+
+**2. Make a project,** a git repository with a branch `main` that has a commit.
+
+```bash
+mkdir -p ~/projects/my-product && cd ~/projects/my-product
+git init -b main && git commit --allow-empty -m "start"
+```
+
+**3. Start Maket** from the folder of this repository, and open the address that it prints.
+
+```bash
+node packages/cli/src/main.ts serve ~/projects/my-product
+```
+
+When Claude Code is missing, too old or not signed in, Maket says so and does not start.
+
+**4. Write what you want in a file, and send it** from a second terminal.
+
+```bash
+node packages/cli/src/main.ts request ~/projects/my-product request.md
+```
+
+Then decide on the Build Dashboard, as in the example below. Nothing is built before you approve the structure.
+
+What happens when an agent can't work:
+
+- **The usage limit of your plan is reached:** Maket waits until one minute after the reset, and the same sessions continue. When the reset is not known, Maket tries again every 15 minutes.
+- **The service can't be reached:** Maket asks again after some seconds, later every 5 minutes, and the sessions continue.
+- **The sign-in has ended:** Maket waits, and the sessions continue some minutes after you signed in again. It does not notify you.
+- **The agent fails to start or crashes three times in a row:** Maket tells you the reason. Solve it, and press **Try again**.
+- **The agent is missing something,** such as a program: Maket tells you what and why. Install it, and press **Try again**.
+
+None of these counts as a failed attempt of a task.
+
+### Settings
+
+The settings are optional. They are in the file `settings.json` in the folder of the run data, which is `~/Library/Application Support/Maket` on macOS. Maket reads them again before each session. A wrong or unknown setting is an error.
+
+```json
+{ "models": { "review": "opus" }, "hosts": ["api.example.com"] }
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `program` | `null` | The full path of Claude Code. With `null`, Maket finds `claude` through `PATH` |
+| `sandbox` | `true` | Limits what the commands of agents can write and which addresses they can reach. With `false`, they can reach everything that the account can reach |
+| `tools` | `[]` | More tools of Claude Code that building agents may use, for example `["WebFetch"]` |
+| `hosts` | `[]` | More internet addresses that the commands of building agents may reach. The registries of npm, Python and Rust are always allowed |
+| `models` | `{}` | The model for `proposal`, `plan`, `build` and `review`. What is left out uses the default of Claude Code |
+| `apiKey` | `false` | Pay with an API key in place of a plan. This version refuses `true` |
+| `spendingLimitUsd` | `null` | Not used yet |
+| `sharedFolder` | `null` | Not used yet |
+| `batteryPercent` | `20` | Not used yet |
+| `traceUrl` | `null` | Not used yet |
 
 ## Run the example
+
+The example uses the simulated agent and starts no real one, so you can run it in your own account.
 
 The example project `notes` is a small service that keeps notes, and a command line tool that talks to it. The script `examples/notes/script.ts` holds the prepared results of the simulated agent.
 
@@ -119,7 +181,7 @@ Run them as `node packages/cli/src/main.ts <command>`. `<project>` is the folder
 
 | Command | What it does |
 |---|---|
-| `serve <project> --simulated-agent <script> [--port 4317]` | Starts Maket for a project, and prints the address of the Build Dashboard |
+| `serve <project> [--simulated-agent <script>] [--port 4747]` | Starts Maket for a project, and prints the address of the Build Dashboard. With `--simulated-agent`, a script returns prepared results, and no real agent starts |
 | `request <project> <file>` | Sends the request in a file |
 | `status <project>` | Shows what the Build Dashboard shows, with a complete command for each possible decision |
 | `decide <project> --request <id> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision about a proposal. Repeat `--answer` for each question. `status` prints complete commands |
@@ -135,6 +197,7 @@ Run them as `node packages/cli/src/main.ts <command>`. `<project>` is the folder
 | The description of a project | `maket/description` in the project, committed |
 | Files for debugging | `maket/build` in the project, ignored by git |
 | Run data: the log, your decisions, the sign-in token and the working folders | `$MAKET_HOME`. The default is `~/Library/Application Support/Maket` on macOS and `~/.local/share/maket` elsewhere |
+| Your settings | `settings.json` in the same folder |
 | The id of the project, which connects it with its run data | The setting `maket.projectid` in the git settings of the project, not committed |
 | The mark of the commit before the first request | `refs/maket/start` in the git data of the project, not committed |
 

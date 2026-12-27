@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { workspaceConformance } from "@maket/conformance";
 import type { Workspace } from "@maket/contracts";
+import { gitFor } from "./git.ts";
 import { createGitWorkspace } from "./index.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "maket-git-")));
@@ -208,4 +209,11 @@ test("closing removes the worktrees and keeps the branch of the change", async (
   await workspace.closeChange();
   assert.equal(git(repo, "worktree", "list").split("\n").length, 1);
   assert.equal(git(repo, "for-each-ref", "--format=%(refname)"), "refs/heads/main\nrefs/heads/maket/c1\nrefs/maket/start");
+});
+
+test("an error of git names the git command", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "maket-git-error-"));
+  after(() => rmSync(repo, { recursive: true, force: true }));
+  // The options that Maket adds stand before the command.
+  await assert.rejects(gitFor(repo)(repo, ["-c", "core.quotePath=false", "--no-pager", "rev-parse", "HEAD"]), /^Error: git rev-parse failed: /);
 });

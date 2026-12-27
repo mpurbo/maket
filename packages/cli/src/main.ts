@@ -12,12 +12,15 @@ import { lastStart, PROGRAM, projectData } from "./config.ts";
 import { dashboardText, traceText } from "./text.ts";
 import type { Command } from "./text.ts";
 
+const DEFAULT_PORT = 4747;
+
 const USAGE = `Maket builds software from a request with coding agents, and shows you its structure.
 
 Each command starts with: ${commandLine("node", PROGRAM)} <command>
 
-  serve <project> --simulated-agent <script> [--port 4317]
-      Start Maket for a project, and print the address of the Build Dashboard
+  serve <project> [--simulated-agent <script>] [--port ${DEFAULT_PORT}]
+      Start Maket for a project, and print the address of the Build Dashboard. With --simulated-agent, a script
+      returns prepared results, and no real agent starts
   request <project> <file>
       Send the request in a file
   status <project>
@@ -35,12 +38,10 @@ Each command starts with: ${commandLine("node", PROGRAM)} <command>
       Delete the log, the decisions and the working folders of a project. --restore-main also returns the
       main branch to the commit before the first request. --yes deletes without a question
 
-<project> is the folder of a git repository. This version has no real agent, so it needs --simulated-agent.`;
+<project> is the folder of a git repository. README.md says what the real agent needs, and which settings there are.`;
 
 /** `ask` gives what the person types. It is null when nobody can type. */
 type Io = { out(text: string): void; err(text: string): void; env: Record<string, string | undefined>; ask: ((question: string) => Promise<string>) | null };
-
-const DEFAULT_PORT = 4317;
 
 class WrongUse extends Error {}
 
@@ -61,15 +62,21 @@ const sentText = (what: string, project: string): string => `${what} To see what
 const notRunningText = async (project: string, io: Io): Promise<string> => {
   const last = await lastStart((await projectData(project, io.env)).startFile);
   const command = commandsFor(project);
-  const text = "Maket does not run for this project. Start it with:\n  ";
-  if (last === null) return `${text}${command("serve")}\nAdd --simulated-agent and the path of a script.`;
-  return `${text}${command("serve", "--simulated-agent", last.script, ...(last.port === DEFAULT_PORT ? [] : ["--port", String(last.port)]))}`;
+  const script = last === null || last.script === null ? [] : ["--simulated-agent", last.script];
+  const port = last === null || last.port === DEFAULT_PORT ? [] : ["--port", String(last.port)];
+  return `Maket does not run for this project. Start it with:\n  ${command("serve", ...script, ...port)}`;
+};
+
+/** Joins an option and its text with "=". A text that begins with a hyphen, such as a list, would count as an option otherwise. */
+const joined = (args: string[], option: string): string[] => {
+  const at = args.indexOf(option);
+  return at < 0 || at === args.length - 1 ? args : [...args.slice(0, at), `${option}=${args[at + 1]}`, ...args.slice(at + 2)];
 };
 
 /** The options of `decide` as the body that the engine expects. Whether the decision is allowed is for the engine to say. */
 const decisionBody = (args: string[]): { project: string; body: DecisionBody } => {
   const { values, positionals } = parseArgs({
-    args, allowPositionals: true,
+    args: joined(args, "--request-changes"), allowPositionals: true,
     options: { "request": { type: "string" }, "proposal": { type: "string" }, "answer": { type: "string", multiple: true }, "approve": { type: "boolean" }, "request-changes": { type: "string" } },
   });
   const [project] = positionals;
@@ -105,11 +112,7 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
     });
     const port = Number(values.port);
     if (positionals.length !== 1 || !Number.isInteger(port) || port < 0 || port > 65535) throw new WrongUse();
-    const script = values["simulated-agent"] ?? values.fake;
-    if (script === undefined) {
-      io.err("This version of Maket has no real agent yet. Start it with a script in place of one: --simulated-agent <script>");
-      return 2;
-    }
+    const script = values["simulated-agent"] ?? values.fake ?? null;
     // Loaded only here, so that `check` works on a project whose code can't be loaded, such as Maket itself with a wrong import.
     const { serve } = await import("./serve.ts");
     await serve({ project: resolve(positionals[0]!), port, script, env: io.env, print: io.out });
