@@ -39,7 +39,10 @@ export type Memory = {
   /** What was called, in order, for example "mergeTask cli-notes". */
   calls: string[];
   requests: SessionRequest[];
+  /** The messages of the sessions that were continued. */
   resumed: string[];
+  /** The ids of these sessions, in the same order. */
+  continued: string[];
   notifications: string[];
   changeDir: string;
 };
@@ -54,6 +57,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
   const calls: string[] = [];
   const requests: SessionRequest[] = [];
   const resumed: string[] = [];
+  const continued: string[] = [];
   const notifications: string[] = [];
   const log = [...(o.log ?? [])];
   // A log that names a saved proposal belongs to a change that has these pages already.
@@ -67,12 +71,12 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
   };
 
   const stopped = new Map<string, () => void>();
-  const session = async function* (r: SessionRequest, message: string | null): AsyncIterable<SessionEvent> {
-    yield { kind: "started", session: r.id };
+  const session = async function* (r: SessionRequest, id: string, message: string | null): AsyncIterable<SessionEvent> {
+    yield { kind: "started", session: id };
     yield { kind: "usage", tokens: 100 };
     const given = answer(r, message);
     if (given === "hangs") {
-      await new Promise<void>((done) => stopped.set(r.id, done));
+      await new Promise<void>((done) => stopped.set(id, done));
       yield { kind: "ended", outcome: "stopped" };
     } else yield "kind" in given ? given : { kind: "ended", outcome: "finished", result: given.result };
   };
@@ -81,11 +85,12 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
     check: async () => ({ ready: true }),
     run: (r) => {
       requests.push(r);
-      return session(r, null);
+      return session(r, r.id, null);
     },
-    resume: (r, _, message) => {
+    resume: (r, id, message) => {
       resumed.push(message);
-      return session(r, message);
+      continued.push(id);
+      return session(r, id, message);
     },
     stop: async (id) => stopped.get(id)?.(),
   };
@@ -94,7 +99,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
     ({ finished: true, tests: behaviours.map((b) => ({ name: `[${b}] works`, passed })), output: "" });
 
   const m: Memory = {
-    repo: folder("repo"), changeDir: folder("change"), log, calls, requests, resumed, notifications,
+    repo: folder("repo"), changeDir: folder("change"), log, calls, requests, resumed, continued, notifications,
     get main() { return state.main; },
     ports: {
       harness: { shape: harness, plan: harness, build: harness, review: harness },

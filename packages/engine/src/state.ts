@@ -16,6 +16,15 @@ export type TaskState = Task & {
   replaced: string[];
 };
 
+/** A session that waits for its next start. */
+export type Held = {
+  request: Session;
+  /** What can be continued. */
+  session: string | null;
+  /** Whether its id was never used. */
+  isNew: boolean;
+};
+
 export type State = {
   change: { id: string; text: string } | null;
   phase: Phase;
@@ -30,8 +39,11 @@ export type State = {
   tasks: TaskState[];
   items: Item[];
   pending: Effect[];
-  /** Sessions that wait for the harness. */
-  interrupted: Session[];
+  held: Held[];
+  /** The id of a pending run-session -> the session that the harness started for it. */
+  sessions: Record<string, string>;
+  /** The highest number of a repeated step, which its id holds after ":r". */
+  repeats: number;
   proven: string[];
   standIns: StandIn[];
   structure: Snapshot["structure"];
@@ -39,7 +51,7 @@ export type State = {
   tokens: Snapshot["tokens"];
   /**
    * What the latest event means, for `decide`: the effect that a fact answered, or why a command is refused.
-   * When the harness is ready again, or can't be waited for, `answered` is the interrupted session.
+   * When the harness can't be waited for, `answered` is the interrupted session.
    */
   latest: { answered: Effect | null; refused: string | null };
 };
@@ -47,7 +59,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], interrupted: [],
+  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], sessions: {}, repeats: 0,
   proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -176,8 +188,22 @@ const addTokens = (s: State, { role, task }: Session, tokens: number): State => 
 
 export const waitId = (session: Session): string => `wait:${session.id}`;
 
+/** The held session that this effect waits for. */
+export const heldBy = (s: State, effect: string): Held | null => s.held.find((h) => waitId(h.request) === effect) ?? null;
+
+/** Whether a session of a task must begin again in a clean folder, because it can't be continued. */
+export const needsCleanFolder = (f: Fact, request: Session): boolean =>
+  f.kind === "session-ended" && f.outcome === "interrupted" && f.cause === "lost" && request.resume !== undefined && request.role === "build";
+
+export const withoutRepeat = (id: string): string => id.replace(/:r\d+$/, "");
+/** The number after ":r", or 0. */
+export const repeatIn = (id: string): number => Number(/:r(\d+)$/.exec(id)?.[1] ?? 0);
+
 /** An id ends with the number of the attempt, before a possible `:r<n>`. Reviews end with 1 or 2 instead. */
-export const attemptIn = (id: string): number => Number(id.replace(/:r\d+$/, "").split(":").at(-1));
+export const attemptIn = (id: string): number => Number(withoutRepeat(id).split(":").at(-1));
+
+/** What can be continued of a pending session, also when this start of it said nothing yet. */
+export const sessionOf = (s: State, request: Session): string | null => s.sessions[request.id] ?? request.resume?.session ?? null;
 
 /** What a person calls an effect. The owner never sees its id. */
 export const nameOf = (e: Effect): string => {
@@ -214,7 +240,7 @@ export const resultOf = <T>(f: Fact, session: Session, schema: Schema<T>): Resul
 /** Keeps the result of a review until both reviews of the attempt have ended. A review that failed does not approve. */
 const addReview = (s: State, f: Fact, answered: Effect): State => {
   if (answered.kind !== "run-session" || answered.role !== "review" || answered.task === null) return s;
-  if (f.kind === "harness-ready" || (f.kind === "session-ended" && f.outcome === "interrupted")) return s;
+  if (f.kind === "session-ended" && f.outcome === "interrupted") return s;
   const r = resultOf(f, answered, ReviewResultSchema);
   const review = r.ok ? { approved: r.value.approved, notes: r.value.findings.map(say) } : { approved: false, notes: r.problems.map(say) };
   return updateTask(s, answered.task, (t) => ({ ...t, reviews: [...t.reviews, review] }));
@@ -224,12 +250,13 @@ const fact = (s: State, f: Fact): State => {
   const effect = s.pending.find((e) => e.id === f.effect && (f.kind === "effect-failed" || answers[f.kind] === e.kind));
   if (effect === undefined) return { ...s, latest: nothing };
 
-  const session = s.interrupted.find((i) => waitId(i) === effect.id);
-  const answered = session ?? effect;
+  const waited = f.kind === "effect-failed" ? heldBy(s, effect.id) : null;
+  const answered = waited?.request ?? effect;
   const next = addReview({
     ...s,
     pending: s.pending.filter((e) => e !== effect),
-    interrupted: s.interrupted.filter((i) => i !== session),
+    held: s.held.filter((h) => h !== waited),
+    sessions: Object.fromEntries(Object.entries(s.sessions).filter(([id]) => id !== effect.id)),
     latest: { answered, refused: null },
   }, f, answered);
 
@@ -237,7 +264,9 @@ const fact = (s: State, f: Fact): State => {
     case "session-ended": {
       if (answered.kind !== "run-session") return next;
       const counted = addTokens(next, answered, f.tokens);
-      return f.outcome === "interrupted" ? { ...counted, interrupted: [...counted.interrupted, answered] } : counted;
+      if (f.outcome !== "interrupted" || needsCleanFolder(f, answered)) return counted;
+      const isLost = f.cause === "lost" && answered.resume !== undefined;
+      return { ...counted, held: [...counted.held, { request: answered, session: isLost ? null : sessionOf(s, answered), isNew: false }] };
     }
     case "proposal-checked":
       return answered.kind !== "check-proposal" || f.problems.length > 0
@@ -258,10 +287,10 @@ const addStandIns = (known: StandIn[], added: StandIn[]): StandIn[] =>
     return old === undefined ? [...all, s] : all.map((o) => (o === old ? { ...s, behaviours: [...new Set([...old.behaviours, ...s.behaviours])] } : o));
   }, known);
 
-const taskChanged = (s: State, id: string, status: TaskStatus, notes: string[]): State => {
+const taskChanged = (s: State, { task: id, status, notes, isRepeat }: Extract<EventData, { kind: "task-changed" }>): State => {
   const changed = updateTask(s, id, (t) => ({
     ...t, status, notes,
-    ...(status === "preparing" ? { attempts: t.attempts + 1, reviews: [], standIns: [], replaced: [] } : {}),
+    ...(status === "preparing" ? { attempts: t.attempts + (isRepeat === true ? 0 : 1), reviews: [], standIns: [], replaced: [] } : {}),
   }));
   const task = changed.tasks.find((t) => t.id === id);
   return status !== "merged" || task === undefined ? changed : {
@@ -283,8 +312,13 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "viewer-looked":
       return { ...idle, lookedAt: seq };
     case "effect-requested":
-      return { ...idle, pending: [...s.pending, e.request] };
+      return {
+        ...idle, pending: [...s.pending, e.request], repeats: Math.max(s.repeats, repeatIn(e.request.id)),
+        // A held session that starts keeps its id, apart from the number of the repetition.
+        held: e.request.kind === "run-session" ? s.held.filter((h) => withoutRepeat(h.request.id) !== withoutRepeat(e.request.id)) : s.held,
+      };
     case "session-started":
+      return s.pending.some((p) => p.id === e.effect) ? { ...idle, sessions: { ...s.sessions, [e.effect]: e.session } } : idle;
     case "harness-waits":
     case "command-refused":
       return idle;
@@ -299,7 +333,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "tasks-accepted":
       return { ...idle, tasks: e.tasks.map((t) => ({ ...t, status: "waiting", attempts: 0, notes: [], reviews: [], standIns: [], replaced: [] })) };
     case "task-changed":
-      return taskChanged(idle, e.task, e.status, e.notes);
+      return taskChanged(idle, e);
     case "structure-changed":
       return { ...idle, structure: [...s.structure, { seq, changes: e.changes }] };
     default:

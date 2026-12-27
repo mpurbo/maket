@@ -1,12 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
-import type { BuildResult, Checks, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Role, Scanner, StandIn, Store, Task, Workspace } from "@maket/contracts";
+import type { BuildResult, Checks, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Progress, Role, Scanner, StandIn, Store, Task, Workspace } from "@maket/contracts";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
 import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
 import { checkProposal, isEmpty, newBehaviours, withProposal } from "./pages.ts";
-import { buildPrompt, planPrompt, reviewPrompt, shapePrompt } from "./prompts.ts";
+import { buildPrompt, continueMessage, planPrompt, reviewPrompt, shapePrompt } from "./prompts.ts";
 import { runSession } from "./session.ts";
 import type { Running } from "./session.ts";
 import { failureOf, verifyTask } from "./verify.ts";
@@ -26,6 +26,8 @@ export type Shell = {
   state(): State;
   /** The behaviours that the current change must build. */
   required(): string[];
+  /** Records what is known about an effect before it has ended. */
+  tell(p: Progress): Promise<void>;
   /** Whether the current change has a branch. */
   isOpen(): boolean;
 };
@@ -83,10 +85,12 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
 const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
   const { cwd, prompt } = await prepareSession(s, e);
   const files = buildFolder(s.repo);
-  await files.context(e.id, prompt);
+  const resume = e.resume === undefined ? null : { session: e.resume.session, message: continueMessage(e.resume.because) };
+  // The file holds what the agent receives now.
+  await files.context(e.id, resume?.message ?? prompt);
   const end = await runSession(s.ports.harness[e.role], {
     id: e.id, role: e.role, task: e.task, attempt: e.attempt, cwd, prompt, canWrite: e.role === "build", timeLimitMs: s.limits.sessionMs,
-  }, s);
+  }, resume, s, ({ session: id, command }) => s.tell({ effect: e.id, kind: "session-started", session: id, ...(command === undefined ? {} : { command }) }));
   await files.result(e.id, end);
   return { effect: e.id, kind: "session-ended", ...end };
 };

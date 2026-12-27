@@ -7,7 +7,7 @@ import { apply, initial, MAX_PARALLEL, pending, snapshot } from "@maket/engine";
 import { answer, badly, checked, decision, ended, failed, happy, request, start, statesOf, step, tasks, verified } from "./run.ts";
 import type { Played } from "./run.ts";
 
-type Choice = { which: number; how: "works" | "is refused" | "fails" | "is interrupted" | "needs more" };
+type Choice = { which: number; how: "works" | "is refused" | "fails" | "is interrupted" | "is lost" | "needs more" };
 
 /** Asks whether the structure may change. */
 const approval: NewItem = { id: "approval:structure", kind: "approval", text: "New part", options: ["approve", "change it"], recommendation: null, blocks: true };
@@ -21,7 +21,9 @@ const factFor = (s: Snapshot, e: Effect, how: Choice["how"]): EventData => {
   if (how === "works") return e.kind === "run-session" && e.role === "plan" ? ended(e.id, "finished", plan) : works;
   if (how === "fails") return failed(e.id, "It crashed");
   switch (e.kind) {
-    case "run-session": return how === "is interrupted" ? ended(e.id, "interrupted") : e.role === "review" ? ended(e.id, "finished", { approved: false, findings: badly }) : ended(e.id, "failed");
+    case "run-session":
+      if (how === "is lost") return e.resume === undefined ? works : { ...ended(e.id, "interrupted"), cause: "lost" } as EventData;
+      return how === "is interrupted" ? ended(e.id, "interrupted") : e.role === "review" ? ended(e.id, "finished", { approved: false, findings: badly }) : ended(e.id, "failed");
     case "check-proposal": return how === "needs more" ? checked(e.id, { items: e.id.endsWith(":2") ? [item] : [item, approval] }) : checked(e.id, { problems: badly });
     case "check-plan": return { kind: "plan-checked", effect: e.id, problems: badly, tasks: [] };
     case "verify-task": return how === "needs more" ? verified(e.id, { risks: ["money"] }) : verified(e.id, { problems: badly });
@@ -41,7 +43,8 @@ const ownerSays = (s: Snapshot, open: Item, { which, how }: Choice): EventData =
     case "works": return decision(n, { answers: { storage: "memory" }, verdict: hasApproval ? "approved" : null });
     case "is refused": return decision(n, { answers: which % 2 === 0 ? { storage: "file" } : {}, verdict: "changes-requested", text: "Use one part." });
     case "fails": return decision(n + which, { answers: { other: "memory" }, verdict: "approved" });
-    case "is interrupted": return decision(n, { answers: { storage: "file" } });
+    case "is interrupted":
+    case "is lost": return decision(n, { answers: { storage: "file" } });
     case "needs more": return single;
   }
 };
@@ -53,7 +56,10 @@ const playChoices = (choices: Choice[]): Played => {
     const { which, how } = choices[i] ?? { which: 0, how: "works" };
     const waiting = pending(p.state);
     if (waiting.length > 0) {
-      p = step(p, factFor(snapshot(p.state), waiting[which % waiting.length]!, how));
+      const e = waiting[which % waiting.length]!;
+      // Some sessions end before they say that they started.
+      if (e.kind === "run-session" && which % 2 === 0) p = step(p, { kind: "session-started", effect: e.id, session: e.resume?.session ?? `s-${e.id}` });
+      p = step(p, factFor(snapshot(p.state), e, how));
       continue;
     }
     const open = snapshot(p.state).items.find((x) => x.blocks && x.answer === null);
@@ -64,7 +70,7 @@ const playChoices = (choices: Choice[]): Played => {
 
 const choice = fc.record({
   which: fc.nat(5),
-  how: fc.constantFrom<Choice["how"]>("works", "works", "works", "is refused", "fails", "is interrupted", "needs more"),
+  how: fc.constantFrom<Choice["how"]>("works", "works", "works", "is refused", "fails", "is interrupted", "is lost", "needs more"),
 });
 // Shaping and planning take 5 good steps. Half of the runs skip them, because most other runs stop there.
 const calm = fc.constantFrom<Choice[]>([], Array.from({ length: 5 }, () => ({ which: 0, how: "works" })));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
+import type { Cause, EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
 import { apply, decide, pending, snapshot } from "@maket/engine";
 import {
   alwaysFail, answer, badly, built, but, checked, decision, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, request, requested, start, statesOf, step, tasks, verified,
@@ -302,6 +302,49 @@ test("a session of every role starts again after an interruption, with the same 
     assert.equal(phase(p), "closed");
     assert.deepEqual({ ...effect(p.events, `${id}:r2`), id }, effect(p.events, id));
   }
+});
+
+const startedAs = (e: string, session: string): EventData => ({ kind: "session-started", effect: e, session });
+const interrupted = (e: string, cause: Cause, until?: string): EventData =>
+  ({ ...ended(e, "interrupted", null, "Why"), cause, ...(until === undefined ? {} : { until }) } as EventData);
+const building = but({ "build:service-notes:1": null, "build:cli-notes:1": null });
+
+test("after a restart a session continues at once, with the same attempt", () => {
+  const p = step(step(play(building), startedAs("build:service-notes:1", "s-1")), interrupted("build:service-notes:1", "restart"));
+  const next = effect(p.events, "build:service-notes:1:r1");
+  assert.deepEqual(next.kind === "run-session" && [next.attempt, next.resume], [1, { session: "s-1", because: "interrupted" }]);
+  assert.ok(!requested(p.events).some((id) => id.startsWith("wait:")));
+});
+
+test("a session that can't be continued starts again from a clean folder, and no attempt is counted", () => {
+  const first = step(step(play(building), startedAs("build:service-notes:1", "s-1")), interrupted("build:service-notes:1", "restart"));
+  const p = step(first, interrupted("build:service-notes:1:r1", "lost"));
+  assert.ok(requested(p.events).includes("prepare:service-notes:1:r2"));
+  assert.equal(taskOf(p, "service-notes").attempts, 1);
+  const q = step(p, { kind: "task-prepared", effect: "prepare:service-notes:1:r2" });
+  const next = effect(q.events, "build:service-notes:1:r3");
+  assert.deepEqual(next.kind === "run-session" && [next.attempt, next.resume], [1, undefined]);
+});
+
+test("a session without a folder of its own that can't be continued starts again at once", () => {
+  const first = step(step(play(but({ "plan:1": null })), startedAs("plan:1", "s-1")), interrupted("plan:1", "restart"));
+  const p = step(first, interrupted("plan:1:r1", "lost"));
+  assert.deepEqual(pending(p.state), [{ id: "plan:1:r2", kind: "run-session", role: "plan", task: null, attempt: 1, notes: [] }]);
+});
+
+test("after a wait the session continues, also when it was interrupted before it said that it started", () => {
+  const first = step(step(play(but({ "plan:1": null })), startedAs("plan:1", "s-1")), interrupted("plan:1", "network"));
+  assert.deepEqual(pending(first.state), [{ id: "wait:plan:1", kind: "wait-for-harness", role: "plan", cause: "network" }]);
+  const second = step(first, { kind: "harness-ready", effect: "wait:plan:1" });
+  // The second start is interrupted before the harness says anything.
+  const p = step(step(second, interrupted("plan:1:r1", "network")), { kind: "harness-ready", effect: "wait:plan:1:r1" });
+  const next = effect(p.events, "plan:1:r2");
+  assert.deepEqual(next.kind === "run-session" && next.resume, { session: "s-1", because: "interrupted" });
+});
+
+test("a new session that the harness does not know waits for the harness", () => {
+  const p = step(step(play(but({ "plan:1": null })), startedAs("plan:1", "s-1")), interrupted("plan:1", "lost"));
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["wait:plan:1"]);
 });
 
 test("a session failed, was stopped or gave no usable result: this counts as a failed attempt", () => {

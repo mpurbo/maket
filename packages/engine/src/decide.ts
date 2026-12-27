@@ -1,6 +1,7 @@
 import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Command, Effect, EventData, Fact, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
-import { apply, attemptIn, isWaiting, nameOf, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
+import { continued, repeated } from "./hold.ts";
+import { apply, attemptIn, heldBy, isWaiting, nameOf, needsCleanFolder, repeatIn, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
 export const MAX_PARALLEL = 2;
@@ -27,11 +28,6 @@ const phase = (to: Phase): Decided => emit({ kind: "phase-changed", phase: to })
 const notify = (about: string, text: string): Decided => ask({ id: `notify:${about}`, kind: "notify", text });
 const taskTo = (t: TaskState, status: TaskStatus, notes = t.notes): Decided => emit({ kind: "task-changed", task: t.id, status, notes });
 const lines = (notes: string[]): string => notes.map((n) => `- ${n}`).join("\n");
-
-const again = (session: Session): Effect => {
-  const [, base, times] = /^(.*?)(?::r(\d+))?$/.exec(session.id)!;
-  return { ...session, id: `${base}:r${Number(times ?? 0) + 1}` };
-};
 
 // Shaping
 
@@ -85,6 +81,12 @@ const planAgain = (failed: number, problems: string[]): Decided =>
 
 const prepare = (t: TaskState, notes: string[]): Decided =>
   both(taskTo(t, "preparing", notes), ask({ id: `prepare:${t.id}:${t.attempts + 1}`, kind: "prepare-task", task: t.id }));
+
+/** Gives the task a clean folder again, for the same attempt. */
+const prepareAgain = (t: TaskState, s: State): Decided => both(
+  emit({ kind: "task-changed", task: t.id, status: "preparing", notes: t.notes, isRepeat: true }),
+  ask({ id: repeated(s, `prepare:${t.id}:${t.attempts}`), kind: "prepare-task", task: t.id }),
+);
 
 const setAside = (t: TaskState, notes: string[]): Decided => {
   const text = `The task "${t.title}" failed ${t.attempts} times. Maket does not try it again.\n${lines(notes)}`;
@@ -159,10 +161,15 @@ const onCommand = (c: Command): Step => (s) => {
     : inOrder(() => phase("shaping"), shape(1, []))(s);
 };
 
+const sessionInterrupted = (f: Extract<Fact, { kind: "session-ended" }>, session: Session, task: TaskState | null): Step => (s) => {
+  if (needsCleanFolder(f, session)) return task === null ? nothing : prepareAgain(task, s);
+  const { cause, until } = f;
+  if (cause === "restart" || (cause === "lost" && session.resume !== undefined)) return ask(continued(s, s.held.at(-1)!));
+  return ask({ id: waitId(session), kind: "wait-for-harness", role: session.role, ...(cause === undefined ? {} : { cause }), ...(until === undefined ? {} : { until }) });
+};
+
 const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step => (s) => {
-  if (f.kind === "session-ended" && f.outcome === "interrupted") {
-    return ask({ id: waitId(session), kind: "wait-for-harness", role: session.role });
-  }
+  if (f.kind === "session-ended" && f.outcome === "interrupted") return sessionInterrupted(f, session, task)(s);
   switch (session.role) {
     case "shape": {
       const r = resultOf(f, session, ShapeResultSchema);
@@ -190,6 +197,12 @@ const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step =
   }
 };
 
+/** The first build session of an attempt has a plain id. After a repeated preparation that id is used already. */
+const buildId = (s: State, t: TaskState, prepared: Effect): string => {
+  const id = `build:${t.id}:${t.attempts}`;
+  return repeatIn(prepared.id) === 0 ? id : repeated(s, id);
+};
+
 /** An effect could not be carried out. This is a failed attempt of the step it belongs to. */
 const effectFailed = (f: Extract<Fact, { kind: "effect-failed" }>, effect: Effect, task: TaskState | null): Step => (s) => {
   const notes = [say({ where: nameOf(effect), what: f.reason })];
@@ -214,7 +227,10 @@ const onFact = (f: Fact): Step => (s) => {
 
   switch (f.kind) {
     case "session-ended": return effect.kind === "run-session" ? sessionEnded(f, effect, task)(s) : nothing;
-    case "harness-ready": return effect.kind === "run-session" ? ask(again(effect)) : nothing;
+    case "harness-ready": {
+      const held = heldBy(s, effect.id);
+      return held === null ? nothing : ask(continued(s, held));
+    }
     case "effect-failed": return effectFailed(f, effect, task)(s);
     case "proposal-checked": return proposalChecked(f, attemptIn(effect.id))(s);
     case "proposal-committed": return f.behaviours.length === 0 ? close(s) : both(phase("planning"), plan(1, []));
@@ -224,7 +240,7 @@ const onFact = (f: Fact): Step => (s) => {
         : both(emit({ kind: "tasks-accepted", tasks: f.tasks }), phase("building"));
     case "task-prepared":
       return task === null ? nothing : both(taskTo(task, "building"), ask({
-        id: `build:${task.id}:${task.attempts}`, kind: "run-session", role: "build", task: task.id, attempt: task.attempts, notes: task.notes,
+        id: buildId(s, task, effect), kind: "run-session", role: "build", task: task.id, attempt: task.attempts, notes: task.notes,
       }));
     case "task-verified":
       if (task === null) return nothing;

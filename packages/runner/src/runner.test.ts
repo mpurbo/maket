@@ -27,7 +27,7 @@ const complete = async (m: Memory, limits: Options["limits"] = {}): Promise<Runn
 
 const requested = (events: Event[]): string[] => events.flatMap((e) => (e.data.kind === "effect-requested" ? [e.data.request.id] : []));
 const factOf = (events: Event[], effect: string): Fact => {
-  const found = events.map((e) => e.data).find((d): d is Fact => "effect" in d && d.effect === effect);
+  const found = events.map((e) => e.data).find((d): d is Fact => "effect" in d && d.effect === effect && d.kind !== "session-started" && d.kind !== "harness-waits");
   assert.ok(found !== undefined, `No fact for ${effect}. Requested: ${requested(events).join(", ")}`);
   return found;
 };
@@ -175,7 +175,7 @@ test("a second result that does not match the schema is a failed session", async
 const planHarness = (...starts: SessionEvent[][]): ReturnType<typeof memory> => memory({
   ports: ({ ports: { harness } }) => {
     const next = async function* (): AsyncIterable<SessionEvent> {
-      yield { kind: "started", session: "s-1" };
+      yield { kind: "started", session: "s-1", command: "open s-1" };
       yield* starts.shift()!;
     };
     return { harness: { ...harness, plan: { ...harness.plan, run: next, resume: next } } };
@@ -237,6 +237,39 @@ test("an interrupted session starts again when the harness is ready", async () =
   const runner = await complete(m);
   assert.deepEqual([phase(runner), asked], ["closed", 4]);
   assert.ok(requested(runner.events(0)).includes("plan:1:r1"));
+});
+
+const lostNetwork = { kind: "ended", outcome: "interrupted", cause: "network", reason: "The network was lost." } as const;
+
+test("a session that is interrupted twice continues with the same session both times", async () => {
+  const m = memory({ answer: (r, message) => (/^build:service-notes:1(:r1)?$/.test(r.id) ? lostNetwork : answers()(r, message)) });
+  const runner = await complete(m);
+  assert.deepEqual(m.continued, ["build:service-notes:1", "build:service-notes:1"]);
+  assert.deepEqual([phase(runner), runner.snapshot().tasks[0]!.attempts], ["closed", 1]);
+});
+
+test("a result of a continued session that does not have the expected form is repaired once", async () => {
+  let answered = 0;
+  const m = memory({ answer: (r, message) => (r.id === "plan:1" ? lostNetwork : r.id === "plan:1:r1" && ++answered === 1 ? { result: { task: [] } } : answers()(r, message)) });
+  const runner = await complete(m);
+  const fact = factOf(runner.events(0), "plan:1:r1");
+  assert.ok(fact.kind === "session-ended");
+  assert.deepEqual([fact.outcome, fact.result, m.continued, phase(runner)], ["finished", planned, ["plan:1", "plan:1"], "closed"]);
+  assert.match(m.resumed[1]!, /does not have the expected form/);
+});
+
+test("a harness that can't continue sessions gets a new one", async () => {
+  const m = memory({
+    answer: (r, message) => (r.id === "plan:1" ? lostNetwork : answers()(r, message)),
+    ports: ({ ports: { harness } }) => ({ harness: { ...harness, plan: { ...harness.plan, describe: () => ({ ...harness.plan.describe(), resume: false }) } } }),
+  });
+  const runner = await complete(m);
+  assert.deepEqual([phase(runner), m.continued, m.requests.filter((r) => r.role === "plan").map((r) => r.id)], ["closed", [], ["plan:1", "plan:1:r2"]]);
+});
+
+test("the log says which session started, and how a person can open it", async () => {
+  const runner = await complete(planHarness([finished(planned)]));
+  assert.deepEqual(runner.events(0).map((e) => e.data).filter((d) => d.kind === "session-started" && d.effect === "plan:1"), [{ kind: "session-started", effect: "plan:1", session: "s-1", command: "open s-1" }]);
 });
 
 test("only a build session may write, and each session works in the right folder", async () => {
@@ -545,9 +578,43 @@ const restart = async (log: Event[]): Promise<{ m: Memory; runner: Runner }> => 
 test("after a restart a pending session ends as interrupted and starts again, without using an attempt", async () => {
   const { m, runner } = await restart(await logUntil(isRequest("plan:1")));
   assert.deepEqual(factOf(runner.events(0), "plan:1"), {
-    kind: "session-ended", effect: "plan:1", outcome: "interrupted", result: null, reason: "The engine was restarted.", tokens: 0,
+    kind: "session-ended", effect: "plan:1", outcome: "interrupted", result: null, reason: "The engine was restarted.", tokens: 0, cause: "restart",
   });
   assert.deepEqual([m.requests[0]!.id, phase(runner)], ["plan:1:r1", "closed"]);
+});
+
+test("an engine that was killed stops its old agent before it continues the session", async () => {
+  const log = await logUntil(isRequest("plan:1"));
+  const started: Event = { seq: log.length + 1, at: log.at(-1)!.at, cause: log.length, data: { kind: "session-started", effect: "plan:1", session: "s-1" } };
+  const harnessCalls: string[] = [];
+  const m = memory({
+    log: [...log, started],
+    ports: ({ ports: { harness } }) => ({
+      harness: {
+        ...harness,
+        plan: {
+          ...harness.plan,
+          stop: async (session) => {
+            await new Promise((done) => setTimeout(done, 20));
+            harnessCalls.push(`stop ${session}`);
+            throw new Error("The old agent is gone");
+          },
+          resume: (r, session, message) => {
+            harnessCalls.push(`resume ${session}`);
+            return harness.plan.resume(r, session, message);
+          },
+        },
+      },
+    }),
+  });
+  await m.ports.workspace.commitDescription(notesFiles, "Describe");
+  const runner = runnerFor(m);
+  await runner.start();
+  await runner.idle();
+  assert.deepEqual(harnessCalls.slice(0, 2), ["stop s-1", "resume s-1"]);
+  assert.equal(phase(runner), "closed");
+  assert.match(m.resumed[0]!, /Then return the complete result in the expected form\.\n$/);
+  assert.equal(readFileSync(join(m.repo, "maket/build/context/plan:1:r1.md"), "utf8"), m.resumed[0]);
 });
 
 test("after a restart a pending merge is carried out again", async () => {

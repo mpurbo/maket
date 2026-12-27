@@ -123,7 +123,11 @@ export const DecisionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("phase-changed"), phase: PhaseSchema, stopped: StoppedSchema.exactOptional() }),
   z.strictObject({ kind: z.literal("item-queued"), item: NewItemSchema }),
   z.strictObject({ kind: z.literal("tasks-accepted"), tasks: z.array(TaskSchema) }),
-  z.strictObject({ kind: z.literal("task-changed"), task: z.string(), status: TaskStatusSchema, notes: z.array(z.string()) }),
+  z.strictObject({
+    kind: z.literal("task-changed"), task: z.string(), status: TaskStatusSchema, notes: z.array(z.string()),
+    /** The task is prepared once more for the same attempt. */
+    isRepeat: z.literal(true).exactOptional(),
+  }),
   z.strictObject({ kind: z.literal("structure-changed"), changes: z.array(StructuralChangeSchema) }),
 ]);
 export type Decision = z.infer<typeof DecisionSchema>;

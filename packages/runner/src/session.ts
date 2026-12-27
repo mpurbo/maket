@@ -14,6 +14,9 @@ export type Live = { harness: Harness; session: string | null };
 export type Running = Set<Live>;
 /** What a session shares with the runner. No session starts after `signal` is aborted. */
 export type Sessions = { running: Running; signal: AbortSignal };
+/** The session to continue, and what it is told. */
+export type Resume = { session: string; message: string };
+type Started = Extract<SessionEvent, { kind: "started" }>;
 
 /** How long a harness may take to end a session that was stopped. */
 const GRACE_MS = 10_000;
@@ -36,7 +39,7 @@ const sum = (parts: Used[]): Used => {
 };
 
 /** Reads the events of a session until it ends, and stops it at the time limit. */
-const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>, timeLimitMs: number, { running, signal }: Sessions): Promise<SessionEnd & { session: string | null }> => {
+const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>, timeLimitMs: number, { running, signal }: Sessions, onStart: (e: Started) => Promise<void> = async () => {}): Promise<SessionEnd & { session: string | null }> => {
   signal.throwIfAborted();
   const live: Live = { harness, session: null };
   let used: Used = { tokens: 0 };
@@ -51,6 +54,7 @@ const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>
         live.session = e.session;
         // The runner stopped before it could know this session.
         if (signal.aborted) void harness.stop(e.session).catch(() => {});
+        await onStart(e);
       }
       if (e.kind === "usage") used = sum([used, { tokens: e.tokens, ...(e.costUsd === undefined ? {} : { costUsd: e.costUsd }) }]);
       if (e.kind === "denied") used = sum([used, { tokens: 0, denied: [e.action] }]);
@@ -91,11 +95,19 @@ const problemsOf = (role: Role, result: unknown): string[] => {
   return parsed.success ? [] : parsed.error.issues.map((i) => `${i.path.length === 0 ? "The result" : i.path.join(".")}: ${i.message}`);
 };
 
-/** Runs a session. When its result does not have the expected form, the harness is asked once to repair it. */
-export const runSession = async (harness: Harness, o: Omit<SessionRequest, "resultSchema">, sessions: Sessions): Promise<SessionEnd> => {
+/**
+ * Runs a session, or continues one. When its result does not have the expected form, the harness is asked once to repair it.
+ * `onStart` hears of the session as soon as the harness names it.
+ */
+export const runSession = async (
+  harness: Harness, o: Omit<SessionRequest, "resultSchema">, resume: Resume | null, sessions: Sessions, onStart: (e: Started) => Promise<void>,
+): Promise<SessionEnd> => {
+  if (resume !== null && !harness.describe().resume) {
+    return { outcome: "interrupted", cause: "lost", result: null, reason: "This agent can't continue an earlier session.", tokens: 0 };
+  }
   const { role, timeLimitMs } = o;
   const request: SessionRequest = { ...o, resultSchema: resultSchemas[role] };
-  const { session, ...first } = await follow(harness, () => harness.run(request), timeLimitMs, sessions);
+  const { session, ...first } = await follow(harness, () => (resume === null ? harness.run(request) : harness.resume(request, resume.session, resume.message)), timeLimitMs, sessions, onStart);
   if (first.outcome !== "finished") return { ...first, result: null };
   const problems = problemsOf(role, first.result);
   if (problems.length === 0) return first;

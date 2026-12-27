@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseDescription } from "@maket/description";
-import type { Command, Description, Effect, Event, EventData, Fact, Result, Snapshot } from "@maket/contracts";
-import { apply, decide, initial, pending, snapshot } from "@maket/engine";
+import type { Command, Description, Effect, Event, EventData, Fact, Progress, Result, Snapshot } from "@maket/contracts";
+import { apply, decide, initial, pending, sessionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { buildFolder } from "./build-folder.ts";
 import { carryOut } from "./effects.ts";
@@ -87,6 +87,7 @@ export const createRunner = (o: Options): Runner => {
   const shell: Shell = {
     ports, repo, limits: { ...defaults, ...o.limits }, running: new Set(), signal: stopping.signal,
     state: () => state,
+    tell: async (p) => void await record(p),
     isOpen: () => lastTurn()?.kind === "proposal-committed",
     required: () => {
       const committed = lastTurn();
@@ -157,7 +158,7 @@ export const createRunner = (o: Options): Runner => {
     active.add(followed);
   };
 
-  const record = (fact: Fact): Promise<unknown> => inTurn(async () => (halted === null ? handle(fact) : null));
+  const record = (fact: Fact | Progress): Promise<unknown> => inTurn(async () => (halted === null ? handle(fact) : null));
 
   const launch = (effect: Effect): void => track(carryOut(shell, effect).then(record));
 
@@ -169,11 +170,16 @@ export const createRunner = (o: Options): Runner => {
     state = replay(events);
     const missing = missingAfter(events);
     if (missing !== null) await store(numbered(missing.data, missing.cause));
+    // An agent of a killed engine can still run. Two agents must never write in the same folder.
+    await Promise.all(pending(state).map(async (e) => {
+      const session = e.kind === "run-session" ? sessionOf(state, e) : null;
+      if (e.kind === "run-session" && session !== null) await ports.harness[e.role].stop(session).catch(() => {});
+    }));
     halted = null;
     // The process of a session is gone. Every other effect can be carried out again.
     for (const effect of pending(state)) {
       if (effect.kind !== "run-session") launch(effect);
-      else track(record({ effect: effect.id, kind: "session-ended", outcome: "interrupted", result: null, reason: "The engine was restarted.", tokens: 0 }));
+      else track(record({ effect: effect.id, kind: "session-ended", outcome: "interrupted", result: null, reason: "The engine was restarted.", tokens: 0, cause: "restart" }));
     }
   };
 

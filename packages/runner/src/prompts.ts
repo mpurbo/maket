@@ -91,6 +91,13 @@ export const reviewPrompt = (i: { task: Task; description: Description; notes: s
 - Each finding names the file in \`where\`, and in \`what\` says what goes wrong and when. Leave out remarks about style.`,
 );
 
+const COMPLETE = "Then return the complete result in the expected form.";
+
+/** What a session is told when it continues. */
+export const continueMessage = (because: "interrupted" | "missing"): string => (because === "interrupted"
+  ? `You were interrupted, but not because of your work. Look at what is done already, and continue where you stopped. ${COMPLETE}\n`
+  : `You reported that something is missing. The owner asks you to try again, because it may be there now. Check it, and continue your task. If it is still missing, report it again. ${COMPLETE}\n`);
+
 export const repairMessage = (problems: string[]): string => paragraphs(
   "Your result does not have the expected form:",
   list(problems),
