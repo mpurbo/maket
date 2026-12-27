@@ -39,6 +39,8 @@ Every variable that begins with `CLAUDE` or `ANTHROPIC` was removed, except `CLA
 | `budget-continued` | `--resume` with a budget below the cost so far | The session finishes. So the budget counts only the new start | Tried |
 | `sandbox` | the settings below | See the next table | Tried |
 
+The schemas in these experiments did not name their standard. With `"$schema": "https://json-schema.org/draft/2020-12/schema"`, as `zod` writes it, the program refuses the schema at once, with exit code 1. The adapter leaves this field out. Tried with the adapter.
+
 ## The sandbox
 
 ```json
@@ -84,10 +86,27 @@ It can't be caused on purpose, so all of this was read.
 - Using Claude Code does not extend the sign-in. The documentation does not say how many days it lasts ([authentication](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)). Read.
 - `claude setup-token` makes a sign-in for one year ([authentication](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token)). Read.
 
+## The adapter with the real program
+
+`node --test adapters/harness-claude-code/src/real.ts`, on 2026-12-27, with `haiku` and at most 0.25 dollars for each session.
+
+| Test | Result | Dollars |
+|---|---|---|
+| It says whether it is ready | Passed | 0 |
+| A finished session reports its usage and a result that matches the schema of a build | Passed | 0.0026 |
+| A session is continued by another harness | Passed | 0.0012 |
+| A session with a model that does not exist fails and says why | Passed | 0 |
+| A slow session is stopped | Passed | Not known |
+| A session that may not write changes no file | Passed | 0.0017 |
+| A building session installs a package with npm and with pnpm in the sandbox | Passed | 0.0019 |
+
+An earlier run failed because of the field `$schema`. It ended before the model was called, so it cost nothing.
+
 ## What this changes in the plan of milestone 2
 
 | The plan says | What is true | What follows |
 |---|---|---|
 | `total_cost_usd` is a running total for one start | It is the total of the conversation | The adapter reports the cost from `model_usage_since_last_result`. No contract changes |
 | The message about an unknown id comes without a `result` | It comes with one | The adapter reads `startup_failure_reason` |
-| The sandbox allows the package registries | It does, but npm and pnpm still fail, because they can't write to their stores | The sandbox needs a folder for packages that commands may write to |
+| The sandbox allows the package registries | It does, but npm and pnpm still fail, because they can't write to their stores | The owner decided on 2026-12-27: agents get a folder for packages in the temporary folder, `maket-packages-<user number>`, and the folder of the lock of pnpm. Both are in `filesystem.allowWrite`. The stores of the account stay out of reach |
+| Nothing about the branches | An agent can move every branch in the sandbox, also `main` | The owner decided on 2026-12-27: this becomes an open point |

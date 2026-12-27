@@ -1,0 +1,82 @@
+import { realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Role, SessionRequest } from "@maket/contracts";
+
+export type ClaudeCodeSettings = {
+  /** Null: "claude", found through PATH. */
+  program: string | null;
+  sandbox: boolean;
+  /** More abilities, and more internet addresses, for building sessions. */
+  tools: string[];
+  hosts: string[];
+  /** A role that is left out uses the default of Claude Code. */
+  models: Partial<Record<Role, string>>;
+  apiKey: boolean;
+};
+
+const READ = ["Read", "Grep", "Glob"];
+const WRITE = ["Edit", "Write", "Bash"];
+/** A path limits the file tools to the folder of the task. The sandbox limits the shell commands. */
+const ALLOWED = ["Edit(./**)", "Write(./**)", "Bash"];
+
+/** The registries of npm, Python and Rust. */
+const HOSTS = ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "index.crates.io", "static.crates.io"];
+/** Where people keep keys. This is an extra, and not a protection to rely on. */
+const KEYS = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains"];
+
+const user = process.getuid?.() ?? 0;
+/** Where package managers keep their files. All agents share it, and the person's own files of npm and pnpm stay out of reach. */
+export const PACKAGES = join(realpathSync(tmpdir()), `maket-packages-${user}`);
+/** pnpm always keeps its lock here. */
+const PNPM_LOCKS = `${realpathSync("/tmp")}/pnpm-store-operation-locks-${user}`;
+
+const sandbox = (s: ClaudeCodeSettings): object => (s.sandbox
+  ? {
+    enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false,
+    filesystem: { denyRead: KEYS, allowWrite: [PACKAGES, PNPM_LOCKS] },
+    network: { allowedDomains: [...HOSTS, ...s.hosts], allowLocalBinding: true },
+  }
+  : { enabled: false });
+
+/** Claude Code refuses a schema that names the standard it follows. */
+const withoutStandard = (schema: unknown): unknown => {
+  if (typeof schema !== "object" || schema === null) return schema;
+  const { $schema: _, ...rest } = schema as Record<string, unknown>;
+  return rest;
+};
+
+/** The arguments for one start. The prompt is not one of them, because every account of the computer can read arguments. */
+export const argumentsFor = (r: SessionRequest, s: ClaudeCodeSettings, session: { id: string; isNew: boolean }): string[] => {
+  const model = s.models[r.role];
+  return [
+    "-p", "--output-format", "stream-json", "--verbose",
+    "--safe-mode", "--setting-sources", "", "--strict-mcp-config",
+    "--permission-mode", "dontAsk", "--permission-prompts", "none",
+    session.isNew ? "--session-id" : "--resume", session.id,
+    "--json-schema", JSON.stringify(withoutStandard(r.resultSchema)),
+    "--tools", (r.canWrite ? [...READ, ...WRITE, ...s.tools] : READ).join(","),
+    ...(r.canWrite ? ["--allowedTools", ...ALLOWED, ...s.tools] : []),
+    "--settings", JSON.stringify({ sandbox: sandbox(s) }),
+    ...(model === undefined ? [] : ["--model", model]),
+    ...(r.budgetUsd === undefined ? [] : ["--max-budget-usd", String(r.budgetUsd)]),
+  ];
+};
+
+const PASSED_ON = [
+  "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN",
+  "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS",
+];
+
+/** Everything that the program and the commands of its agent see. */
+export const environmentFor = (env: Record<string, string | undefined>, s: ClaudeCodeSettings, r: Pick<SessionRequest, "traceParent">): Record<string, string> => ({
+  ...Object.fromEntries([...PASSED_ON, ...(s.apiKey ? ["ANTHROPIC_API_KEY"] : [])].flatMap((name) => (env[name] === undefined ? [] : [[name, env[name]]]))),
+  // Maket waits for the network and the plan limit itself, so the program gives up early.
+  CLAUDE_CODE_MAX_RETRIES: "4",
+  DISABLE_AUTOUPDATER: "1",
+  npm_config_ignore_scripts: "true",
+  npm_config_registry: "https://registry.npmjs.org/",
+  npm_config_cache: join(PACKAGES, "npm"),
+  pnpm_config_store_dir: join(PACKAGES, "pnpm"),
+  ...(r.traceParent === undefined ? {} : { TRACEPARENT: r.traceParent }),
+});
