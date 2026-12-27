@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DecisionBodySchema } from "@maket/contracts";
 import type { Dashboard, Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
-import { dashboard, health, trace } from "@maket/views";
+import { dashboard, health, openRetries, trace } from "@maket/views";
 import { cookieName, isLocal, sameToken, senderOf } from "./auth.ts";
 
 export type EventNotifier = Notifier & { subscribe(f: (text: string) => void): () => void };
@@ -158,10 +158,13 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
       : text(400, `The body must be JSON such as { "proposal": 1, "answers": { "<question>": "<choice>" }, "verdict": "approved", "text": null }. The verdict can also be "changes-requested", with a text, or null.`);
   };
 
-  const retried = async (by: string): Promise<Answer> => {
-    const item = runner.snapshot().items.find((i) => i.id.startsWith("close:") && i.answer === null);
+  const retried = async (req: IncomingMessage, by: string): Promise<Answer> => {
+    const { item: name = null, ...others } = (await readBody(req)) ?? { item: false };
+    if ((name !== null && typeof name !== "string") || Object.keys(others).length > 0) return text(400, `The body must be JSON such as {} or { "item": "missing:<task>" }.`);
+    const open = openRetries(runner.snapshot());
+    const item = name === null ? open[0] : open.find((i) => i.id === name);
     return item === undefined
-      ? json(409, { reason: "There is nothing to try again." })
+      ? json(409, { reason: name === null ? "There is nothing to try again." : `${name} does not wait to be tried again.` })
       : commandAnswer(await runner.send({ kind: "item-answered", item: item.id, answer: "try again", by }));
   };
 
@@ -182,7 +185,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
         }
         case "requests": return expects("POST") ?? requested(req, by);
         case "decisions": return expects("POST") ?? decided(req, by);
-        case "retry": return expects("POST") ?? retried(by);
+        case "retry": return expects("POST") ?? retried(req, by);
         default: return notFound;
       }
     }

@@ -4,7 +4,7 @@ export type FeatureStatus = Exclude<PartStatus, "No features">;
 /** A feature page in one part. Its end-to-end behaviours count in each of its parts. */
 export type Cell = { id: string; title: string; behaviours: Behaviour[] };
 
-const NOT_ACTIVE: readonly TaskStatus[] = ["waiting", "merged", "set-aside"];
+const NOT_ACTIVE: readonly TaskStatus[] = ["waiting", "merged", "set-aside", "blocked"];
 
 /** The tasks that something works on now. */
 export const inWork = (s: Snapshot): Snapshot["tasks"] => s.tasks.filter((t) => !NOT_ACTIVE.includes(t.status));
@@ -30,7 +30,7 @@ const statusOf = (ids: string[], s: Snapshot, required: string[]): FeatureStatus
   const isProven = (id: string): boolean => s.proven.includes(id) && !(s.proposal !== null && required.includes(id));
   if (ids.every(isProven)) return s.standIns.some((i) => i.behaviours.some((b) => ids.includes(b))) ? "Temporary solution" : "Complete";
   if (!ids.some((id) => !isProven(id) && required.includes(id))) return "No record";
-  const hasStarted = ids.some((id) => isProven(id) || inWork(s).some((t) => t.behaviours.includes(id)));
+  const hasStarted = ids.some((id) => isProven(id) || s.tasks.some((t) => (t.status === "blocked" || inWork(s).includes(t)) && t.behaviours.includes(id)));
   return hasStarted ? "Building" : "Planned";
 };
 

@@ -8,6 +8,7 @@ const all = ["notes.add/1", "notes.add/2", "notes.add/3", "notes.add/4", "notes.
 const rows: [string, Partial<Snapshot>, string[], string, string][] = [   // what, snapshot, required, words of cli, words of service
   ["nothing has started", {}, all, "Planned", "Planned"],
   ["one task is in work", { tasks: [task("a", ["notes.list/1"], "building")] }, all, "Planned", "Building, 0 of 2 features"],
+  ["a task is missing something", { tasks: [task("a", ["notes.list/1"], "blocked")] }, all, "Planned", "Building, 0 of 2 features"],
   ["one feature is finished", { proven: ["notes.list/1"] }, all, "Planned", "Building, 1 of 2 features"],
   ["the run data was deleted", {}, [], "No record", "No record"],
   ["it was deleted, and a request changes one feature", {}, ["notes.list/1"], "No record", "Building, 0 of 1 feature"],

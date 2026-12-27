@@ -81,7 +81,10 @@ export const DashboardSchema = z.strictObject({
       breaks: z.array(z.strictObject({ contract: z.string(), users: z.array(z.string()) })),
     }).nullable(),
   }).nullable(),
-  retry: z.strictObject({ text: z.string(), reasons: z.array(z.string()), wayOut: z.string().nullable() }).nullable(),
+  /** What waits until the owner says "try again". `effect` says what happens then. */
+  retries: z.array(z.strictObject({
+    item: z.string(), title: z.string(), text: z.string(), reasons: z.array(z.string()), effect: z.string(), wayOut: z.string().nullable(),
+  })),
   failed: z.array(z.strictObject({ id: z.string(), title: z.string(), reasons: z.array(z.string()), waiting: z.array(z.string()) })),
   structure: z.strictObject({
     title: z.string(),

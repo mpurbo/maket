@@ -50,6 +50,10 @@ export const refusedEnd = (...reasons: string[]): Snapshot => inPhase("waiting-f
   items: [{ ...question, id: "close:1", text: ["Maket could not finish the request.", ...reasons.map((r) => `- ${r}`)].join("\n"), options: ["try again"], recommendation: "try again" }],
 });
 
+/** Something that Maket tries again when the owner says so. */
+export const retry = (id: string, text: string, answer: string | null = null): Item =>
+  ({ id, kind: "retry", text, options: ["try again"], recommendation: "try again", blocks: true, answer, answeredBy: answer === null ? null : "owner" });
+
 export const decided = (o: Partial<OwnerDecision> = {}): OwnerDecision => ({ proposal: 1, answers: [], open: [], verdict: null, text: null, hadApproval: true, ...o });
 export const answered = (choice: string, isRecommended: boolean): OwnerDecision["answers"][number] => ({ question: "storage", text: question.text, choice, isRecommended });
 

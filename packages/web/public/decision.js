@@ -51,4 +51,4 @@ export const changesBody = (decision, answers, text) =>
   text.trim() === "" ? null : { request: decision.request, proposal: decision.proposal, answers: answersOf(chosenIn(decision, answers)), verdict: "changes-requested", text };
 
 /** What the owner is asked now, as one text. A refusal is about this, so it is out of date when this changes. */
-export const situationOf = ({ request, decision, retry }) => JSON.stringify([request?.id ?? null, decision?.proposal ?? null, retry !== null]);
+export const situationOf = ({ request, decision, retries }) => JSON.stringify([request?.id ?? null, decision?.proposal ?? null, retries.map((r) => r.item)]);

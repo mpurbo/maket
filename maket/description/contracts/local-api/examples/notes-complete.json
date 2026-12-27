@@ -52,7 +52,7 @@
     "problems": []
   },
   "decision": null,
-  "retry": null,
+  "retries": [],
   "failed": [],
   "structure": {
     "title": "Structure",

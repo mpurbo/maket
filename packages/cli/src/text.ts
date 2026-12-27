@@ -99,13 +99,18 @@ const decisionLines = (d: Dashboard, decision: Decision, command: Command): stri
 };
 
 // The reasons can hold commands on lines of their own, so nothing stands before them.
-const retryLines = (retry: NonNullable<Dashboard["retry"]>, { deleteRunData }: Dashboard["commands"], command: Command): string[] => [
-  withCount("Action required", 1),
-  retry.text,
-  ...retry.reasons.map((r) => indent(r)),
-  "To try again, run:",
-  indent(command("retry")),
-  ...(retry.wayOut === null ? [] : [retry.wayOut, indent(deleteRunData)]),
+const retryLines = ({ retries, commands }: Dashboard, command: Command): string[] => [
+  withCount("Action required", retries.length),
+  ...retries.flatMap((retry) => [
+    "",
+    retry.title,
+    retry.text,
+    ...retry.reasons.map((r) => indent(r)),
+    "To try again, run:",
+    indent(command("retry", "--item", retry.item)),
+    retry.effect,
+    ...(retry.wayOut === null ? [] : [retry.wayOut, indent(commands.deleteRunData)]),
+  ]),
 ];
 
 const failedLines = ({ failed, commands }: Dashboard): string[] => [
@@ -136,7 +141,7 @@ export const dashboardText = (d: Dashboard, command: Command): string => {
     [d.purpose === "" ? d.title : `${d.title}: ${d.purpose}`, ...(d.simulated === null ? [] : [d.simulated]), ...(d.notice === null ? [] : [d.notice])],
     requestLines(d),
     d.decision === null ? [] : decisionLines(d, d.decision, command),
-    d.retry === null ? [] : retryLines(d.retry, d.commands, command),
+    d.retries.length === 0 ? [] : retryLines(d, command),
     d.failed.length === 0 ? [] : failedLines(d),
     // An approval shows the structure itself.
     d.structure.boxes.length === 0 || (d.decision?.approval ?? null) !== null ? [] : [d.structure.title, ...d.structure.boxes.flatMap(boxLines)],

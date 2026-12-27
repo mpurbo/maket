@@ -6,10 +6,15 @@ const list = (problems: Problem[]): string => problems.map((p) => `\n- ${p.where
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
 const because = (reason: string | null): string => (reason === null ? "" : `: ${reason}`);
 
+/** The id of a step that is carried out again ends with ":r" and a number. */
+export const isRepeated = (id: string): boolean => /:r\d+$/.test(id);
+
 const requestText = (e: Effect, attempt: number): string => {
   switch (e.kind) {
-    case "prepare-task": return `Attempt ${attempt}: prepare a clean folder`;
-    case "run-session": return e.role === "review" ? `Review ${e.id.split(":")[3] ?? ""} starts` : "The agent builds the task";
+    case "prepare-task": return isRepeated(e.id) ? "Prepare a clean folder again, for the same attempt" : `Attempt ${attempt}: prepare a clean folder`;
+    case "run-session":
+      if (e.resume !== undefined) return "The agent continues where it stopped";
+      return e.role === "review" ? `Review ${e.id.split(":")[3] ?? ""} starts` : "The agent builds the task";
     case "verify-task": return "Run the checks";
     case "merge-task": return "Merge into the branch of the request";
     case "wait-for-harness": return "Wait until the agent is available";
@@ -35,6 +40,7 @@ const factText = (f: Fact): string => {
 /** The words come from the kind of the item and not from its text, because an old log has old words. */
 const itemText = (i: NewItem, standIns: StandIn[]): string => {
   if (i.kind === "set-aside") return `The task failed ${MAX_ATTEMPTS} times`;
+  if (i.kind === "retry") return "Maket waits until you try again";
   if (i.kind !== "stand-in") return "Maket waits for your decision";
   const standIn = standIns.findLast((s) => i.id === `stand-in:${s.id}`);
   return standIn === undefined ? "Temporary solution" : `Temporary solution: ${titleOf(standIn)}`;
@@ -58,7 +64,7 @@ export const trace = (events: Event[], task: string): TraceLine[] => {
       // The wait for the harness names no task, but its cause is the session of one.
       const isOurs = "task" in request ? request.task === task : request.kind === "wait-for-harness" && above !== undefined;
       if (!isOurs) return seen;
-      return request.kind === "prepare-task"
+      return request.kind === "prepare-task" && !isRepeated(request.id)
         ? add(requestText(request, seen.attempts + 1), 0, seen.attempts + 1)
         : add(requestText(request, seen.attempts), depth);
     }

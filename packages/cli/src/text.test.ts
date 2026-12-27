@@ -42,6 +42,13 @@ test("an approval without a question has one command to approve", () => {
   assert.deepEqual(decides(text), ["maket decide --request r1 --proposal 1 --approve", "maket decide --request r1 --proposal 1 --request-changes 'Write here what should change.'"]);
 });
 
+test("each thing that can be tried again has its own command", () => {
+  const retry = (item: string, text: string, wayOut: string | null) => ({ item, title: "The agent is missing something", text, reasons: ["The program ffmpeg: It converts sound"], effect: "The agent continues.", wayOut });
+  const text = textOf({ ...example("notes-complete.json"), retries: [retry("missing:a", "The task A can't continue.", null), retry("close:1", "The tests failed.", "The only way out:")] });
+  assert.match(text, /Action required \(2\)\n\nThe agent is missing something\nThe task A can't continue\.\n {2}The program ffmpeg: It converts sound\nTo try again, run:\n {2}maket retry --item missing:a\nThe agent continues\.\n\n/);
+  assert.match(text, /The tests failed\.[^]*maket retry --item close:1\nThe agent continues\.\nThe only way out:\n {2}node \S+ delete-run-data /);
+});
+
 test("a failed task shows its reasons, the tasks that wait for it and the way out", () => {
   const text = textOf({ ...example("notes-complete.json"), failed: [{ id: "a", title: "Save notes", reasons: ["A test fails:\n[notes.add/1]"], waiting: ["List notes", "Check notes"] }] });
   assert.match(text, /Failed tasks \(1\)\n- Save notes\n {4}A test fails:\n {4}\[notes\.add\/1\]\n {4}These tasks wait for it: List notes, Check notes\n/);

@@ -123,7 +123,7 @@ Run them as `node packages/cli/src/main.ts <command>`. `<project>` is the folder
 | `request <project> <file>` | Sends the request in a file |
 | `status <project>` | Shows what the Build Dashboard shows, with a complete command for each possible decision |
 | `decide <project> --request <id> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision about a proposal. Repeat `--answer` for each question. `status` prints complete commands |
-| `retry <project>` | Tries again to finish a request, after Maket could not finish it |
+| `retry <project> [--item <id>]` | Tries again what Maket could not do, for example a task whose agent was missing a program. `status` prints the complete command |
 | `trace <project> <task>` | Shows everything that happened to a task |
 | `check <project>` | Checks the description, and compares it with the imports in the code. The exit code is 1 when there is a problem |
 | `delete-run-data <project> [--restore-main] [--yes]` | Deletes what Maket stored about a project. It says what it deletes, and asks for the name of the project. `--yes` leaves out the question |

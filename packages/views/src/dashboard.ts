@@ -1,7 +1,7 @@
 import { commandLine } from "@maket/contracts";
-import type { Dashboard, Description, Snapshot } from "@maket/contracts";
+import type { Dashboard, Description, Item, Snapshot } from "@maket/contracts";
 import { decisionView } from "./decision.ts";
-import { refusedEnd, requestView, titleOf } from "./request.ts";
+import { openRetries, requestView, titleOf } from "./request.ts";
 import { topOf } from "./status.ts";
 import { structure } from "./structure.ts";
 
@@ -23,13 +23,24 @@ export type DashboardInput = {
 
 const SIMULATED = "Simulated agent. A script returns prepared results. It does not react to your comments.";
 
-const retryOf = (s: Snapshot): Dashboard["retry"] => {
-  const item = refusedEnd(s);
-  if (item === null) return null;
-  const reasons = item.text.split("\n").slice(1).map((line) => line.replace(/^- /, "")).filter((line) => line.trim() !== "");
+type Retry = Dashboard["retries"][number];
+
+const RETRIES: Record<string, Pick<Retry, "title" | "effect">> = {
+  close: { title: "The request could not be finished", effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch." },
+  missing: { title: "The agent is missing something", effect: "The agent then continues where it stopped. No attempt of the task is counted." },
+  review: { title: "A review could not be completed", effect: "A new agent then reviews the task. No attempt of the task is counted." },
+};
+
+/** The first line of an item says what happened, and each other line is a reason. */
+const retryOf = (i: Item): Retry => {
+  const [text = "", ...rest] = i.text.split("\n");
+  const reasons = rest.map((line) => line.replace(/^- /, "")).filter((line) => line.trim() !== "");
+  const about = i.id.split(":")[0]!;
+  const retry = { item: i.id, ...RETRIES[about]!, text, reasons, wayOut: null };
+  if (about !== "close") return retry;
   return reasons.some((r) => r.startsWith("end to end: "))
-    ? { text: "The tests across all parts failed.", reasons, wayOut: "If they fail each time, the only way out in this version is to delete the run data." }
-    : { text: "The main branch could not be updated.", reasons, wayOut: null };
+    ? { ...retry, text: "The tests across all parts failed.", wayOut: "If they fail each time, the only way out in this version is to delete the run data." }
+    : { ...retry, text: "The main branch could not be updated." };
 };
 
 /** The tasks that failed too often, each with the tasks that can't start because of it. */
@@ -61,7 +72,7 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     notice: snapshot.change === null ? i.notice : null,
     request: requestView(snapshot),
     decision: decisionView(i),
-    retry: retryOf(snapshot),
+    retries: openRetries(snapshot).map(retryOf),
     failed: failedOf(snapshot),
     structure: structure(i),
     temporary: temporaryOf(shown, snapshot),

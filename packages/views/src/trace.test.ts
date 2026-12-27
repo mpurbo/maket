@@ -68,6 +68,16 @@ test("an interruption, the wait for the agent and a task that failed are in the 
   ]);
 });
 
+test("a repeated preparation is no new attempt, and a session that continues says so", () => {
+  const again: EventData = { kind: "effect-requested", request: { id: "prepare:a:1:r2", kind: "prepare-task", task: "a" } };
+  const resumed: EventData = { kind: "effect-requested", request: { id: "build:a:1:r1", kind: "run-session", role: "build", task: "a", attempt: 1, notes: [], resume: { session: "s-1", because: "interrupted" } } };
+  const item: EventData = { kind: "item-queued", item: { id: "missing:a", kind: "retry", text: "x", options: ["try again"], recommendation: "try again", blocks: true } };
+  const lines = trace(log([0, null, accepted("a")], [0, 1, prepare("a", 1)], [1, 2, resumed], [2, 3, again], [3, 4, item], [4, 4, prepare("a", 2)]), "a");
+  assert.deepEqual(lines.map((l) => [l.text, l.depth]), [
+    ["Attempt 1: prepare a clean folder", 0], ["The agent continues where it stopped", 1], ["Prepare a clean folder again, for the same attempt", 2], ["Maket waits until you try again", 3], ["Attempt 2: prepare a clean folder", 0],
+  ]);
+});
+
 test("the trace uses the terms of the Build Dashboard", () => {
   const lines = trace(log(
     [0, null, verify("a", 1)],

@@ -5,7 +5,8 @@ import { buildContext, MAX_STEPS } from "@maket/planning";
 const paragraphs = (...parts: string[]): string => `${parts.filter((p) => p !== "").join("\n\n")}\n`;
 const list = (items: string[]): string => items.map((i) => `- ${i}`).join("\n");
 
-const notesSection = (heading: string, notes: string[]): string => (notes.length === 0 ? "" : `## ${heading}\n\n${list(notes)}`);
+const notesSection = (heading: string, notes: string[], rule?: string): string =>
+  (notes.length === 0 ? "" : [`## ${heading}`, ...(rule === undefined ? [] : [rule]), list(notes)].join("\n\n"));
 
 const page = ([path, text]: [string, string]): string => `### ${path}\n\n\`\`\`\`\n${text.trimEnd()}\n\`\`\`\``;
 
@@ -19,7 +20,7 @@ const latestSection = (p: ShapeResult | null): string => (p === null ? "" : [
 export const shapePrompt = (i: { request: string; files: Files; notes: string[]; latest: ShapeResult | null }): string => paragraphs(
   "Change the description of this system so that it covers the request below. The description says what the system is and does. You write no code.",
   `## Request\n\n${i.request}`,
-  notesSection("Answers of the owner, and problems of the last attempt", i.notes),
+  notesSection("Answers of the owner, and problems of the last attempt", i.notes, "Requested changes add to the request. They replace a part of it only when their text says so."),
   `## The description now\n\n${Object.keys(i.files).length === 0 ? "There is no description yet. Write all pages." : Object.entries(i.files).map(page).join("\n\n")}`,
   latestSection(i.latest),
   `## What to return
@@ -37,7 +38,7 @@ export const shapePrompt = (i: { request: string; files: Files; notes: string[];
 - \`contracts/<contract>/contract.md\`: title, producer, consumers and stability, with \`schema.json\` and \`examples/<name>.json\` beside it.
 - \`decisions/<id>.md\`: title, and the reason as text.
 
-Each page starts with these fields as YAML between two lines of ---. A test command writes a JUnit report to the file named in $MAKET_REPORT.`,
+Each page starts with these fields as YAML between two lines of ---. A test command writes a JUnit report to the file named in $MAKET_REPORT. Maket runs the test command of every part after each merge. For a part that has no files yet it must succeed without tests.`,
 );
 
 export const planPrompt = (i: { description: Description; behaviours: string[]; notes: string[] }): string => {
@@ -78,13 +79,32 @@ When your task makes one of them unnecessary, remove it and put its id in \`repl
 - The name of each test holds the id of the behaviour that it proves in brackets, such as [${i.task.behaviours[0] ?? "notes.add/1"}].
 - Do not remove, skip or weaken a test that exists.
 - When something can't be built here, such as an account or a sound, build a temporary solution behind the same interface and list it in \`standIns\`. Give it a title and an effect: one sentence each, for a person who does not read code.
+- When you can't continue because a program, an internet address or an ability is missing, stop. List each in \`missing\`, with what is missing and why the task needs it. Do not list what you can solve inside this folder.
 - You need not commit.`,
 );
 
-export const reviewPrompt = (i: { task: Task; description: Description; notes: string[] }): string => paragraphs(
-  "Review the last commit in this folder. You did not write it, and you change nothing. `git show HEAD` shows it.",
+/** The longest diff that a reviewer gets, in characters. */
+const MAX_DIFF = 200_000;
+
+const changeSection = (diff: string): string => {
+  const isCut = diff.length > MAX_DIFF;
+  const shown = isCut ? diff.slice(0, MAX_DIFF) : diff;
+  // Longer than every row of backticks in the change, so that the change can't end its block.
+  const fence = "`".repeat([...shown.matchAll(/`+/g)].reduce((n, [ticks]) => Math.max(n, ticks.length + 1), 4));
+  // Without renames, both names of a file are the same.
+  const files = diff.split("\n").flatMap((line) => /^diff --git "?a\/(.*?)"? "?b\/\1"?$/.exec(line)?.[1] ?? []);
+  return [
+    "## The change",
+    ...(isCut ? [`The change is longer than what is shown here. These files changed: ${files.join(", ")}. Read the rest in this folder.`] : []),
+    `${fence}\n${shown.trimEnd()}\n${fence}`,
+  ].join("\n\n");
+};
+
+export const reviewPrompt = (i: { task: Task; description: Description; notes: string[]; diff: string }): string => paragraphs(
+  "Review the change below. Its result is in this folder. You did not write it, and you change nothing.",
   notesSection("Why this task is reviewed", i.notes),
   contextOf(i.task, i.description),
+  changeSection(i.diff),
   `## What to return
 
 - \`approved\` is false when the code does not do what a behaviour, a rule or a contract says, when a test proves nothing, or when the code can lose or expose data.

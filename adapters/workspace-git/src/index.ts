@@ -252,6 +252,12 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
       return { changed: parts(await c.git(dir, "diff", "--name-only", "-z", "--no-renames", base, "HEAD")).sort() };
     },
 
+    taskDiff: async (task) => {
+      const c = await current();
+      // The settings of the owner, and programs that .gitattributes names, must not change the form.
+      return c.git(c.repo, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", await headOf(c, c.base(task)), await taskCommit(c, task));
+    },
+
     baseOf: async (task, withPaths) => {
       const c = await current();
       const [base, commit] = [await headOf(c, c.base(task)), await taskCommit(c, task)];

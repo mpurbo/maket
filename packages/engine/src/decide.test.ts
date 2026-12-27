@@ -347,6 +347,81 @@ test("a new session that the harness does not know waits for the harness", () =>
   assert.deepEqual(pending(p.state).map((e) => e.id), ["wait:plan:1"]);
 });
 
+// Reviews that fail, and things that are missing
+
+const riskyService = { "verify:service-notes:1": (e: string) => verified(e, { risks: ["money"] }) };
+const openRetries = (p: Played) => snapshot(p.state).items.filter((i) => i.kind === "retry" && i.answer === null);
+
+test("a review that fails is repeated, and is no failed attempt", () => {
+  for (const fact of [(e: string) => ended(e, "failed", null, "It crashed"), (e: string) => ended(e, "stopped"), (e: string) => ended(e, "finished", { approved: "yes" }), (e: string) => failed(e, "It crashed")]) {
+    const p = play(but({ ...riskyService, "review:service-notes:1:1": fact }));
+    const [first, again] = [effect(p.events, "review:service-notes:1:1"), effect(p.events, "review:service-notes:1:1:r1")];
+    assert.deepEqual({ ...again, id: first.id }, first);
+    assert.deepEqual([phase(p), taskOf(p, "service-notes").attempts], ["closed", 1]);
+  }
+});
+
+test("a review that fails three times waits for the owner, and continues after 'try again'", () => {
+  const fails: Facts = (s, e) => (e.id.startsWith("review:service-notes:1:1") ? ended(e.id, "failed", null, "It crashed") : but(riskyService)(s, e));
+  const p = play(fails);
+  assert.deepEqual(openRetries(p).map((i) => i.id), ["review:service-notes:1"]);
+  assert.match(openRetries(p)[0]!.text, /^Review 1 of the task "service-notes" failed 3 times\.\n- It crashed$/);
+  assert.deepEqual(notifications(p), [openRetries(p)[0]!.text]);
+  assert.equal(taskOf(p, "service-notes").status, "reviewing");
+  assert.equal(phase(playOn(step(p, answer("review:service-notes:1", "try again")), happy)), "closed");
+  // The count begins again, so the same review gets three more starts.
+  const q = playOn(step(p, answer("review:service-notes:1", "try again")), fails);
+  assert.equal(requested(q.events).filter((id) => id.startsWith("review:service-notes:1:1")).length, 6);
+  assert.deepEqual(openRetries(q).map((i) => i.id), ["review:service-notes:1"]);
+  assert.equal(notifications(q).length, 2);
+});
+
+const missing = { ...built, missing: [{ what: "The program ffmpeg", why: "The task converts sound" }] };
+const blocked = (): Played => playOn(step(play(building), startedAs("build:service-notes:1", "s-1")), but({ "build:service-notes:1": (e) => ended(e, "finished", missing) }));
+
+test("a missing program blocks only its task, and the task continues its session afterwards", () => {
+  const p = blocked();
+  assert.deepEqual(statusOf(p), [["service-notes", "blocked"], ["cli-notes", "merged"], ["e2e-notes", "waiting"]]);
+  assert.match(snapshot(p.state).items.find((i) => i.id === "missing:service-notes")!.text, /\n- The program ffmpeg: The task converts sound$/);
+  assert.deepEqual(notifications(p), [openRetries(p)[0]!.text]);
+  assert.ok(!requested(p.events).includes("verify:service-notes:1"));
+  const q = playOn(step(p, answer("missing:service-notes", "try again")), happy);
+  const next = effect(q.events, "build:service-notes:1:r1");
+  assert.deepEqual(next.kind === "run-session" && next.resume, { session: "s-1", because: "missing" });
+  assert.deepEqual([phase(q), taskOf(q, "service-notes").attempts], ["closed", 1]);
+});
+
+test("a task that still misses something asks again", () => {
+  const p = playOn(step(blocked(), answer("missing:service-notes", "try again")), but({ "build:service-notes:1:r1": (e) => ended(e, "finished", missing) }));
+  assert.deepEqual([openRetries(p).map((i) => i.id), notifications(p).length], [["missing:service-notes"], 2]);
+  assert.equal(phase(playOn(step(p, answer("missing:service-notes", "try again")), happy)), "closed");
+});
+
+test("a task that continues comes before a task that has not started, and never runs beside two others", () => {
+  const web = { ...tasks[0]!, id: "web-notes", behaviours: ["notes.web/1"] };
+  const docs = { ...tasks[0]!, id: "docs-notes", behaviours: ["notes.docs/1"] };
+  const plan = { tasks: [...tasks, web, docs] };
+  const facts = (other: Facts): Facts => (s, e) => (e.id === "plan:1" ? ended(e.id, "finished", plan) : other(s, e));
+  const p = play(facts(but({ "build:service-notes:1": (e) => ended(e, "finished", missing), "build:cli-notes:1": null, "build:web-notes:1": null })));
+  assert.deepEqual(statusOf(p).map(([, s]) => s), ["blocked", "building", "waiting", "building", "waiting"]);
+  const q = step(p, answer("missing:service-notes", "try again"));
+  assert.equal(taskOf(q, "service-notes").status, "waiting");
+  const r = step(q, ended("build:cli-notes:1", "failed"));
+  assert.equal(taskOf(r, "service-notes").status, "waiting");
+  const merges = playOn(q, facts(but({ "build:web-notes:1": null, "build:service-notes:1:r1": null })));
+  assert.deepEqual([taskOf(merges, "service-notes").status, taskOf(merges, "docs-notes").status], ["building", "waiting"]);
+});
+
+test("an attempt that failed tells the next one what was refused, once for each action", () => {
+  const denies = (e: string, ...denied: string[]): EventData => ({ ...ended(e, "failed", null, "It gave up"), denied } as EventData);
+  const p = play(but({ "build:cli-notes:1": (e) => denies(e, "Write /etc/hosts", "Bash rm") }));
+  assert.deepEqual(notesOf(p, "build:cli-notes:2"), ["Task cli-notes, attempt 1: It gave up", "Refused: Write /etc/hosts", "Refused: Bash rm"]);
+  // What was refused before an interruption still counts.
+  const q = play(but({ "build:cli-notes:1": (e) => ({ ...denies(e, "Bash rm"), outcome: "interrupted" } as EventData), "build:cli-notes:1:r1": (e) => denies(e, "Bash rm", "Bash mv") }));
+  assert.deepEqual(notesOf(q, "build:cli-notes:2").slice(1), ["Refused: Bash rm", "Refused: Bash mv"]);
+  assert.deepEqual(notesOf(playOn(q, happy), "build:e2e-notes:1"), []);
+});
+
 test("a session failed, was stopped or gave no usable result: this counts as a failed attempt", () => {
   for (const fact of [
     (e: string) => ended(e, "failed", null, "It crashed"),
@@ -366,7 +441,7 @@ test("effect-failed counts as a failed attempt of its step", () => {
   const cases: [string, string][] = [
     ["check-proposal:1:1", "shape:1:2"], ["commit-proposal:1:1", "commit-proposal:1:2"], ["check-plan:1", "plan:2"],
     ["prepare:cli-notes:1", "prepare:cli-notes:2"], ["verify:cli-notes:1", "prepare:cli-notes:2"], ["merge:cli-notes:1", "prepare:cli-notes:2"],
-    ["review:cli-notes:1:1", "prepare:cli-notes:2"],
+    ["review:cli-notes:1:1", "review:cli-notes:1:1:r1"],
   ];
   for (const [id, next] of cases) {
     const p = play((s, e) => (e.id === id ? fails(e.id) : risky(s, e)));
@@ -545,7 +620,6 @@ test("a failure of an effect is named in words, and never with the id of the eff
     ["shape:1:1", "shape:1:2", "Proposal, attempt 1"], ["check-plan:1", "plan:2", "Plan, attempt 1"],
     ["prepare:cli-notes:1", "build:cli-notes:2", "Task cli-notes, attempt 1"], ["build:cli-notes:1", "build:cli-notes:2", "Task cli-notes, attempt 1"],
     ["verify:cli-notes:1", "build:cli-notes:2", "Task cli-notes, attempt 1"], ["merge:cli-notes:1", "build:cli-notes:2", "Task cli-notes, attempt 1"],
-    ["review:cli-notes:1:2", "build:cli-notes:2", "Review 2 of cli-notes"],
   ];
   for (const [id, next, name] of cases) assert.deepEqual(notesOf(play((s, e) => (e.id === id ? crash(id) : risky(s, e))), next), [`${name}: It crashed`]);
 });

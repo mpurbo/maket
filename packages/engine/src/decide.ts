@@ -1,5 +1,5 @@
-import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ShapeResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
+import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
+import type { Command, Effect, EventData, Fact, Missing, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
 import { continued, repeated } from "./hold.ts";
 import { apply, attemptIn, heldBy, isWaiting, nameOf, needsCleanFolder, repeatIn, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
@@ -27,6 +27,11 @@ const inOrder = (...steps: Step[]): Step => (s) =>
 const phase = (to: Phase): Decided => emit({ kind: "phase-changed", phase: to });
 const notify = (about: string, text: string): Decided => ask({ id: `notify:${about}`, kind: "notify", text });
 const taskTo = (t: TaskState, status: TaskStatus, notes = t.notes): Decided => emit({ kind: "task-changed", task: t.id, status, notes });
+/** Asks the owner to say when Maket shall try again. `event` is an id that is used only once. */
+const askAgain = (id: string, text: string, event: string): Decided => both(
+  emit({ kind: "item-queued", item: { id, kind: "retry", text, options: [TRY_AGAIN], recommendation: TRY_AGAIN, blocks: true } }),
+  notify(event, text),
+);
 const lines = (notes: string[]): string => notes.map((n) => `- ${n}`).join("\n");
 
 // Shaping
@@ -94,14 +99,28 @@ const setAside = (t: TaskState, notes: string[]): Decided => {
   return both(taskTo(t, "set-aside", notes), emit({ kind: "item-queued", item }), notify(`set-aside:${t.id}`, text));
 };
 
-const attemptFailed = (t: TaskState, notes: string[]): Decided => (t.attempts >= MAX_ATTEMPTS ? setAside(t, notes) : prepare(t, notes));
+const attemptFailed = (t: TaskState, problems: string[]): Decided => {
+  const notes = [...problems, ...t.denied.map((action) => `Refused: ${action}`)];
+  return t.attempts >= MAX_ATTEMPTS ? setAside(t, notes) : prepare(t, notes);
+};
 
-const review = (t: TaskState, risks: string[]): Decided => both(
-  taskTo(t, "reviewing"),
-  ask(...[1, 2].map((n): Effect => ({
-    id: `review:${t.id}:${t.attempts}:${n}`, kind: "run-session", role: "review", task: t.id, attempt: t.attempts, notes: [`This task touches a risk area: ${risks.join(", ")}`],
-  }))),
+/** The agent can't finish its task. No attempt is counted, because the task is not at fault. */
+const blocked = (t: TaskState, missing: Missing[], session: Session): Decided => both(
+  taskTo(t, "blocked"),
+  askAgain(`missing:${t.id}`, `The task "${t.title}" can't continue, because something is missing.\n${lines(missing.map((m) => `${m.what}: ${m.why}`))}`, `missing:${session.id}`),
 );
+
+const reviewId = (t: TaskState, n: number): string => `review:${t.id}:${t.attempts}:${n}`;
+const review = (t: TaskState, n: number, id = reviewId(t, n)): Effect =>
+  ({ id, kind: "run-session", role: "review", task: t.id, attempt: t.attempts, notes: [`This task touches a risk area: ${t.risks.join(", ")}`] });
+
+/** A review without a result says nothing about the task, so another agent reviews it. */
+const reviewFailed = (t: TaskState, session: Session, problems: string[]): Step => (s) => {
+  const n = attemptIn(session.id);
+  return t.failedReviews.filter((f) => f === n).length < MAX_ATTEMPTS
+    ? ask(review(t, n, repeated(s, session.id)))
+    : askAgain(`review:${t.id}:${n}`, `Review ${n} of the task "${t.title}" failed ${MAX_ATTEMPTS} times.\n${lines(problems)}`, session.id);
+};
 
 // The rule for a stand-in item is also in @maket/attention. A module may not import another, and the event needs the item.
 const standInItem = (s: StandIn): NewItem => ({
@@ -120,11 +139,21 @@ const mergeNext: Step = (s) => {
     : both(taskTo(next, "merging"), ask({ id: `merge:${next.id}:${next.attempts}`, kind: "merge-task", task: next.id }));
 };
 
+/** Continues the session of a task in the same folder, after something was missing. */
+const continueTask = (t: TaskState): Step => (s) => both(taskTo(t, "building"), ask({
+  id: repeated(s, `build:${t.id}:${t.attempts}`), kind: "run-session", role: "build", task: t.id, attempt: t.attempts, notes: t.notes,
+  ...(t.session === null ? {} : { resume: { session: t.session, because: "missing" } }),
+}));
+
+const NOT_IN_WORK: readonly TaskStatus[] = ["waiting", "merged", "set-aside", "blocked"];
+
 const prepareReady: Step = (s) => {
   const mergedIds = s.tasks.filter((t) => t.status === "merged").map((t) => t.id);
-  const inWork = s.tasks.filter((t) => t.status !== "waiting" && t.status !== "merged" && t.status !== "set-aside").length;
-  const ready = s.tasks.filter((t) => t.status === "waiting" && t.needs.every((n) => mergedIds.includes(n)));
-  return both(...ready.slice(0, Math.max(0, MAX_PARALLEL - inWork)).map((t) => prepare(t, [])));
+  const inWork = s.tasks.filter((t) => !NOT_IN_WORK.includes(t.status)).length;
+  const waiting = s.tasks.filter((t) => t.status === "waiting");
+  const hasStarted = (t: TaskState): boolean => t.attempts > 0;
+  const ready = [...waiting.filter(hasStarted), ...waiting.filter((t) => !hasStarted(t) && t.needs.every((n) => mergedIds.includes(n)))];
+  return inOrder(...ready.slice(0, Math.max(0, MAX_PARALLEL - inWork)).map((t): Step => (hasStarted(t) ? continueTask(t) : () => prepare(t, []))))(s);
 };
 
 const close: Step = (s) => {
@@ -143,6 +172,14 @@ const closeRefused = (closeId: string, reasons: string[]): Decided => {
   return both(emit({ kind: "item-queued", item }), phase("waiting-for-owner"), notify(`refused:${closeId}`, text));
 };
 
+/** The owner says that something is tried again. */
+const tryAgain = (item: string): Step => (s) => {
+  const [about, id, n] = item.split(":");
+  const task = s.tasks.find((t) => t.id === id);
+  if (task === undefined) return nothing;
+  return about === "missing" ? taskTo(task, "waiting") : ask(review(task, Number(n), repeated(s, reviewId(task, Number(n)))));
+};
+
 // What each event leads to
 
 const onCommand = (c: Command): Step => (s) => {
@@ -150,7 +187,9 @@ const onCommand = (c: Command): Step => (s) => {
   if (c.kind === "change-requested") return inOrder(() => phase("shaping"), shape(1, []))(s);
 
   if (c.kind === "item-answered") {
-    if (!s.items.some((i) => i.id === c.item && i.blocks)) return nothing;
+    const item = s.items.find((i) => i.id === c.item);
+    if (item?.kind === "retry") return inOrder(tryAgain(item.id), continueBuilding)(s);
+    if (item?.blocks !== true) return nothing;
     if (s.proposal === null) return close(s);
     if (isWaiting(s)) return nothing;
   }
@@ -186,12 +225,17 @@ const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step =
     case "build": {
       if (task === null) return nothing;
       const r = resultOf(f, session, BuildResultSchema);
-      return r.ok
-        ? both(taskTo(task, "verifying"), ask({ id: `verify:${task.id}:${task.attempts}`, kind: "verify-task", task: task.id, result: r.value }))
-        : attemptFailed(task, r.problems.map(say));
+      if (!r.ok) return attemptFailed(task, r.problems.map(say));
+      const missing = r.value.missing ?? [];
+      return missing.length > 0
+        ? blocked(task, missing, session)
+        : both(taskTo(task, "verifying"), ask({ id: `verify:${task.id}:${task.attempts}`, kind: "verify-task", task: task.id, result: r.value }));
     }
     case "review": {
-      if (task === null || task.reviews.length < 2) return nothing;
+      if (task === null) return nothing;
+      const r = resultOf(f, session, ReviewResultSchema);
+      if (!r.ok) return reviewFailed(task, session, r.problems.map((p) => p.what))(s);
+      if (task.reviews.length < 2) return nothing;
       return task.reviews.every((r) => r.approved) ? taskTo(task, "to-merge") : attemptFailed(task, task.reviews.filter((r) => !r.approved).flatMap((r) => r.notes));
     }
   }
@@ -245,7 +289,7 @@ const onFact = (f: Fact): Step => (s) => {
     case "task-verified":
       if (task === null) return nothing;
       if (!f.report.ok) return attemptFailed(task, f.report.problems.map(say));
-      return f.risks.length > 0 ? review(task, f.risks) : taskTo(task, "to-merge");
+      return f.risks.length > 0 ? both(taskTo(task, "reviewing"), ask(review(task, 1), review(task, 2))) : taskTo(task, "to-merge");
     case "task-merged": return task === null ? nothing : merged(task, s);
     case "merge-refused": return task === null ? nothing : attemptFailed(task, f.problems.map(say));
     case "change-closed": return both(phase("closed"), notify("closed", "The request is complete. The result is in the main branch."));

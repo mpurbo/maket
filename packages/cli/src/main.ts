@@ -25,8 +25,8 @@ Each command starts with: ${commandLine("node", PROGRAM)} <command>
   decide <project> --request <id> --proposal <n> [--answer <question>=<choice>]
          [--approve | --request-changes <text>]
       Send your decision about a proposal. Repeat --answer for each question. The command status prints complete ones
-  retry <project>
-      Try again to finish a request, after Maket could not finish it
+  retry <project> [--item <id>]
+      Try again what Maket could not do. Without --item, this is what waits longest. The command status shows each id
   trace <project> <task>
       Show everything that happened to a task
   check <project>
@@ -145,9 +145,10 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
   },
 
   retry: async (args, io) => {
-    if (args.length !== 1) throw new WrongUse();
-    accepted(await (await clientFor(args[0]!, io.env))("POST", "/api/retry", {}));
-    io.out(sentText("Maket tries again to finish the request.", args[0]!));
+    const { values: { item }, positionals: [project, ...more] } = parseArgs({ args, allowPositionals: true, options: { item: { type: "string" } } });
+    if (project === undefined || more.length > 0) throw new WrongUse();
+    accepted(await (await clientFor(project, io.env))("POST", "/api/retry", item === undefined ? {} : { item }));
+    io.out(sentText("Maket tries again.", project));
     return 0;
   },
 

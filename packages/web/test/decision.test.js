@@ -68,10 +68,12 @@ test("requested changes without a text can't be sent", () => {
 });
 
 test("a refusal belongs to one situation: another request, proposal or need for action is another situation", () => {
-  const dashboard = (o) => ({ request: { id: "r7", now: "Maket waits." }, decision: { proposal: 2 }, retry: null, ...o });
+  const dashboard = (o) => ({ request: { id: "r7", now: "Maket waits." }, decision: { proposal: 2 }, retries: [], ...o });
   const now = situationOf(dashboard({}));
   assert.equal(situationOf(dashboard({ request: { id: "r7", now: "Other words." } })), now);
-  for (const other of [{ request: { id: "r8" } }, { request: null }, { decision: { proposal: 3 } }, { decision: null }, { retry: { reasons: [] } }]) {
+  for (const other of [{ request: { id: "r8" } }, { request: null }, { decision: { proposal: 3 } }, { decision: null }, { retries: [{ item: "close:1" }] }]) {
     assert.notEqual(situationOf(dashboard(other)), now, JSON.stringify(other));
   }
+  const [one, two] = [["missing:a"], ["missing:a", "missing:b"]].map((items) => situationOf(dashboard({ retries: items.map((item) => ({ item })) })));
+  assert.notEqual(one, two);
 });

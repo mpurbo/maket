@@ -6,6 +6,8 @@ export type Session = Extract<Effect, { kind: "run-session" }>;
 /**
  * `reviews` holds the reviews of the current attempt that have ended.
  * `standIns` are in use, and the ones in `replaced` are gone, only after the merge.
+ * `failedReviews` holds the number of a review, 1 or 2, once for each time that it gave no result.
+ * `denied` holds what the agent was not allowed to do in the current attempt, and `session` is its last session.
  */
 export type TaskState = Task & {
   status: TaskStatus;
@@ -14,7 +16,13 @@ export type TaskState = Task & {
   reviews: { approved: boolean; notes: string[] }[];
   standIns: StandIn[];
   replaced: string[];
+  risks: string[];
+  failedReviews: number[];
+  denied: string[];
+  session: string | null;
 };
+
+const fresh = { reviews: [], standIns: [], replaced: [], risks: [], failedReviews: [], session: null };
 
 /** A session that waits for its next start. */
 export type Held = {
@@ -139,9 +147,15 @@ const decisionSent = (s: State, c: Sent): State => {
   return { ...answered, decisions: [...s.decisions, decisionOf(answered, c.verdict, c.text)] };
 };
 
+/** A review that the owner starts again gets three more starts. */
+const countAgain = (s: State, item: string): State => {
+  const [about, task, n] = item.split(":");
+  return about === "review" ? updateTask(s, task!, (t) => ({ ...t, failedReviews: t.failedReviews.filter((f) => f !== Number(n)) })) : s;
+};
+
 /** One answer alone, as milestone 1 sent it. The last one completes the decision. */
 const itemAnswered = (s: State, c: Extract<Command, { kind: "item-answered" }>): State => {
-  const next = { ...s, items: s.items.map((i) => (i.id === c.item ? { ...i, answer: c.answer, answeredBy: c.by } : i)) };
+  const next = countAgain({ ...s, items: s.items.map((i) => (i.id === c.item ? { ...i, answer: c.answer, answeredBy: c.by } : i)) }, c.item);
   if (!isWaiting(s) || isWaiting(next)) return next;
   const approval = asked(next).find((i) => i.kind === "approval");
   const verdict = approval === undefined ? null : approval.answer === "approve" ? "approved" : "changes-requested";
@@ -237,14 +251,19 @@ export const resultOf = <T>(f: Fact, session: Session, schema: Schema<T>): Resul
   return parsed.success ? { ok: true, value: parsed.data } : none("The result of the agent does not have the expected form.");
 };
 
-/** Keeps the result of a review until both reviews of the attempt have ended. A review that failed does not approve. */
+/** Keeps the result of a review until both reviews of the attempt have ended. A review without a result is only counted. */
 const addReview = (s: State, f: Fact, answered: Effect): State => {
   if (answered.kind !== "run-session" || answered.role !== "review" || answered.task === null) return s;
   if (f.kind === "session-ended" && f.outcome === "interrupted") return s;
   const r = resultOf(f, answered, ReviewResultSchema);
-  const review = r.ok ? { approved: r.value.approved, notes: r.value.findings.map(say) } : { approved: false, notes: r.problems.map(say) };
-  return updateTask(s, answered.task, (t) => ({ ...t, reviews: [...t.reviews, review] }));
+  return updateTask(s, answered.task, (t) => (r.ok
+    ? { ...t, reviews: [...t.reviews, { approved: r.value.approved, notes: r.value.findings.map(say) }] }
+    : { ...t, failedReviews: [...t.failedReviews, attemptIn(answered.id)] }));
 };
+
+/** Keeps what the next attempt, or the same session later, needs to know about a building session. */
+const addBuild = (s: State, f: Extract<Fact, { kind: "session-ended" }>, answered: Session, session: string | null): State =>
+  (answered.role !== "build" || answered.task === null ? s : updateTask(s, answered.task, (t) => ({ ...t, session, denied: [...new Set([...t.denied, ...(f.denied ?? [])])] })));
 
 const fact = (s: State, f: Fact): State => {
   const effect = s.pending.find((e) => e.id === f.effect && (f.kind === "effect-failed" || answers[f.kind] === e.kind));
@@ -263,7 +282,7 @@ const fact = (s: State, f: Fact): State => {
   switch (f.kind) {
     case "session-ended": {
       if (answered.kind !== "run-session") return next;
-      const counted = addTokens(next, answered, f.tokens);
+      const counted = addBuild(addTokens(next, answered, f.tokens), f, answered, sessionOf(s, answered));
       if (f.outcome !== "interrupted" || needsCleanFolder(f, answered)) return counted;
       const isLost = f.cause === "lost" && answered.resume !== undefined;
       return { ...counted, held: [...counted.held, { request: answered, session: isLost ? null : sessionOf(s, answered), isNew: false }] };
@@ -275,7 +294,7 @@ const fact = (s: State, f: Fact): State => {
     case "proposal-committed":
       return { ...next, proposal: null, proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
     case "task-verified":
-      return answered.kind !== "verify-task" ? next : updateTask(next, answered.task, (t) => ({ ...t, standIns: f.standIns, replaced: f.replaced ?? [] }));
+      return answered.kind !== "verify-task" ? next : updateTask(next, answered.task, (t) => ({ ...t, standIns: f.standIns, replaced: f.replaced ?? [], risks: f.risks }));
     default:
       return next;
   }
@@ -290,7 +309,7 @@ const addStandIns = (known: StandIn[], added: StandIn[]): StandIn[] =>
 const taskChanged = (s: State, { task: id, status, notes, isRepeat }: Extract<EventData, { kind: "task-changed" }>): State => {
   const changed = updateTask(s, id, (t) => ({
     ...t, status, notes,
-    ...(status === "preparing" ? { attempts: t.attempts + (isRepeat === true ? 0 : 1), reviews: [], standIns: [], replaced: [] } : {}),
+    ...(status !== "preparing" ? {} : isRepeat === true ? fresh : { ...fresh, attempts: t.attempts + 1, denied: [] }),
   }));
   const task = changed.tasks.find((t) => t.id === id);
   return status !== "merged" || task === undefined ? changed : {
@@ -331,7 +350,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
       // An item that is asked again replaces the earlier one.
       return { ...idle, items: [...s.items.filter((i) => i.id !== e.item.id), { ...e.item, answer: e.item.kept ?? null, answeredBy: null }] };
     case "tasks-accepted":
-      return { ...idle, tasks: e.tasks.map((t) => ({ ...t, status: "waiting", attempts: 0, notes: [], reviews: [], standIns: [], replaced: [] })) };
+      return { ...idle, tasks: e.tasks.map((t) => ({ ...t, status: "waiting", attempts: 0, notes: [], denied: [], ...fresh })) };
     case "task-changed":
       return taskChanged(idle, e);
     case "structure-changed":

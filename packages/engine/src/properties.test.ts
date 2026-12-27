@@ -4,7 +4,7 @@ import * as fc from "fast-check";
 import { EventDataSchema } from "@maket/contracts";
 import type { Effect, EventData, Item, NewItem, Snapshot } from "@maket/contracts";
 import { apply, initial, MAX_PARALLEL, pending, snapshot } from "@maket/engine";
-import { answer, badly, checked, decision, ended, failed, happy, request, start, statesOf, step, tasks, verified } from "./run.ts";
+import { answer, badly, built, checked, decision, ended, failed, happy, request, start, statesOf, step, tasks, verified } from "./run.ts";
 import type { Played } from "./run.ts";
 
 type Choice = { which: number; how: "works" | "is refused" | "fails" | "is interrupted" | "is lost" | "needs more" };
@@ -22,6 +22,7 @@ const factFor = (s: Snapshot, e: Effect, how: Choice["how"]): EventData => {
   if (how === "fails") return failed(e.id, "It crashed");
   switch (e.kind) {
     case "run-session":
+      if (how === "needs more" && e.role === "build") return ended(e.id, "finished", { ...built, missing: [{ what: "A program", why: "The task needs it" }] });
       if (how === "is lost") return e.resume === undefined ? works : { ...ended(e.id, "interrupted"), cause: "lost" } as EventData;
       return how === "is interrupted" ? ended(e.id, "interrupted") : e.role === "review" ? ended(e.id, "finished", { approved: false, findings: badly }) : ended(e.id, "failed");
     case "check-proposal": return how === "needs more" ? checked(e.id, { items: e.id.endsWith(":2") ? [item] : [item, approval] }) : checked(e.id, { problems: badly });
@@ -89,7 +90,7 @@ test("after the change is closed nothing is pending", () => always((p) => {
 
 test("no more than the allowed number of tasks is in work, and never two merges", () => always((p) => {
   for (const s of statesOf(p.events)) {
-    const inWork = snapshot(s).tasks.filter((t) => !["waiting", "merged", "set-aside"].includes(t.status));
+    const inWork = snapshot(s).tasks.filter((t) => !["waiting", "merged", "set-aside", "blocked"].includes(t.status));
     assert.ok(inWork.length <= MAX_PARALLEL);
     assert.ok(pending(s).filter((e) => e.kind === "merge-task").length <= 1);
   }

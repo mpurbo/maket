@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DashboardSchema, PhaseSchema } from "@maket/contracts";
 import type { Description, Snapshot } from "@maket/contracts";
-import { approval, inPhase, notes, question, refusedEnd, snapshot, standIn, task, waitsFor } from "./fixture.ts";
+import { approval, inPhase, notes, question, refusedEnd, retry, snapshot, standIn, task, waitsFor } from "./fixture.ts";
 import { dashboard } from "./index.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof dashboard>[0]> = {}) =>
@@ -39,11 +39,22 @@ test("a failed task names its reasons and the tasks that wait for it, also indir
 
 test("a refused end can be tried again, and says what the way out is", () => {
   const main = view(refusedEnd("README.md: It has changes", "main: It has commits"));
-  assert.deepEqual([main.decision, main.retry], [null, { text: "The main branch could not be updated.", reasons: ["README.md: It has changes", "main: It has commits"], wayOut: null }]);
-  const tests = view(refusedEnd("end to end: These tests fail: adds\nThe command was: node --test")).retry!;
+  assert.deepEqual([main.decision, main.retries], [null, [{
+    item: "close:1", title: "The request could not be finished", text: "The main branch could not be updated.", reasons: ["README.md: It has changes", "main: It has commits"],
+    effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch.", wayOut: null,
+  }]]);
+  const tests = view(refusedEnd("end to end: These tests fail: adds\nThe command was: node --test")).retries[0]!;
   assert.deepEqual([tests.text, tests.reasons], ["The tests across all parts failed.", ["end to end: These tests fail: adds", "The command was: node --test"]]);
   assert.equal(tests.wayOut, "If they fail each time, the only way out in this version is to delete the run data.");
-  assert.equal(view(snapshot()).retry, null);
+  assert.deepEqual(view(snapshot()).retries, []);
+});
+
+test("what waits to be tried again is shown in the order in which it was queued, without what was answered", () => {
+  const items = [retry("review:a:2", 'Review 2 of the task "Build a" failed 3 times.\n- It crashed'), retry("missing:c", "Old", "try again"), retry("missing:b", 'The task "Build b" can\'t continue.\n- The program ffmpeg: It converts sound')];
+  assert.deepEqual(view(inPhase("building", { items })).retries, [
+    { item: "review:a:2", title: "A review could not be completed", text: 'Review 2 of the task "Build a" failed 3 times.', reasons: ["It crashed"], effect: "A new agent then reviews the task. No attempt of the task is counted.", wayOut: null },
+    { item: "missing:b", title: "The agent is missing something", text: 'The task "Build b" can\'t continue.', reasons: ["The program ffmpeg: It converts sound"], effect: "The agent then continues where it stopped. No attempt of the task is counted.", wayOut: null },
+  ]);
 });
 
 test("a temporary solution names its parts, and an old one says what it is used for", () => {

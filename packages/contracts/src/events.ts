@@ -6,12 +6,14 @@ import { StandInSchema, TaskSchema, VerifyReportSchema } from "./tasks.ts";
 export const PhaseSchema = z.enum(["shaping", "waiting-for-owner", "planning", "building", "closing", "closed", "stopped"]);
 export type Phase = z.infer<typeof PhaseSchema>;
 
-export const TaskStatusSchema = z.enum(["waiting", "preparing", "building", "verifying", "reviewing", "to-merge", "merging", "merged", "set-aside"]);
+/** `blocked`: the agent is missing something, and the task waits until the owner says "try again". */
+export const TaskStatusSchema = z.enum(["waiting", "preparing", "building", "verifying", "reviewing", "to-merge", "merging", "merged", "set-aside", "blocked"]);
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
 export const ItemSchema = z.strictObject({
+  /** For the kind `retry` it says what is tried again: `missing:<task>`, `review:<task>:<1 or 2>` or `harness`. */
   id: z.string(),
-  kind: z.enum(["question", "approval", "stand-in", "set-aside"]),
+  kind: z.enum(["question", "approval", "stand-in", "set-aside", "retry"]),
   text: z.string(),
   options: z.array(z.string()),
   recommendation: z.string().nullable(),

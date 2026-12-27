@@ -22,6 +22,11 @@ test("health counts merged tasks, first attempts and tokens", () => {
   assert.deepEqual(HealthSchema.parse(h), h);
 });
 
+test("a repeated preparation is not a second attempt", () => {
+  const again: EventData = { kind: "effect-requested", request: { id: "prepare:a:1:r2", kind: "prepare-task", task: "a" } };
+  assert.equal(health(log([0, null, accepted("a")], [0, 1, prepare("a", 1)], [1, 2, again], [2, 3, merge("a", 1)], [3, 4, merged("a", 1)])).firstTime, 1);
+});
+
 test("health of an empty log has no tokens per task", () => {
   assert.deepEqual(health([]), { mergedTasks: 0, firstTime: 0, tokensPerMergedTask: null, tokensByRole: { shape: 0, plan: 0, build: 0, review: 0 }, waitingForOwnerMs: 0 });
 });

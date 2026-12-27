@@ -69,6 +69,8 @@ export interface Workspace {
   taskDir(task: string): Promise<string>;
   /** Commits everything, and returns the paths changed since the base. */
   commitTask(task: string, message: string): Promise<{ changed: string[] }>;
+  /** What the committed task changes, as a diff in the format of git. */
+  taskDiff(task: string): Promise<string>;
   /** Gives the base commit plus these files of the task. */
   baseOf(task: string, withPaths: string[]): Promise<{ dir: string }>;
   /** Runs `check` on the merged files. Its problems leave the change as it was. A task that is merged already is not merged again. */

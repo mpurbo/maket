@@ -305,21 +305,22 @@ const decisionNodes = ({ decision, structure, request }) => {
   ].flat();
 };
 
-const retryNodes = ({ retry, request, deleteRunData }) => {
-  const again = button("Try again", () => void send("/api/retry", {}), { "id": "retry", "class": "button main", "aria-describedby": "retry-effect" });
-  updateButtons = () => { again.disabled = isSending; };
+const retryNodes = ({ retries, request, deleteRunData }) => {
+  const buttons = retries.map(({ item }) =>
+    button("Try again", () => void send("/api/retry", { item }), { "id": `retry:${item}`, "class": "button main", "aria-describedby": `retry-effect:${item}` }));
+  updateButtons = () => { for (const b of buttons) b.disabled = isSending; };
   updateButtons();
   return [
-    heading("Action required", 1),
+    heading("Action required", retries.length),
     h("p", { class: "sub" }, `For the request “${request.title}”`),
-    h("article", { class: "card" },
-      h("p", { class: "kind" }, "The request could not be finished"),
-      h("h3", {}, retry.text),
+    retries.map(({ item, title, text, reasons, effect, wayOut }, i) => h("article", { class: "card" },
+      h("p", { class: "kind" }, title),
+      h("h3", {}, text),
       // A reason can be a command to run, on a line of its own.
-      retry.reasons.map((r) => (r.startsWith("git ") ? command(r) : output([r]))),
-      h("div", { class: "act" }, again, h("p", { id: "retry-effect", class: "quiet" }, "Maket runs the tests across all parts again. When they pass, it updates the main branch."),
-        retry.wayOut === null ? null : [h("p", { class: "quiet" }, retry.wayOut), command(deleteRunData)])),
-  ];
+      reasons.map((r) => (r.startsWith("git ") ? command(r) : output([r]))),
+      h("div", { class: "act" }, buttons[i], h("p", { id: `retry-effect:${item}`, class: "quiet" }, effect),
+        wayOut === null ? null : [h("p", { class: "quiet" }, wayOut), command(deleteRunData)]))),
+  ].flat();
 };
 
 // ---------------------------------------------------------------- failed tasks and temporary solutions
@@ -377,11 +378,11 @@ const render = (d) => {
   show("simulated", d.simulated);
   show("start-notice", d.notice);
 
-  const { decision, retry, request, structure, commands } = d;
+  const { decision, retries, request, structure, commands } = d;
   const approves = decision !== null && decision.approval !== null;
   const about = request === null ? null : { id: request.id, title: request.title };
-  draw("request", { request, isWaiting: decision !== null || retry !== null, command: commands.request }, requestNodes);
-  if (retry !== null) draw("action", { retry, request: about, deleteRunData: commands.deleteRunData }, retryNodes);
+  draw("request", { request, isWaiting: decision !== null || retries.length > 0, command: commands.request }, requestNodes);
+  if (retries.length > 0) draw("action", { retries, request: about, deleteRunData: commands.deleteRunData }, retryNodes);
   else draw("action", decision === null ? null : { decision, structure: approves ? structure : null, request: about }, decisionNodes);
   draw("failed", d.failed.length === 0 ? null : { failed: d.failed, deleteRunData: commands.deleteRunData }, failedNodes);
   // An approval shows the diagram itself.

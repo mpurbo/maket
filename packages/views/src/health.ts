@@ -1,4 +1,5 @@
 import type { Event, Health, Role } from "@maket/contracts";
+import { isRepeated } from "./trace.ts";
 
 const roleOf = (events: Event[]): Map<string, Role> => new Map(events.flatMap(({ data }): [string, Role][] =>
   (data.kind === "effect-requested" && data.request.kind === "run-session" ? [[data.request.id, data.request.role]] : [])));
@@ -15,7 +16,7 @@ const attemptsOfMerged = (events: Event[]): number[] => {
   const start: Seen = { attempts: new Map(), tasks: new Map(), merged: [] };
   return events.reduce<Seen>((seen, { data }) => {
     if (data.kind === "tasks-accepted") return { ...seen, attempts: new Map() };
-    if (data.kind === "effect-requested" && data.request.kind === "prepare-task") {
+    if (data.kind === "effect-requested" && data.request.kind === "prepare-task" && !isRepeated(data.request.id)) {
       const { task } = data.request;
       return { ...seen, attempts: new Map([...seen.attempts, [task, (seen.attempts.get(task) ?? 0) + 1]]) };
     }

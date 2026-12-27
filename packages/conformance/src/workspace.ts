@@ -88,6 +88,23 @@ export const workspaceConformance = (make: () => Promise<{ workspace: Workspace;
     assert.deepEqual((await workspace.commitTask("a", "Build a")).changed, ["a new.ts", "readme.md", "service/src/b.ts"]);
   });
 
+  test("workspace: the diff of a task holds a new, a changed and a deleted file, and nothing of another task", async () => {
+    const { workspace } = await open();
+    await build(workspace, "a", { "old.ts": "old\n", "other.ts": "other\n" });
+    await workspace.mergeTask("a", accept);
+    const { dir } = await workspace.prepareTask("b");
+    await write(dir, { "é new.ts": "new\n", "readme.md": "Changed\n" });
+    await rm(join(dir, "old.ts"));
+    await workspace.commitTask("b", "Build b");
+    await build(workspace, "c", { "c.ts": "from c\n" });
+    await workspace.mergeTask("c", accept);
+    const lines = (await workspace.taskDiff("b")).split("\n");
+    for (const line of ["diff --git a/old.ts b/old.ts", "-old", "+new", "-Notes", "+Changed"]) assert.ok(lines.includes(line), line);
+    assert.ok(lines.some((l) => l.startsWith("diff --git") && l.includes("é new.ts")));
+    assert.equal(lines.filter((l) => l.startsWith("diff --git")).length, 3);
+    assert.doesNotMatch(lines.join("\n"), /other|from c/);
+  });
+
   test("workspace: the base of a task holds the asked files of the task and nothing else of it", async () => {
     const { workspace } = await open();
     await build(workspace, "a", { "service/src/a.ts": "1", "service/test/a.test.ts": "2" });

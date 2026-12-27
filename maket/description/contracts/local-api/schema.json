@@ -393,38 +393,46 @@
         }
       ]
     },
-    "retry": {
-      "anyOf": [
-        {
-          "type": "object",
-          "properties": {
-            "text": {
+    "retries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
               "type": "string"
-            },
-            "reasons": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "wayOut": {
-              "type": [
-                "string",
-                "null"
-              ]
             }
           },
-          "required": [
-            "text",
-            "reasons",
-            "wayOut"
-          ],
-          "additionalProperties": false
+          "effect": {
+            "type": "string"
+          },
+          "wayOut": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         },
-        {
-          "type": "null"
-        }
-      ]
+        "required": [
+          "item",
+          "title",
+          "text",
+          "reasons",
+          "effect",
+          "wayOut"
+        ],
+        "additionalProperties": false
+      }
     },
     "failed": {
       "type": "array",
@@ -778,7 +786,7 @@
     "notice",
     "request",
     "decision",
-    "retry",
+    "retries",
     "failed",
     "structure",
     "temporary",

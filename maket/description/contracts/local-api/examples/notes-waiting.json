@@ -67,7 +67,7 @@
       "breaks": []
     }
   },
-  "retry": null,
+  "retries": [],
   "failed": [],
   "structure": {
     "title": "Structure",

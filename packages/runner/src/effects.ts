@@ -79,7 +79,8 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   if (e.task === null) throw new Error(`The session ${e.id} has no task.`);
   const input = { task: taskOf(s, e.task), description, notes };
   // A review needs the code of the task, which is not in the change yet.
-  return { cwd: await workspace.taskDir(e.task), prompt: e.role === "build" ? buildPrompt({ ...input, standIns: s.state().standIns }) : reviewPrompt(input) };
+  const cwd = await workspace.taskDir(e.task);
+  return { cwd, prompt: e.role === "build" ? buildPrompt({ ...input, standIns: s.state().standIns }) : reviewPrompt({ ...input, diff: await workspace.taskDiff(e.task) }) };
 };
 
 const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {

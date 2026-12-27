@@ -19,6 +19,9 @@ export const isApprovalOpen = (s: Snapshot): boolean => isWaiting(s) && asked(s)
 /** The question whether Maket tries again to finish the request. */
 export const refusedEnd = (s: Snapshot): Item | null => s.items.find((i) => i.id.startsWith("close:") && i.answer === null) ?? null;
 
+/** What waits until the owner says "try again", in the order in which it was queued. */
+export const openRetries = (s: Snapshot): Item[] => s.items.filter((i) => (i.kind === "retry" || i.id.startsWith("close:")) && i.answer === null);
+
 export const titleOf = (s: StandIn): string => s.title ?? `Used instead of ${s.insteadOf}`;
 
 export const firstLine = (text: string): string => text.trim().split(/\r?\n/)[0]!.trimEnd();
@@ -37,13 +40,27 @@ const STOPPED: Record<Stopped["step"], string> = {
 
 type Moment = { step: number; now: string; action: string };
 const NO_ACTION = "No action is required.";
+const ACTION = "Action is required.";
+
+const buildMoment = (s: Snapshot): Omit<Moment, "step"> => {
+  const open = openRetries(s);
+  const isStuck = ({ id, status }: Snapshot["tasks"][number]): boolean => status === "reviewing" && open.some((i) => i.id.startsWith(`review:${id}:`));
+  const working = inWork(s);
+  const action = open.length > 0 ? ACTION : NO_ACTION;
+  if (working.every(isStuck)) {
+    if (s.tasks.some((t) => t.status === "blocked")) return { now: "Maket waits, because an agent is missing something.", action };
+    if (working.length > 0) return { now: "Maket waits, because a review could not be completed.", action };
+    if (s.tasks.some((t) => t.status === "set-aside")) return { now: "The build stands still, because a task failed.", action: 'See "Failed tasks".' };
+  }
+  return { now: "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", action };
+};
 
 const momentOf = (s: Snapshot): Moment => {
   const phase = s.change!.phase;
   switch (phase) {
     case "shaping":
     case "waiting-for-owner": {
-      if (refusedEnd(s) !== null) return { step: COMPLETE, now: "Maket waits, because it could not finish the request.", action: "Action is required." };
+      if (refusedEnd(s) !== null) return { step: COMPLETE, now: "Maket waits, because it could not finish the request.", action: ACTION };
       if (isWaiting(s)) return { step: DECISION, now: "Maket waits for your decision.", action: "Action is required. Nothing is built before you decide." };
       // The run has no phase of its own for this moment.
       if (s.proposal?.number === s.round) return { step: PLAN, now: "Maket saves the proposal in the description.", action: NO_ACTION };
@@ -52,10 +69,7 @@ const momentOf = (s: Snapshot): Moment => {
       return { step: PROPOSAL, now: `The agent writes proposal ${s.round}.`, action: `${NO_ACTION} You decide when the proposal is ready.${cause}` };
     }
     case "planning": return { step: PLAN, now: "The agent divides the proposal into tasks.", action: NO_ACTION };
-    case "building":
-      return inWork(s).length === 0 && s.tasks.some((t) => t.status === "set-aside")
-        ? { step: BUILD, now: "The build stands still, because a task failed.", action: 'See "Failed tasks".' }
-        : { step: BUILD, now: "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", action: NO_ACTION };
+    case "building": return { step: BUILD, ...buildMoment(s) };
     case "closing": return { step: COMPLETE, now: "Maket runs the tests across all parts, and updates the main branch.", action: NO_ACTION };
     case "closed": return {
       step: COMPLETE, action: NO_ACTION,

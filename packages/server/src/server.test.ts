@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { DashboardSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
-import type { Dashboard } from "@maket/contracts";
+import type { Dashboard, SessionEvent } from "@maket/contracts";
 import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
 import { dashboard } from "@maket/views";
 import type { Memory } from "../../runner/src/memory.ts";
-import { memory, milestone1Log, runnerFor, shaped } from "../../runner/src/memory.ts";
+import { built, memory, milestone1Log, runnerFor, shaped } from "../../runner/src/memory.ts";
 import { createEventNotifier, startServer } from "./index.ts";
 
 const TOKEN = "a-secret-token";
@@ -302,13 +302,50 @@ test("retry is refused when nothing was refused, and otherwise continues the run
   assert.equal((await post(s.port, "/api/retry", {})).status, 409);
   await post(s.port, "/api/decisions", await approval(s));
   await s.runner.idle();
-  assert.deepEqual((await dashboardOf(s)).retry, { text: "The main branch could not be updated.", reasons: ["README.md: It has changes"], wayOut: null });
+  assert.deepEqual((await dashboardOf(s)).retries.map((r) => [r.item, r.text, r.reasons, r.wayOut]), [["close:1", "The main branch could not be updated.", ["README.md: It has changes"], null]]);
 
   assert.equal((await post(s.port, "/api/retry", {})).status, 200);
   await s.runner.idle();
   const end = await dashboardOf(s);
-  assert.deepEqual([end.retry, s.runner.snapshot().change?.phase], [null, "closed"]);
+  assert.deepEqual([end.retries, s.runner.snapshot().change?.phase], [[], "closed"]);
   assert.equal((await post(s.port, "/api/retry", {})).status, 409);
+});
+
+test("retry answers the item that it names, and refuses one that is not open", async () => {
+  const [missing, tried] = [new Set(["service-notes", "cli-notes"]), new Set<string>()];
+  // Both tasks report once that something is missing.
+  const s = await start(({ ports: { harness } }) => ({
+    harness: {
+      ...harness,
+      build: {
+        ...harness.build,
+        run: (r) => (!missing.has(r.task!) ? harness.build.run(r) : (async function* (): AsyncIterable<SessionEvent> {
+          yield { kind: "started", session: r.id };
+          yield { kind: "ended", outcome: "finished", result: { ...built, missing: [{ what: "The program ffmpeg", why: "It converts sound" }] } };
+        })()),
+        resume: (r, session, message) => {
+          tried.add(r.task!);
+          return harness.build.resume(r, session, message);
+        },
+      },
+    },
+  }));
+  await requestChange(s);
+  await post(s.port, "/api/decisions", await approval(s));
+  await s.runner.idle();
+  const open = async (): Promise<string[]> => (await dashboardOf(s)).retries.map((r) => r.item);
+  assert.deepEqual((await open()).sort(), ["missing:cli-notes", "missing:service-notes"]);
+
+  const other = await post(s.port, "/api/retry", { item: "missing:e2e-notes" });
+  assert.deepEqual([other.status, JSON.parse(other.text).reason], [409, "missing:e2e-notes does not wait to be tried again."]);
+  for (const body of [{ item: 1 }, { items: ["missing:cli-notes"] }]) assert.equal((await post(s.port, "/api/retry", body)).status, 400);
+  assert.equal((await post(s.port, "/api/retry", { item: "missing:cli-notes" })).status, 200);
+  await s.runner.idle();
+  assert.deepEqual([await open(), [...tried]], [["missing:service-notes"], ["cli-notes"]]);
+  assert.equal((await post(s.port, "/api/retry", { item: "missing:cli-notes" })).status, 409);
+  assert.equal((await post(s.port, "/api/retry", {})).status, 200);
+  await s.runner.idle();
+  assert.equal(s.runner.snapshot().change?.phase, "closed");
 });
 
 test("an address that sends a command accepts only its method, no other website and no client without the token", async () => {

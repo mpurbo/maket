@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Snapshot } from "@maket/contracts";
-import { answered, approval, decided, inPhase, question, refusedEnd, snapshot, task, waitsFor } from "./fixture.ts";
+import { answered, approval, decided, inPhase, question, refusedEnd, retry, snapshot, task, waitsFor } from "./fixture.ts";
 import { requestView } from "./request.ts";
 
 const view = (s: Snapshot) => requestView(s)!;
@@ -23,6 +23,12 @@ const rows: [string, Snapshot, RegExp | string, RegExp | string, string][] = [  
   ["planning", inPhase("planning", { decisions: approved }), "The agent divides the proposal into tasks.", "No action is required.", "ddcnn"],
   ["building", inPhase("building", { decisions: approved, tasks: [task("a", [], "building"), task("b", [], "set-aside")] }), "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", "No action is required.", "dddcn"],
   ["the build stands still", inPhase("building", { decisions: approved, tasks: [task("a", [], "waiting"), task("b", [], "set-aside")] }), "The build stands still, because a task failed.", 'See "Failed tasks".', "dddcn"],
+  ["an agent is missing something, and nothing else is in work", inPhase("building", { decisions: approved, tasks: [task("a", [], "blocked"), task("b", [], "set-aside")], items: [retry("missing:a", "x")] }),
+    "Maket waits, because an agent is missing something.", "Action is required.", "dddcn"],
+  ["an agent is missing something, and another task is in work", inPhase("building", { decisions: approved, tasks: [task("a", [], "blocked"), task("b", [], "building")], items: [retry("missing:a", "x")] }),
+    "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", "Action is required.", "dddcn"],
+  ["a review failed too often, and nothing else is in work", inPhase("building", { decisions: approved, tasks: [task("a", [], "reviewing")], items: [retry("review:a:1", "x")] }),
+    "Maket waits, because a review could not be completed.", "Action is required.", "dddcn"],
   ["closing", inPhase("closing", { decisions: approved, tasks: merged }), "Maket runs the tests across all parts, and updates the main branch.", "No action is required.", "ddddc"],
   ["complete", inPhase("closed", { decisions: approved, tasks: merged }), "Complete. All tasks are built and tested, and the result is in the main branch.", "No action is required.", "ddddd"],
   ["complete without a decision and without tasks", inPhase("closed"), "Complete. The proposal added no new behaviour, so nothing was built.", "No action is required.", "d---d"],
@@ -47,8 +53,8 @@ test("the title is the first line of the request, and the text is complete", () 
 });
 
 test("the progress names the tasks in work, their attempt and why the last attempt failed", () => {
-  const tasks = [task("a", [], "merged"), { ...task("b", [], "verifying"), title: "Build b", attempts: 2, notes: ["b: The test failed"] }, task("c", [], "waiting"), task("d", [], "set-aside")];
-  assert.deepEqual(view(inPhase("building", { tasks })).tasks, { complete: 1, all: 4, current: [{ title: "Build b", attempt: 2, attempts: 3, reasons: ["b: The test failed"] }] });
+  const tasks = [task("a", [], "merged"), { ...task("b", [], "verifying"), title: "Build b", attempts: 2, notes: ["b: The test failed"] }, task("c", [], "waiting"), task("d", [], "set-aside"), task("e", [], "blocked")];
+  assert.deepEqual(view(inPhase("building", { tasks })).tasks, { complete: 1, all: 5, current: [{ title: "Build b", attempt: 2, attempts: 3, reasons: ["b: The test failed"] }] });
   assert.equal(view(inPhase("planning")).tasks, null);
 });
 
