@@ -56,7 +56,14 @@ const buildMoment = (s: Snapshot): Omit<Moment, "step"> => {
   return { now: "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", action };
 };
 
-const momentInPhase = (s: Snapshot): Moment => {
+/** Where the copy of main is, or why there is none. Without a shared folder there is nothing to say. */
+const copyText = (events: Event[]): string => {
+  const closed = events.findLast((e) => e.data.kind === "change-closed")?.data;
+  if (closed?.kind !== "change-closed" || closed.copy === undefined) return "";
+  return "folder" in closed.copy ? ` A copy is in ${closed.copy.folder}.` : ` It was not copied to the shared folder. ${closed.copy.problem}`;
+};
+
+const momentInPhase = (s: Snapshot, events: Event[]): Moment => {
   const phase = s.change!.phase;
   switch (phase) {
     case "shaping":
@@ -74,9 +81,9 @@ const momentInPhase = (s: Snapshot): Moment => {
     case "closing": return { step: COMPLETE, now: "Maket runs the tests across all parts, and updates the main branch.", action: NO_ACTION };
     case "closed": return {
       step: COMPLETE, action: NO_ACTION,
-      now: s.tasks.length === 0
+      now: `${s.tasks.length === 0
         ? "Complete. The proposal added no new behaviour, so nothing was built."
-        : "Complete. All tasks are built and tested, and the result is in the main branch.",
+        : "Complete. All tasks are built and tested, and the result is in the main branch."}${copyText(events)}`,
     };
     case "stopped": {
       // A log of milestone 1 does not say where the request stopped. A plan that was written shows how far it came.
@@ -98,8 +105,8 @@ const WAITS: Partial<Record<NonNullable<Snapshot["wait"]>["cause"], string>> = {
 const waitOf = ({ wait }: Snapshot): Request["wait"] =>
   (wait === null ? null : { text: WAITS[wait.cause] ?? `Maket waits, because the agent can't be started. Reason: ${wait.reason}`, until: wait.until });
 
-const momentOf = (s: Snapshot): Moment => {
-  const moment = momentInPhase(s);
+const momentOf = (s: Snapshot, events: Event[]): Moment => {
+  const moment = momentInPhase(s, events);
   if (isLimitReached(s)) return { ...moment, now: "Maket waits, because the spending limit of the request is reached.", action: ACTION };
   // The other causes end without the owner.
   if (s.wait !== null) return { ...moment, now: s.isWorking ? moment.now : "No agent works now.", action: WAITS[s.wait.cause] === undefined ? ACTION : moment.action };
@@ -134,7 +141,7 @@ export type Around = { now: string; events: Event[]; readiness: Readiness | null
 /** The request: its step, who acts now, the progress of the build and what was decided. */
 export const requestView = (s: Snapshot, { now: at, events, readiness }: Around): Dashboard["request"] => {
   if (s.change === null) return null;
-  const { step, now, action } = momentOf(s);
+  const { step, now, action } = momentOf(s, events);
   return {
     id: s.change.id, title: firstLine(s.change.text), text: s.change.text,
     steps: stepsOf(s, step), now, action,

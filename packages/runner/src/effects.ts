@@ -49,6 +49,8 @@ export type Shell = {
   awake: Awake;
   /** Without power, no agent starts when the battery is below this level. */
   batteryPercent(): Promise<number>;
+  /** Where a copy of main goes when a request is complete, or null. */
+  sharedFolder(): Promise<string | null>;
   /** Asks the harness of a role whether it is available, and keeps the answer. */
   check(role: Role): Promise<Readiness>;
   /** Aborted when the runner stops. */
@@ -245,6 +247,16 @@ const merge = async (s: Shell, e: { id: string; task: string }): Promise<Fact> =
 
 // Closing and waiting
 
+/** A copy that fails says why, because the request is complete all the same. */
+const copyOfMain = async (s: Shell): Promise<Pick<Extract<Fact, { kind: "change-closed" }>, "copy">> => {
+  try {
+    const shared = await s.sharedFolder();
+    return shared === null ? {} : { copy: await s.ports.workspace.copyMain(shared) };
+  } catch (e) {
+    return { copy: { problem: messageOf(e) } };
+  }
+};
+
 const close = async (s: Shell, e: EffectOf<"close-change">): Promise<Fact> => {
   const { workspace } = s.ports;
   const { endToEnd } = (await descriptionOfChange(s)).system;
@@ -252,7 +264,7 @@ const close = async (s: Shell, e: EffectOf<"close-change">): Promise<Fact> => {
   if (problems.length > 0) return { effect: e.id, kind: "close-refused", problems };
   const closed = await workspace.closeChange();
   return "commit" in closed
-    ? { effect: e.id, kind: "change-closed", commit: closed.commit }
+    ? { effect: e.id, kind: "change-closed", commit: closed.commit, ...(await copyOfMain(s)) }
     : { effect: e.id, kind: "close-refused", problems: closed.problems };
 };
 

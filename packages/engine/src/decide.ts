@@ -195,6 +195,11 @@ const tryAgain = (item: string): Step => (s) => {
   return about === "missing" ? taskTo(task, "waiting") : ask(review(task, Number(n), repeated(s, reviewId(task, Number(n)))));
 };
 
+const copyText = (copy: Extract<Fact, { kind: "change-closed" }>["copy"]): string => {
+  if (copy === undefined) return "";
+  return "folder" in copy ? ` A copy is in ${copy.folder}.` : ` It was not copied to the shared folder. ${copy.problem}`;
+};
+
 // What each event leads to
 
 const onCommand = (c: Command): Step => (s) => {
@@ -310,7 +315,7 @@ const onFact = (f: Fact): Step => (s) => {
       return f.risks.length > 0 ? both(taskTo(task, "reviewing"), ask(review(task, 1), review(task, 2))) : taskTo(task, "to-merge");
     case "task-merged": return task === null ? nothing : merged(task, s);
     case "merge-refused": return task === null ? nothing : attemptFailed(task, f.problems.map(say));
-    case "change-closed": return both(phase("closed"), notify("closed", "The request is complete. The result is in the main branch."));
+    case "change-closed": return both(phase("closed"), notify("closed", `The request is complete. The result is in the main branch.${copyText(f.copy)}`));
     case "close-refused": return closeRefused(effect.id, f.problems.map(say));
     case "notified": return nothing;
   }

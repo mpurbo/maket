@@ -82,7 +82,11 @@ export const FactSchema = z.discriminatedUnion("kind", [
   z.strictObject({ effect, kind: z.literal("task-verified"), report: VerifyReportSchema, risks: z.array(z.string()), standIns: z.array(StandInSchema), replaced: z.array(z.string()).exactOptional(), packages: z.array(NewPackageSchema).exactOptional() }),
   z.strictObject({ effect, kind: z.literal("task-merged"), commit: z.string() }),
   z.strictObject({ effect, kind: z.literal("merge-refused"), problems: z.array(ProblemSchema) }),
-  z.strictObject({ effect, kind: z.literal("change-closed"), commit: z.string() }),
+  z.strictObject({
+    effect, kind: z.literal("change-closed"), commit: z.string(),
+    /** The copy of main in the shared folder, or why there is none. It is left out when the owner has set no such folder. */
+    copy: z.union([z.strictObject({ folder: z.string() }), z.strictObject({ problem: z.string() })]).exactOptional(),
+  }),
   z.strictObject({ effect, kind: z.literal("close-refused"), problems: z.array(ProblemSchema) }),
   z.strictObject({ effect, kind: z.literal("harness-ready") }),
   z.strictObject({ effect, kind: z.literal("notified") }),

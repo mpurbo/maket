@@ -210,4 +210,27 @@ export const workspaceConformance = (make: () => Promise<{ workspace: Workspace;
     await writeFile(join(repo, "readme.md"), "Notes\n");
     assert.deepEqual(await workspace.closeChange(), merged);
   });
+
+  test("workspace: a copy of main holds what is in main, and replaces the copy before", async () => {
+    const { workspace, repo } = await open();
+    const shared = join(repo, "..", "shared");
+    await mkdir(shared);
+    const first = await workspace.copyMain(shared);
+    assert.ok("folder" in first);
+    assert.equal(await readFile(join(first.folder, "readme.md"), "utf8"), "Notes\n");
+    await build(workspace, "a", { "a.ts": "1" });
+    await workspace.mergeTask("a", accept);
+    assert.deepEqual(await workspace.copyMain(shared), first);
+    assert.equal(existsSync(join(first.folder, "a.ts")), false, "The request is not complete");
+    await workspace.closeChange();
+    assert.deepEqual(await workspace.copyMain(shared), first);
+    assert.equal(await readFile(join(first.folder, "a.ts"), "utf8"), "1");
+  });
+
+  test("workspace: a copy is not made where something else has the name of the project", async () => {
+    const { workspace, repo } = await open();
+    // The project itself is there.
+    assert.ok("problem" in await workspace.copyMain(join(repo, "..")));
+    assert.equal(await readFile(join(repo, "readme.md"), "utf8"), "Notes\n");
+  });
 };

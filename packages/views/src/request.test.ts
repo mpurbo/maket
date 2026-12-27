@@ -114,3 +114,12 @@ test("a request that has stopped holds the problems of the last attempt", () => 
   assert.deepEqual(view(inPhase("stopped", { stopped: { step: "plan", problems: ["a: b"] } })).problems, ["a: b"]);
   assert.deepEqual(view(inPhase("stopped")).problems, []);
 });
+
+test("a complete request says where the copy is, or why there is none", () => {
+  const s = inPhase("closed", { tasks: merged });
+  const now = (copy: { folder: string } | { problem: string }): string =>
+    view(s, { events: log([0, null, { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" }], [1, 1, { kind: "change-closed", effect: "close:1", commit: "abc", copy }]) }).now;
+  const complete = "Complete. All tasks are built and tested, and the result is in the main branch.";
+  assert.equal(now({ folder: "/shared/notes" }), `${complete} A copy is in /shared/notes.`);
+  assert.equal(now({ problem: "The shared folder /shared does not exist." }), `${complete} It was not copied to the shared folder. The shared folder /shared does not exist.`);
+});

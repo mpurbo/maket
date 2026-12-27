@@ -3,6 +3,7 @@ import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { commandLine } from "@maket/contracts";
 import type { Files, Problem, Workspace } from "@maket/contracts";
+import { copyMain } from "./copy.ts";
 import { GitError, gitFor } from "./git.ts";
 import { MAIN, START } from "./project.ts";
 
@@ -320,5 +321,7 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
     },
 
     changeDir: async () => changeDir(await current()),
+
+    copyMain: (shared) => copyMain(o.repo, shared),
   };
 };

@@ -98,6 +98,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
         ({ batteryPercent } = await readSettings(o.env).catch(() => ({ batteryPercent })));
         return batteryPercent;
       },
+      sharedFolder: async () => (await readSettings(o.env)).sharedFolder,
     });
     const token = await ensureToken(data.tokenFile);
     // The port is taken before the run continues, so that a port in use stops Maket before it does any work.

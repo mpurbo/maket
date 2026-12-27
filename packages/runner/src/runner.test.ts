@@ -16,8 +16,8 @@ const request: Command = { kind: "change-requested", change: "c1", text: "Save n
 const answer = (item: string, text: string): Command => ({ kind: "item-answered", item, answer: text, by: "owner" });
 
 /** Sends the request, approves the structure and waits until nothing more happens. */
-const complete = async (m: Memory, limits: Options["limits"] = {}): Promise<Runner> => {
-  const runner = runnerFor(m, limits);
+const complete = async (m: Memory, limits: Options["limits"] = {}, more: Partial<Options> = {}): Promise<Runner> => {
+  const runner = runnerFor(m, limits, undefined, more);
   await runner.start();
   assert.deepEqual(await runner.send(request), { ok: true });
   await runner.idle();
@@ -945,6 +945,34 @@ test("the change is not closed when the end-to-end tests fail", async () => {
   assert.equal(phase(runner), "waiting-for-owner");
   assert.ok(!m.calls.includes("closeChange"));
   assert.match(runner.snapshot().items.at(-1)!.text, /adds/);
+});
+
+test("main is copied to the shared folder when the request is complete, and only when the owner has set one", async () => {
+  const m = memory();
+  const runner = await complete(m, {}, { sharedFolder: async () => "/shared" });
+  assert.deepEqual(factOf(runner.events(0), "close:1"), { kind: "change-closed", effect: "close:1", commit: "main-1", copy: { folder: "/shared/notes" } });
+  assert.deepEqual(m.calls.slice(-2), ["closeChange", "copyMain /shared"]);
+  assert.match(m.notifications.at(-1)!, /complete.*\/shared\/notes/);
+
+  const without = memory();
+  const other = await complete(without, {}, { sharedFolder: async () => null });
+  assert.deepEqual(factOf(other.events(0), "close:1"), { kind: "change-closed", effect: "close:1", commit: "main-1" });
+  assert.ok(!without.calls.some((c) => c.startsWith("copyMain")));
+});
+
+test("a request is complete also when the copy fails, and the owner reads why", async () => {
+  const failures: [string, Partial<Options>, Parameters<typeof memory>[0]][] = [
+    ["The shared folder /shared does not exist.", { sharedFolder: async () => "/shared" },
+      { ports: ({ ports }) => ({ workspace: { ...ports.workspace, copyMain: async () => ({ problem: "The shared folder /shared does not exist." }) } }) }],
+    ["The disk is full", { sharedFolder: async () => "/shared" }, { ports: ({ ports }) => ({ workspace: { ...ports.workspace, copyMain: async () => { throw new Error("The disk is full"); } } }) }],
+    ["The settings are wrong.", { sharedFolder: async () => { throw new Error("The settings are wrong."); } }, {}],
+  ];
+  for (const [problem, options, ports] of failures) {
+    const m = memory(ports);
+    const runner = await complete(m, {}, options);
+    assert.deepEqual([phase(runner), factOf(runner.events(0), "close:1")], ["closed", { kind: "change-closed", effect: "close:1", commit: "main-1", copy: { problem } }]);
+    assert.ok(m.notifications.at(-1)!.includes("The request is complete.") && m.notifications.at(-1)!.includes(problem), m.notifications.at(-1));
+  }
 });
 
 test("a stand-in for a behaviour that does not exist is a problem of the task", async () => {

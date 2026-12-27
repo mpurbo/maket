@@ -14,6 +14,8 @@ import { inTurns } from "./turns.ts";
 export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Partial<Limits>;
   /** Without power, no agent starts when the battery is below this level. It is read before each session. */
   batteryPercent?: () => Promise<number>;
+  /** Where a copy of main goes when a request is complete, or null. It is read each time. */
+  sharedFolder?: () => Promise<string | null>;
 };
 
 export type Views = { main: Result<Description>; shown: Result<Description>; required: string[] };
@@ -116,7 +118,7 @@ export const createRunner = (o: Options): Runner => {
   };
 
   const shell: Shell = {
-    ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), running: new Set(), signal: stopping.signal,
+    ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), sharedFolder: o.sharedFolder ?? (async () => null), running: new Set(), signal: stopping.signal,
     state: () => state,
     tell: async (p) => void await record(p),
     isOpen: () => lastTurn()?.kind === "proposal-committed",

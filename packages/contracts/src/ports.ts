@@ -80,6 +80,8 @@ export interface Workspace {
   closeChange(): Promise<{ commit: string } | { problems: Problem[] }>;
   /** The folder that holds the head of the change. */
   changeDir(): Promise<string>;
+  /** Copies the files of main to a folder with the name of the project in the folder `shared`. A folder there that Maket did not make is not changed. */
+  copyMain(shared: string): Promise<{ folder: string } | { problem: string }>;
 }
 
 export const TestRunSchema = z.strictObject({

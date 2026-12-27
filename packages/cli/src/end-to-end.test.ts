@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -189,7 +189,8 @@ const readLog = (file: string): Event[] => {
 
 test("the example is built through the adapter of the real agent, also when its plan limit is reached", async () => {
   const { repo, home } = emptyProject();
-  useAgent(home, "example");
+  const shared = folder("shared");
+  useAgent(home, "example", { sharedFolder: shared });
   const engine = await serveAgent(repo, home, { MAKET_AFTER_RESET_MS: "0" });
   engines.push(engine);
   await sendRequest(engine);
@@ -213,6 +214,10 @@ test("the example is built through the adapter of the real agent, also when its 
   assert.deepEqual(["service-notes", "cli-notes", "e2e-notes"].map(attempts), [1, 2, 1]);
   assert.deepEqual(tasksOnMain(repo), ["cli-notes", "e2e-notes", "service-notes"]);
   assert.equal(await useNotes(repo), "1 Water the plants\n2 Call Ana\n");
+  // The copy in the shared folder is the same code, and works without the project.
+  const copy = join(shared, basename(repo));
+  assert.ok(end.request!.now.includes(copy), end.request!.now);
+  assert.equal(await useNotes(copy), "1 Water the plants\n2 Call Ana\n");
   assert.equal(git(repo, "status", "--porcelain"), "");
 });
 

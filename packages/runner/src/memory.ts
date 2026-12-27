@@ -138,6 +138,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
           return called("closeChange", { commit: "main-1" });
         },
         changeDir: async () => m.changeDir,
+        copyMain: async (shared) => called(`copyMain ${shared}`, { folder: `${shared}/notes` }),
       },
     },
   };
@@ -146,9 +147,9 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
 };
 
 /** A runner with these ports. Its clock moves one second with each event that comes in. */
-export const runnerFor = (m: Memory, limits: Options["limits"] = {}, batteryPercent: () => Promise<number> = async () => 20): Runner => {
+export const runnerFor = (m: Memory, limits: Options["limits"] = {}, batteryPercent: () => Promise<number> = async () => 20, more: Partial<Options> = {}): Runner => {
   let clock = Date.parse("2026-12-24T10:00:00.000Z");
-  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), batteryPercent,
+  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), batteryPercent, ...more,
     // Many events in one second look like sleep to this clock.
     limits: { readyDelaysMs: [0], afterResetMs: 0, gapMs: Infinity, ...limits },
   });
