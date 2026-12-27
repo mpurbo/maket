@@ -15,6 +15,7 @@ import { createFileStore } from "@maket/store-file";
 import { createGitProject, createGitWorkspace } from "@maket/workspace-git";
 import { closeToOthers, ensureToken, exists, lockProject, PROGRAM, projectData, requireFolder } from "./config.ts";
 import type { Env, LastStart } from "./config.ts";
+import { createComputer } from "./computer.ts";
 import { openRunData } from "./run-data.ts";
 import { readSettings } from "./settings.ts";
 
@@ -61,6 +62,8 @@ const untilStopped = (): Promise<void> =>
 /** Runs the engine for one project until it is stopped. It continues from the log of the project. */
 export const serve = async (o: ServeOptions): Promise<void> => {
   await requireFolder(o.project);
+  // Wrong settings are an error now. Later they are not, because the work of hours must not end then.
+  let { batteryPercent } = await readSettings(o.env);
   const { harness, messages }: Agent = o.script === null ? await claudeCode(o.env) : { harness: createFakeHarness(await stepsOf(o.script)), messages: [] };
   const data = await projectData(o.project, o.env);
   // This fails now when the folder can't be used. It is the first step that writes something.
@@ -85,6 +88,11 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       ports: {
         harness: { shape: harness, plan: harness, build: harness, review: harness },
         workspace, store, checks: createLocalChecks(), scanner: createTypeScriptScanner(), notifier: notifications,
+        computer: createComputer({ env: o.env }),
+      },
+      batteryPercent: async () => {
+        ({ batteryPercent } = await readSettings(o.env).catch(() => ({ batteryPercent })));
+        return batteryPercent;
       },
     });
     const token = await ensureToken(data.tokenFile);

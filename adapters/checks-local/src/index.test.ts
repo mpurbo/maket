@@ -48,6 +48,22 @@ test("a command that never ends is stopped with its children", async () => {
   assert.throws(() => process.kill(pidIn("child.pid"), 0));
 });
 
+test("a command is not stopped for time asleep", async () => {
+  let asleep = 0;
+  const local = createLocalChecks({ now: () => Date.now() + asleep });
+  setTimeout(() => { asleep = 3_600_000; }, 100);
+  assert.deepEqual(await local.run({ dir, command: "sleep 0.6; echo done", timeLimitMs: 2000 }), { ok: true, output: "done\n" });
+});
+
+test("the time limit of a command counts the time of the clock", async () => {
+  let clock = 0;
+  const began = performance.now();
+  // This clock moves faster than time: one second for each look at it.
+  const { ok, output } = await createLocalChecks({ now: () => (clock += 1000) }).run({ dir, command: "sleep 30", timeLimitMs: 4000 });
+  assert.deepEqual([ok, output], [false, "The command was stopped after 4 seconds.\n"]);
+  assert.ok(performance.now() - began < 3000);
+});
+
 test("a process that a command leaves behind is stopped, and does not delay the answer", async () => {
   const started = Date.now();
   const r = await checks.run({ dir, command: "sleep 300 & echo $! > left.pid; echo done", timeLimitMs });

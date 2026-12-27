@@ -387,6 +387,8 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "session-held":
       return { ...idle, repeats: Math.max(s.repeats, repeatIn(e.request.id)), held: [...s.held, { request: e.request, session: null, isNew: true }] };
     case "command-refused":
+    case "slept":
+    case "maket-started":
       return idle;
     case "phase-changed":
       return e.phase !== "shaping" ? { ...idle, phase: e.phase, stopped: e.stopped ?? null } : {

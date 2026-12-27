@@ -192,6 +192,16 @@ test("with an API key a request gets a limit of 20 dollars, `limit` changes it, 
   for (const wrong of [["ten"], ["0"], ["-5"], [""], []]) assert.equal((await maket(home, "limit", repo, ...wrong)).code, 2, wrong.join());
 });
 
+test("the setting for the battery decides whether an agent starts", async () => {
+  const { repo, home } = emptyProject();
+  useAgent(home, "example", { batteryPercent: 60 });
+  engines.push(await serveAgent(repo, home, { TEST_BATTERY: "Now drawing from 'Battery Power' 50%; discharging" }));
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const { log } = await projectData(repo, { MAKET_HOME: home });
+  const reasons = async (): Promise<string[]> => readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line).data).flatMap((d) => (d.kind === "harness-waits" ? [d.reason] : []));
+  assert.match((await until(reasons, (r) => r.length > 0, "the battery"))[0]!, /at 50 percent.*below 60 percent/);
+});
+
 test("the run data can be read only by its owner", async () => {
   const { repo, home } = emptyProject();
   const { dir } = await projectData(repo, { MAKET_HOME: home });

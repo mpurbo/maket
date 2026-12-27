@@ -258,6 +258,10 @@ test("a repair gets what is left of the budget, and none starts when nothing is 
   assert.deepEqual([end.kind === "session-ended" && end.cause, none.seen.budgets], ["budget", [10]]);
 });
 
+const until = async (isTrue: () => boolean): Promise<void> => {
+  while (!isTrue()) await new Promise((done) => setTimeout(done, 5));
+};
+
 test("a session that runs longer than its limit is stopped", async () => {
   const m = memory({ answer: (r, message) => (r.id === "plan:1" ? "hangs" : answers()(r, message)) });
   const runner = await complete(m, { sessionMs: 50 });
@@ -408,6 +412,128 @@ test("Maket is stopped and started again during a plan limit, and waits until th
   assert.equal(phase(second), "closed");
   assert.ok(checked[0]! >= Date.parse(until));
   assert.equal(m.continued[0], "plan:1");
+});
+
+// Sleep and battery
+
+/** The power of a computer that a test changes, and how often it was kept awake. */
+const computerIn = (power: { percent: number | null; isOnPower: boolean }) => {
+  const calls: string[] = [];
+  return { power, calls, computer: { power: async () => ({ ...power }), keepAwake: () => { calls.push("awake"); return () => void calls.push("may sleep"); } } };
+};
+const LOW = "The battery is at 12 percent, and the computer has no power supply. Maket starts no agent below 20 percent.";
+const startedIn = (runner: Runner): string[] => runner.events(0).flatMap((e) => (e.data.kind === "session-started" ? [e.data.effect] : []));
+
+test("no agent starts on a low battery, a running one continues, and work goes on with power", async () => {
+  const { power, computer } = computerIn({ percent: 80, isOnPower: false });
+  // The battery becomes low while both build sessions run.
+  const m = memory({ ports: () => ({ computer }), answer: (r, message) => { if (r.id === "build:cli-notes:1") Object.assign(power, { percent: 12 }); return answers()(r, message); } });
+  const runner = runnerFor(m, { readyDelaysMs: [5] });
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+  while (waitsIn(runner.events(0)).length === 0) await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(waitsIn(runner.events(0)), [["battery", LOW, null]]);
+  const before = startedIn(runner);
+  assert.deepEqual(before.filter((id) => id.startsWith("build")).sort(), ["build:cli-notes:1", "build:service-notes:1"]);
+  assert.deepEqual(runner.snapshot().tasks.map((t) => t.status), ["merged", "merged", "building"]);
+  // A little more is not enough, because the next agent would stop the work again soon.
+  Object.assign(power, { percent: 24 });
+  await new Promise((done) => setTimeout(done, 40));
+  assert.deepEqual(startedIn(runner), before);
+  Object.assign(power, { isOnPower: true });
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+  assert.deepEqual(runner.snapshot().tasks.map((t) => t.attempts), [1, 1, 1]);
+});
+
+test("a battery that is 5 points above the setting is enough, and the setting is read each time", async () => {
+  const { power, computer } = computerIn({ percent: 40, isOnPower: false });
+  const m = memory({ ports: () => ({ computer }) });
+  let low = 50;
+  const runner = runnerFor(m, { readyDelaysMs: [5] }, async () => low);
+  await runner.start();
+  await runner.send(request);
+  while (waitsIn(runner.events(0)).length === 0) await new Promise((done) => setTimeout(done, 5));
+  assert.equal(m.requests.length, 0);
+  low = 35;
+  await runner.idle();
+  assert.deepEqual(m.requests.map((r) => r.id), ["shape:1:1:r1"]);
+  assert.deepEqual(power, { percent: 40, isOnPower: false });
+});
+
+test("a session that waited for the battery is still continued", async () => {
+  const { power, computer } = computerIn({ percent: 80, isOnPower: false });
+  let lost = 0;
+  const m = memory({
+    ports: () => ({ computer }),
+    // The network is lost once, and then the battery is low.
+    answer: (r, message) => { if (r.id !== "plan:1") return answers()(r, message); lost += 1; Object.assign(power, { percent: 12 }); return lostNetwork; },
+  });
+  const runner = runnerFor(m, { readyDelaysMs: [5] });
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+  while (!waitsIn(runner.events(0)).some(([cause]) => cause === "battery")) await new Promise((done) => setTimeout(done, 5));
+  Object.assign(power, { isOnPower: true });
+  await runner.idle();
+  assert.deepEqual([phase(runner), lost, m.continued], ["closed", 1, ["plan:1"]]);
+});
+
+test("the Mac is kept awake only while a request works", async () => {
+  const { calls, computer } = computerIn({ percent: null, isOnPower: true });
+  const m = memory({ ports: () => ({ computer }) });
+  const runner = runnerFor(m);
+  await runner.start();
+  assert.deepEqual(calls, []);
+  await runner.send(request);
+  await runner.idle();
+  assert.deepEqual(calls, ["awake", "may sleep"]);
+  await runner.send(answer("approval:structure", "approve"));
+  await runner.idle();
+  assert.deepEqual([phase(runner), calls], ["closed", ["awake", "may sleep", "awake", "may sleep"]]);
+});
+
+test("a Mac that was kept awake may sleep when Maket stops, and is kept awake again after a start", async () => {
+  const first = computerIn({ percent: null, isOnPower: true });
+  const m = memory({ ports: () => ({ computer: first.computer }), answer: (r) => (r.id === "shape:1:1" ? "hangs" : answers()(r, null)) });
+  const runner = runnerFor(m);
+  await runner.start();
+  await runner.send(request);
+  await until(() => m.requests.length > 0);
+  await runner.stop();
+  assert.deepEqual(first.calls, ["awake", "may sleep"]);
+  const second = computerIn({ percent: null, isOnPower: true });
+  const next = runnerFor(memory({ log: m.log, ports: () => ({ computer: second.computer }) }));
+  await next.start();
+  await next.idle();
+  assert.deepEqual(second.calls, ["awake", "may sleep"]);
+});
+
+test("sleep and a new start are in the log while a request is open, and sleep does not use the time of a session", async () => {
+  let clock = Date.parse("2026-12-24T10:00:00.000Z");
+  const m = memory({ answer: (r) => (r.id === "shape:1:1" ? "hangs" : answers()(r, null)) });
+  const options = { repo: m.repo, now: () => new Date(clock), limits: { tickMs: 2, gapMs: 30_000, sessionMs: 60_000 } };
+  const runner = createRunner({ ...options, ports: m.ports });
+  await runner.start();
+  clock += 3_600_000;
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual(runner.events(0), []);
+  await runner.send(request);
+  await until(() => m.requests.length > 0);
+  clock += 3_600_000;
+  await new Promise((done) => setTimeout(done, 20));
+  const slept = { kind: "slept", from: "2026-12-24T11:00:00.000Z", until: "2026-12-24T12:00:00.000Z" };
+  assert.deepEqual(runner.events(0).at(-1)?.data, slept);
+  await runner.stop();
+  const next = createRunner({ ...options, ports: memory({ log: m.log }).ports });
+  await next.start();
+  await next.idle();
+  const kinds = next.events(m.log.length).map((e) => e.data.kind);
+  assert.deepEqual(kinds.slice(0, 2), ["maket-started", "session-ended"]);
+  await next.stop();
 });
 
 test("only a build session may write, and each session works in the right folder", async () => {

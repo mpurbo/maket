@@ -26,18 +26,23 @@ process.once("exit", () => rmSync(root, { recursive: true, force: true }));
 const gitConfig = join(root, "gitconfig");
 writeFileSync(gitConfig, "[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n");
 
-const program = (path: string, lines: string): string => {
+/** Writes a program for /bin/sh. */
+export const program = (path: string, lines: string): string => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `#!/bin/sh\n${lines}\n`);
   chmodSync(path, 0o755);
   return path;
 };
 
-// No test may start a real agent or need the internet. So these two come first in PATH: a `claude` that never works,
-// and a `curl` that reaches everything, or nothing when TEST_CURL_EXIT says so.
+// No test may start a real agent, need the internet or depend on the battery. So these come first in PATH: a `claude` that never works,
+// a `curl` that reaches everything, or nothing when TEST_CURL_EXIT says so, a computer with the battery in TEST_BATTERY, or without one,
+// and nothing that keeps it awake.
 const bin = join(root, "bin");
 program(join(bin, "claude"), "exit 1");
 program(join(bin, "curl"), 'exit "${TEST_CURL_EXIT:-0}"');
+
+program(join(bin, "pmset"), "echo \"${TEST_BATTERY:-Now drawing from 'AC Power'}\"");
+program(join(bin, "caffeinate"), "exit 0");
 
 /** What `maket` and git see. The fake sessions of the example take no time. */
 export const env = (home: string): NodeJS.ProcessEnv => ({

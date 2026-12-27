@@ -3,10 +3,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
-import type { BuildResult, Checks, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
+import type { BuildResult, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
+import type { Awake } from "./awake.ts";
 import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
 import { checkProposal, isEmpty, newBehaviours, withProposal } from "./pages.ts";
 import { buildPrompt, continueMessage, planPrompt, reviewPrompt, shapePrompt } from "./prompts.ts";
@@ -15,7 +16,7 @@ import type { Running } from "./session.ts";
 import { failureOf, verifyTask } from "./verify.ts";
 
 /** `harness` is set per role, so that another harness can review. */
-export type Ports = { harness: Record<Role, Harness>; workspace: Workspace; checks: Checks; store: Store; scanner: Scanner; notifier: Notifier };
+export type Ports = { harness: Record<Role, Harness>; workspace: Workspace; checks: Checks; store: Store; scanner: Scanner; notifier: Notifier; computer: Computer };
 export type Limits = {
   sessionMs: number;
   commandMs: number;
@@ -27,6 +28,10 @@ export type Limits = {
   afterResetMs: number;
   /** How often a wait looks at the time of day. The clock jumps when the computer sleeps. */
   clockMs: number;
+  /** How often Maket looks whether the computer was asleep. */
+  tickMs: number;
+  /** Two looks that are further apart than this mean that the computer was asleep. */
+  gapMs: number;
 };
 
 /** What an effect may use. The functions give the state at the moment of the call. */
@@ -36,6 +41,9 @@ export type Shell = {
   limits: Limits;
   now(): Date;
   running: Running;
+  awake: Awake;
+  /** Without power, no agent starts when the battery is below this level. */
+  batteryPercent(): Promise<number>;
   /** Aborted when the runner stops. */
   signal: AbortSignal;
   state(): State;
@@ -100,7 +108,21 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   return { cwd, prompt: e.role === "build" ? buildPrompt({ ...input, standIns: s.state().standIns }) : reviewPrompt({ ...input, diff: await workspace.taskDiff(e.task) }) };
 };
 
+/** After a wait for the battery, the level must be this much higher. Otherwise the next agent would make it low again soon. */
+const BATTERY_STEP = 5;
+
+/** Why no agent may start on this battery, or null. */
+const lowBattery = async (s: Shell, step = 0): Promise<string | null> => {
+  const { percent, isOnPower } = await s.ports.computer.power();
+  const lowest = await s.batteryPercent();
+  return isOnPower || percent === null || percent >= lowest + step
+    ? null
+    : `The battery is at ${percent} percent, and the computer has no power supply. Maket starts no agent below ${lowest} percent.`;
+};
+
 const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
+  const low = await lowBattery(s);
+  if (low !== null) return { effect: e.id, kind: "session-ended", outcome: "interrupted", cause: "battery", result: null, reason: low, tokens: 0 };
   const { cwd, prompt } = await prepareSession(s, e);
   const files = buildFolder(s.repo);
   const resume = e.resume === undefined ? null : { session: e.resume.session, message: continueMessage(e.resume.because) };
@@ -232,7 +254,9 @@ const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promis
     for (;;) {
       const wait = latest();
       await tell(wait);
-      const delay = wait.cause === "limit" ? limitDelayMs : readyDelaysMs[Math.min(tries, readyDelaysMs.length - 1)]!;
+      const readyDelay = readyDelaysMs[Math.min(tries, readyDelaysMs.length - 1)]!;
+      // It costs nothing to look at the battery, and somebody may have connected the power.
+      const delay = wait.cause === "limit" ? limitDelayMs : wait.cause === "battery" ? Math.min(readyDelay, clockMs) : readyDelay;
       const passed = performance.now() - began;
       const left = wait.until === null ? delay - passed
         // The end has passed already, for example while Maket was stopped. A short wait keeps a wrong time from starting one session after the other.
@@ -240,6 +264,12 @@ const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promis
           : untilReset(wait.until);
       if (!(left > 0)) break;
       await sleep(Math.min(left, clockMs), undefined, { signal: s.signal });
+    }
+    const low = await lowBattery(s, latest().cause === "battery" ? BATTERY_STEP : 0);
+    if (low !== null) {
+      // The level changes all the time. The log keeps the first one.
+      if (latest().cause !== "battery") await tell({ cause: "battery", reason: low, until: null });
+      continue;
     }
     // A check that can't be made means that the harness is not ready.
     const ready = await s.ports.harness[e.role].check().catch((error: unknown): Readiness => ({ ready: false, reason: messageOf(error), until: null }));

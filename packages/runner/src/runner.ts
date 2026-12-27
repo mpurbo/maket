@@ -1,15 +1,19 @@
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseDescription } from "@maket/description";
-import type { Command, Description, Effect, Event, EventData, Fact, Progress, Result, Snapshot } from "@maket/contracts";
+import type { Command, Description, Effect, Event, EventData, Fact, Progress, Result, RunNote, Snapshot } from "@maket/contracts";
 import { apply, decide, initial, pending, sessionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
+import { createAwake } from "./awake.ts";
 import { buildFolder } from "./build-folder.ts";
 import { carryOut } from "./effects.ts";
 import type { Limits, Ports, Shell } from "./effects.ts";
 import { newBehaviours, withProposal } from "./pages.ts";
 
-export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Partial<Limits> };
+export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Partial<Limits>;
+  /** Without power, no agent starts when the battery is below this level. It is read before each session. */
+  batteryPercent?: () => Promise<number>;
+};
 
 export type Views = { main: Result<Description>; shown: Result<Description>; required: string[] };
 
@@ -32,7 +36,8 @@ export interface Runner {
   subscribe(f: (e: Event) => void): () => void;
 }
 
-const defaults: Limits = { sessionMs: 45 * 60_000, commandMs: 10 * 60_000, readyDelaysMs: [5_000, 15_000, 60_000, 300_000], limitDelayMs: 15 * 60_000, afterResetMs: 60_000, clockMs: 60_000 };
+const defaults: Limits = { sessionMs: 45 * 60_000, commandMs: 10 * 60_000, readyDelaysMs: [5_000, 15_000, 60_000, 300_000], limitDelayMs: 15 * 60_000, afterResetMs: 60_000, clockMs: 60_000, tickMs: 1000, gapMs: 30_000 };
+const BATTERY_PERCENT = 20;
 
 /** How long stopping waits for the sessions to end. */
 const STOP_MS = 5_000;
@@ -84,8 +89,16 @@ export const createRunner = (o: Options): Runner => {
   const lastTurn = (): EventData | undefined => events.findLast(({ data: d }) =>
     d.kind === "proposal-committed" || (d.kind === "phase-changed" && (d.phase === "shaping" || d.phase === "closed")))?.data;
 
+  const isOpen = (): boolean => state.change !== null && state.phase !== "closed" && state.phase !== "stopped";
+
+  const limits = { ...defaults, ...o.limits };
+  const awake = createAwake({
+    now: () => o.now().getTime(), tickMs: limits.tickMs, gapMs: limits.gapMs,
+    onSleep: (from, until) => note({ kind: "slept", from: new Date(from).toISOString(), until: new Date(until).toISOString() }),
+  });
+
   const shell: Shell = {
-    ports, repo, limits: { ...defaults, ...o.limits }, now: o.now, running: new Set(), signal: stopping.signal,
+    ports, repo, limits, now: o.now, awake, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), running: new Set(), signal: stopping.signal,
     state: () => state,
     tell: async (p) => void await record(p),
     isOpen: () => lastTurn()?.kind === "proposal-committed",
@@ -102,9 +115,21 @@ export const createRunner = (o: Options): Runner => {
     return done;
   };
 
+  let mayRest: (() => void) | null = null;
+  /** Keeps the computer awake while something is carried out. When nothing is, the request waits for the owner or is over. */
+  const updateAwake = (): void => {
+    const isWorking = halted === null && pending(state).some((e) => e.kind !== "notify");
+    if (isWorking && mayRest === null) mayRest = ports.computer.keepAwake();
+    if (!isWorking) {
+      mayRest?.();
+      mayRest = null;
+    }
+  };
+
   const halt = (e: Error): void => {
     broken = e;
     halted = e.message;
+    updateAwake();
   };
 
   /** Stores the events, and only then lets them count. */
@@ -117,6 +142,7 @@ export const createRunner = (o: Options): Runner => {
     }
     events = [...events, ...added];
     state = added.reduce((s, e) => apply(s, e.seq, e.data), state);
+    updateAwake();
     for (const e of added) {
       for (const f of subscribers) {
         try {
@@ -158,7 +184,12 @@ export const createRunner = (o: Options): Runner => {
     active.add(followed);
   };
 
-  const record = (fact: Fact | Progress): Promise<unknown> => inTurn(async () => (halted === null ? handle(fact) : null));
+  const record = (fact: Fact | Progress | RunNote): Promise<unknown> => inTurn(async () => (halted === null ? handle(fact) : null));
+
+  /** Without an open request, nobody asks how long something took. */
+  const note = (n: RunNote): void => {
+    if (halted === null && isOpen()) track(record(n));
+  };
 
   const launch = (effect: Effect): void => track(carryOut(shell, effect).then(record));
 
@@ -176,6 +207,8 @@ export const createRunner = (o: Options): Runner => {
       if (e.kind === "run-session" && session !== null) await ports.harness[e.role].stop(session).catch(() => {});
     }));
     halted = null;
+    updateAwake();
+    note({ kind: "maket-started" });
     // The process of a session is gone. Every other effect can be carried out again.
     for (const effect of pending(state)) {
       if (effect.kind !== "run-session") launch(effect);
@@ -186,6 +219,8 @@ export const createRunner = (o: Options): Runner => {
   const stop = async (): Promise<void> => {
     halted = "Maket is stopping.";
     stopping.abort();
+    awake.stop();
+    updateAwake();
     await queue;
     // A session that has not said yet that it started is stopped when it does.
     await Promise.allSettled([...shell.running].map(async ({ session, harness }) => (session === null ? undefined : harness.stop(session))));

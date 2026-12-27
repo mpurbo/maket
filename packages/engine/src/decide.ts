@@ -325,6 +325,8 @@ export const decide = (s: State, e: EventData): Decided => {
     case "limit-set":
       return inOrder(onCommand(e), release, askForLimit)(s);
     case "viewer-looked":
+    case "slept":
+    case "maket-started":
     case "session-started":
     case "harness-waits":
     case "effect-requested":

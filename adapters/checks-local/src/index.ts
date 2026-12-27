@@ -13,6 +13,10 @@ const MAX_OUTPUT = 20_000;
 const MAX_REASON = 2_000;
 const PASSED_ON = ["PATH", "HOME", "TMPDIR", "LANG"];
 
+/** How often the clock is read, and which step of the clock means that the computer was asleep. */
+const TICK_MS = 1000;
+const GAP_MS = 30_000;
+
 type Input = Parameters<Checks["run"]>[0];
 type Ended = { exitCode: number | null; stopped: boolean; output: string };
 
@@ -30,7 +34,23 @@ const groupIsGone = async (group: number): Promise<void> => {
   for (let i = 0; i < 100 && killGroup(group); i += 1) await sleep(10);
 };
 
-const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, string>): Promise<Ended> =>
+/** Calls `end` after `ms` in which the computer was awake. Gives the function that stops the count. */
+const afterAwake = (ms: number, now: () => number, end: () => void): (() => void) => {
+  const tickMs = Math.max(10, Math.min(TICK_MS, ms / 10));
+  let [left, last] = [ms, now()];
+  const timer = setInterval(() => {
+    const at = now();
+    const step = at - last;
+    last = at;
+    left -= step > GAP_MS ? tickMs : Math.max(0, step);
+    if (left > 0) return;
+    clearInterval(timer);
+    end();
+  }, tickMs);
+  return () => clearInterval(timer);
+};
+
+const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, string>, now: () => number): Promise<Ended> =>
   new Promise((resolve) => {
     let output = "";
     let stopped = false;
@@ -40,17 +60,17 @@ const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, strin
     child.stdout.setEncoding("utf8").on("data", collect);
     child.stderr.setEncoding("utf8").on("data", collect);
 
-    const timer = setTimeout(() => {
+    const stopCount = afterAwake(timeLimitMs, now, () => {
       stopped = true;
       killGroup(child.pid!);
-    }, timeLimitMs);
+    });
     child.on("error", (e) => {
-      clearTimeout(timer);
+      stopCount();
       resolve({ exitCode: null, stopped: false, output: `The command can't be started in ${dir}: ${e.message}` });
     });
     // Not "close", because a process that is left behind keeps the output open.
     child.on("exit", (exitCode) => {
-      clearTimeout(timer);
+      stopCount();
       const closed = new Promise((done) => child.on("close", done));
       void groupIsGone(child.pid!)
         // A process that left the group can still hold the output, so the wait for it is short.
@@ -64,8 +84,8 @@ const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, strin
     });
   });
 
-/** Runs commands on this computer. A command sees only the variables in PASSED_ON, MAKET_REPORT and `env`. */
-export const createLocalChecks = (o: { env?: Record<string, string> } = {}): Checks => {
+/** Runs commands on this computer. The time limit counts by the clock `now`, without the time asleep. A command sees only the variables in PASSED_ON, MAKET_REPORT and `env`. */
+export const createLocalChecks = (o: { env?: Record<string, string>; now?: () => number } = {}): Checks => {
   /** Runs the command, and reads the report that it wrote to MAKET_REPORT. */
   const withReport = async (input: Input): Promise<Ended & { report: string }> => {
     const known = Object.fromEntries(PASSED_ON.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
@@ -73,7 +93,7 @@ export const createLocalChecks = (o: { env?: Record<string, string> } = {}): Che
     const file = join(folder, "report.xml");
     try {
       await stat(input.dir);
-      const ended = await execute(input, { ...known, ...o.env, MAKET_REPORT: file });
+      const ended = await execute(input, { ...known, ...o.env, MAKET_REPORT: file }, o.now ?? Date.now);
       return { ...ended, report: await readFile(file, "utf8").catch(() => "") };
     } catch (e) {
       return { exitCode: null, stopped: false, output: (e as Error).message, report: "" };

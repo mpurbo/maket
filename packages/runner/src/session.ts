@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { BuildResultSchema, PlanResultSchema, resultSchemas, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Cause, Harness, Outcome, Role, SessionEvent, SessionRequest } from "@maket/contracts";
+import type { Awake } from "./awake.ts";
 import { repairMessage } from "./prompts.ts";
 
 /** What a session used, and what it was not allowed to do. The fields that can be left out are there only when the harness said something about them. */
@@ -12,8 +13,8 @@ export type SessionEnd = Used & { outcome: Outcome; result: unknown; reason: str
 export type Live = { harness: Harness; session: string | null };
 /** The sessions that run now, so that they can be stopped. */
 export type Running = Set<Live>;
-/** What a session shares with the runner. No session starts after `signal` is aborted. */
-export type Sessions = { running: Running; signal: AbortSignal };
+/** What a session shares with the runner. No session starts after `signal` is aborted. `awake` counts its time. */
+export type Sessions = { running: Running; signal: AbortSignal; awake: Awake };
 /** The session to continue, and what it is told. */
 export type Resume = { session: string; message: string };
 type Started = Extract<SessionEvent, { kind: "started" }>;
@@ -46,7 +47,7 @@ const overBudget = { outcome: "interrupted", cause: "budget", result: null, reas
 type Bounds = { timeLimitMs: number; budgetUsd?: number };
 
 /** Reads the events of a session until it ends, and stops it at the time limit and at its budget. A harness may ignore the budget. */
-const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>, { timeLimitMs, budgetUsd = Infinity }: Bounds, { running, signal }: Sessions, onStart: (e: Started) => Promise<void> = async () => {}): Promise<SessionEnd & { session: string | null }> => {
+const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>, { timeLimitMs, budgetUsd = Infinity }: Bounds, { running, signal, awake }: Sessions, onStart: (e: Started) => Promise<void> = async () => {}): Promise<SessionEnd & { session: string | null }> => {
   signal.throwIfAborted();
   const live: Live = { harness, session: null };
   let used: Used = { tokens: 0 };
@@ -84,7 +85,7 @@ const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>
     return { outcome: "failed", result: null, reason: "The agent ended and did not say how." };
   };
   const untilLate = async (): Promise<Omit<SessionEnd, keyof Used>> => {
-    await wait(timeLimitMs);
+    await awake.wait(timeLimitMs, timers.signal);
     isLate = true;
     if (live.session !== null) await harness.stop(live.session);
     await wait(GRACE_MS);

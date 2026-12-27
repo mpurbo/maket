@@ -144,7 +144,15 @@ export type Decision = z.infer<typeof DecisionSchema>;
 
 export const ViewerLookedSchema = z.strictObject({ kind: z.literal("viewer-looked"), by: z.string() });
 
-export const EventDataSchema = z.discriminatedUnion("kind", [CommandSchema, FactSchema, ProgressSchema, DecisionSchema, ViewerLookedSchema]);
+/** What happened to the computer or to Maket itself while a request was open. It leads to no decision. */
+export const RunNoteSchema = z.discriminatedUnion("kind", [
+  /** The computer was asleep between these times. */
+  z.strictObject({ kind: z.literal("slept"), from: z.iso.datetime(), until: z.iso.datetime() }),
+  z.strictObject({ kind: z.literal("maket-started") }),
+]);
+export type RunNote = z.infer<typeof RunNoteSchema>;
+
+export const EventDataSchema = z.discriminatedUnion("kind", [CommandSchema, FactSchema, ProgressSchema, DecisionSchema, ViewerLookedSchema, RunNoteSchema]);
 export type EventData = z.infer<typeof EventDataSchema>;
 
 /** `cause` is the `seq` of the event that led to this one. A command has none. */

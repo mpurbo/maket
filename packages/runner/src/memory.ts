@@ -104,6 +104,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
     ports: {
       harness: { shape: harness, plan: harness, build: harness, review: harness },
       store: { append: async (events) => void log.push(...events), read: async () => [...log] },
+      computer: { power: async () => ({ percent: null, isOnPower: true }), keepAwake: () => () => {} },
       scanner: { scan: async () => ({ imports: [], notChecked: [] }) },
       notifier: { notify: async (text) => void notifications.push(text) },
       checks: {
@@ -144,9 +145,12 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
 };
 
 /** A runner with these ports. Its clock moves one second with each event that comes in. */
-export const runnerFor = (m: Memory, limits: Options["limits"] = {}): Runner => {
+export const runnerFor = (m: Memory, limits: Options["limits"] = {}, batteryPercent: () => Promise<number> = async () => 20): Runner => {
   let clock = Date.parse("2026-12-24T10:00:00.000Z");
-  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), limits: { readyDelaysMs: [0], afterResetMs: 0, ...limits } });
+  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), batteryPercent,
+    // Many events in one second look like sleep to this clock.
+    limits: { readyDelaysMs: [0], afterResetMs: 0, gapMs: Infinity, ...limits },
+  });
 };
 
 const recorded = (file: string): Event[] =>

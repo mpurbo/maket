@@ -109,3 +109,11 @@ export interface Scanner {
 export interface Notifier {
   notify(text: string): Promise<void>;
 }
+
+/** The computer on which Maket runs. */
+export interface Computer {
+  /** `percent` is null when there is no battery. */
+  power(): Promise<{ percent: number | null; isOnPower: boolean }>;
+  /** Keeps the computer awake while it has power. Gives the function that ends it. */
+  keepAwake(): () => void;
+}
