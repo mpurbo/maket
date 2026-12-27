@@ -284,6 +284,8 @@ export const apply = (s: State, seq: number, e: EventData): State => {
       return { ...idle, lookedAt: seq };
     case "effect-requested":
       return { ...idle, pending: [...s.pending, e.request] };
+    case "session-started":
+    case "harness-waits":
     case "command-refused":
       return idle;
     case "phase-changed":

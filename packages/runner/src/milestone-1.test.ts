@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decide, memory, milestone1Log, runnerFor } from "./memory.ts";
+import { decide, memory, milestone1bLog, milestone1Log, runnerFor } from "./memory.ts";
 
-// Logs that milestone 1 wrote. They must stay readable, and a run that waits must be able to continue.
+// Logs that milestones 1 and 1b wrote. They must stay readable, and a run that waits must be able to continue.
 
 test("the recorded logs of milestone 1 open", async () => {
   for (const [name, phase, answers] of [["complete", "closed", null], ["waiting", "waiting-for-owner", [null, null]], ["one-answer", "waiting-for-owner", ["In memory for now", null]]] as const) {
@@ -35,5 +35,21 @@ test("a waiting run of milestone 1 continues after one decision, which replaces 
     assert.deepEqual(await runner.send(decide(1, { request, answers: { storage: "In memory for now" }, verdict: "approved" })), { ok: true }, name);
     await runner.idle();
     assert.equal(runner.snapshot().change?.phase, "closed", name);
+  }
+});
+
+test("the recorded logs of milestone 1b open, and the unfinished ones can be completed", async () => {
+  for (const name of ["complete", "waiting", "building"] as const) {
+    const log = milestone1bLog(name);
+    const runner = runnerFor(memory({ log }));
+    await runner.start();
+    await runner.idle();
+    if (name === "waiting") {
+      const { change, proposal } = runner.snapshot();
+      await runner.send(decide(proposal!.number, { request: change!.id, answers: { storage: "In memory" }, verdict: "approved" }));
+      await runner.idle();
+    }
+    assert.equal(runner.snapshot().change?.phase, "closed", name);
+    await runner.stop();
   }
 });

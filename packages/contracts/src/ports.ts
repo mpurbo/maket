@@ -1,13 +1,13 @@
 import { z } from "zod";
 import type { Files, PartPage, Problem } from "./description.ts";
 import type { Event } from "./events.ts";
-import { OutcomeSchema, RoleSchema } from "./sessions.ts";
+import { CauseSchema, OutcomeSchema, RoleSchema } from "./sessions.ts";
 
 export const CapabilitiesSchema = z.strictObject({ schema: z.boolean(), sandbox: z.boolean(), limits: z.boolean(), cost: z.boolean(), resume: z.boolean() });
 export type Capabilities = z.infer<typeof CapabilitiesSchema>;
 
 export const ReadinessSchema = z.discriminatedUnion("ready", [
-  z.strictObject({ ready: z.literal(true) }),
+  z.strictObject({ ready: z.literal(true), signInEndsAt: z.string().exactOptional() }),
   z.strictObject({ ready: z.literal(false), reason: z.string(), until: z.string().nullable() }),
 ]);
 export type Readiness = z.infer<typeof ReadinessSchema>;
@@ -22,16 +22,24 @@ export const SessionRequestSchema = z.strictObject({
   resultSchema: z.unknown(),
   canWrite: z.boolean(),
   timeLimitMs: z.number(),
+  /** The most that this start of the session may cost. */
+  budgetUsd: z.number().exactOptional(),
+  /** The span that the spans of the harness belong to, in the form of the header `traceparent`. */
+  traceParent: z.string().exactOptional(),
 });
 export type SessionRequest = z.infer<typeof SessionRequestSchema>;
 
+/** `command` opens the session for a person. `costUsd` and `tokens` count only this start of the session, also when it continues an earlier one. */
 export const SessionEventSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("started"), session: z.string() }),
+  z.strictObject({ kind: z.literal("started"), session: z.string(), command: z.string().exactOptional() }),
   z.strictObject({ kind: z.literal("activity"), summary: z.string() }),
   z.strictObject({ kind: z.literal("usage"), tokens: z.number(), costUsd: z.number().exactOptional() }),
   z.strictObject({ kind: z.literal("limited"), until: z.string().exactOptional() }),
   z.strictObject({ kind: z.literal("denied"), action: z.string() }),
-  z.strictObject({ kind: z.literal("ended"), outcome: OutcomeSchema, result: z.unknown().exactOptional(), reason: z.string().exactOptional() }),
+  z.strictObject({
+    kind: z.literal("ended"), outcome: OutcomeSchema, result: z.unknown().exactOptional(), reason: z.string().exactOptional(),
+    cause: CauseSchema.exactOptional(), until: z.string().exactOptional(),
+  }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEventSchema>;
 
@@ -39,7 +47,8 @@ export interface Harness {
   describe(): Capabilities;
   check(): Promise<Readiness>;
   run(request: SessionRequest): AsyncIterable<SessionEvent>;
-  resume(session: string, message: string): AsyncIterable<SessionEvent>;
+  /** Continues a session, also one that another process started. `request` is the one that started it. */
+  resume(request: SessionRequest, session: string, message: string): AsyncIterable<SessionEvent>;
   stop(session: string): Promise<void>;
 }
 

@@ -48,6 +48,19 @@ export const harnessConformance = (
     assert.ok(events.some((e) => e.kind === "usage"));
   });
 
+  test(`harness ${name}: a session that is continued ends with a result that matches the schema`, async () => {
+    const { harness, request } = await make("finishes");
+    const { events } = await play(harness.run(request));
+    const [started] = events;
+    assert.ok(started?.kind === "started");
+    // Maket may have started again since then, so another harness must be able to continue the session.
+    const { harness: later } = await make("finishes");
+    const { end } = await play(later.resume(request, started.session, "Return the result again."));
+    assert.equal(end.outcome, "finished", end.reason);
+    const matches = new Ajv2020({ strict: false }).compile(request.resultSchema as object);
+    assert.ok(matches(end.result), JSON.stringify(matches.errors));
+  });
+
   test(`harness ${name}: a session that fails says why`, async () => {
     const { harness, request } = await make("fails");
     const { end } = await play(harness.run(request));

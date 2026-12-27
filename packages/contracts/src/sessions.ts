@@ -5,9 +5,20 @@ import { StandInSchema, TaskSchema } from "./tasks.ts";
 export const RoleSchema = z.enum(["shape", "plan", "build", "review"]);
 export type Role = z.infer<typeof RoleSchema>;
 
-/** `interrupted` means that the network was lost, the Mac slept or the engine restarted. */
+/** `interrupted` means that something stopped the agent that is not its fault. `Cause` says what. */
 export const OutcomeSchema = z.enum(["finished", "failed", "stopped", "interrupted"]);
 export type Outcome = z.infer<typeof OutcomeSchema>;
+
+/**
+ * Why a session was interrupted. None of these is a failed attempt.
+ * `harness`: the program can't start, crashed, or nobody is signed in. `lost`: the session can't be continued.
+ */
+export const CauseSchema = z.enum(["network", "limit", "budget", "battery", "restart", "harness", "lost"]);
+export type Cause = z.infer<typeof CauseSchema>;
+
+/** Something that an agent needs and does not have, such as a program. */
+export const MissingSchema = z.strictObject({ what: z.string(), why: z.string() });
+export type Missing = z.infer<typeof MissingSchema>;
 
 /** `effects` says for each option, in the same order, what the person gets or loses. Logs of milestone 1 have none. */
 export const QuestionSchema = z.strictObject({
@@ -30,6 +41,8 @@ export const BuildResultSchema = z.strictObject({
   standIns: z.array(StandInSchema),
   /** The ids of the temporary solutions that the task made unnecessary. */
   replaced: z.array(z.string()).exactOptional(),
+  /** The agent can't continue without these. */
+  missing: z.array(MissingSchema).exactOptional(),
 });
 export type BuildResult = z.infer<typeof BuildResultSchema>;
 

@@ -66,14 +66,28 @@ test("two review sessions with the same task and attempt use the same step", asy
 
 test("a session that is resumed gives the same answer again", async () => {
   const harness = createFakeHarness([step]);
-  const started = (await play(harness.run(request())))[0];
+  const r = request();
+  const started = (await play(harness.run(r)))[0];
   assert.ok(started?.kind === "started");
-  assert.deepEqual((await play(harness.resume(started.session, "Repair"))).at(-1), { kind: "ended", outcome: "finished", result });
+  assert.deepEqual((await play(harness.resume(r, started.session, "Repair"))).at(-1), { kind: "ended", outcome: "finished", result });
 });
 
-test("a session that is not known can't be resumed", async () => {
-  const end = (await play(createFakeHarness([step]).resume("nobody", "Repair"))).at(-1);
-  assert.ok(end?.kind === "ended" && end.outcome === "failed");
+test("a step that counts once is played once", async () => {
+  const harness = createFakeHarness([{ ...step, once: true, outcome: "failed", reason: "It crashed" }, step]);
+  const outcomes = [];
+  for (const events of [harness.run(request()), harness.run(request())]) outcomes.push((await play(events)).at(-1));
+  assert.deepEqual(outcomes, [{ kind: "ended", outcome: "failed", reason: "It crashed" }, { kind: "ended", outcome: "finished", result }]);
+});
+
+test("an interrupted step says why and until when, and the session can continue", async () => {
+  const until = "2026-12-27T15:00:00.000Z";
+  const harness = createFakeHarness([{ ...step, once: true, outcome: "interrupted", reason: "The limit is reached", cause: "limit", until }, step]);
+  const r = request();
+  const first = await play(harness.run(r));
+  assert.deepEqual(first.at(-1), { kind: "ended", outcome: "interrupted", reason: "The limit is reached", cause: "limit", until });
+  assert.ok(first[0]?.kind === "started");
+  const second = await play(harness.resume(r, first[0].session, "Continue"));
+  assert.deepEqual([second[0], second.at(-1)], [first[0], { kind: "ended", outcome: "finished", result }]);
 });
 
 test("a step can depend on the prompt, and the first step that fits is played", async () => {

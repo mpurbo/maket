@@ -246,6 +246,8 @@ export const decide = (s: State, e: EventData): Decided => {
     case "decision-sent":
       return onCommand(e)(s);
     case "viewer-looked":
+    case "session-started":
+    case "harness-waits":
     case "effect-requested":
     case "command-refused":
     case "phase-changed":

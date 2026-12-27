@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { itemsBeforeRun, standInItem } from "@maket/attention";
-import type { Command, Event, EventData, Fact, Harness, ShapeResult } from "@maket/contracts";
+import type { Command, Event, EventData, Fact, Harness, SessionEvent, ShapeResult } from "@maket/contracts";
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
 import { notesFiles } from "../../description/src/fixture.ts";
@@ -169,6 +169,44 @@ test("a second result that does not match the schema is a failed session", async
   assert.deepEqual([fact.outcome, fact.result, m.resumed.length], ["failed", null, 1]);
   assert.match(fact.reason!, /tasks/);
   assert.ok(requested(runner.events(0)).includes("plan:2"));
+});
+
+/** A harness whose sessions of the plan give these events, one list for each start. */
+const planHarness = (...starts: SessionEvent[][]): ReturnType<typeof memory> => memory({
+  ports: ({ ports: { harness } }) => {
+    const next = async function* (): AsyncIterable<SessionEvent> {
+      yield { kind: "started", session: "s-1" };
+      yield* starts.shift()!;
+    };
+    return { harness: { ...harness, plan: { ...harness.plan, run: next, resume: next } } };
+  },
+});
+const usage = (tokens: number, costUsd?: number): SessionEvent => ({ kind: "usage", tokens, ...(costUsd === undefined ? {} : { costUsd }) });
+const finished = (result: unknown): SessionEvent => ({ kind: "ended", outcome: "finished", result });
+
+test("the end of a session says why it was interrupted, until when, what it cost and what was refused", async () => {
+  const until = "2026-12-24T09:00:00.000Z";
+  const many = Array.from({ length: 30 }, (_, i): SessionEvent => ({ kind: "denied", action: `Write /etc/${i % 25}` }));
+  const m = planHarness(
+    [usage(5, 0.25), usage(6), usage(7, 0.5), ...many, { kind: "ended", outcome: "interrupted", reason: "The limit is reached", cause: "limit", until }],
+    [usage(1), finished(planned)],
+  );
+  const runner = await complete(m);
+  const [first, second] = runner.events(0).map((e) => e.data).filter((d) => d.kind === "session-ended" && d.effect.startsWith("plan:1"));
+  assert.deepEqual(first, {
+    kind: "session-ended", effect: "plan:1", outcome: "interrupted", result: null, reason: "The limit is reached", tokens: 18, cause: "limit", until, costUsd: 0.75,
+    denied: Array.from({ length: 20 }, (_, i) => `Write /etc/${i}`),
+  });
+  assert.ok(second?.kind === "session-ended");
+  assert.deepEqual(["cause", "until", "costUsd", "denied"].filter((k) => k in second), []);
+});
+
+test("a repair adds its cost and what was refused to those of the session", async () => {
+  const denied = (action: string): SessionEvent => ({ kind: "denied", action });
+  const runner = await complete(planHarness([usage(1, 0.25), denied("a"), finished({ task: [] })], [usage(2, 0.5), denied("a"), denied("b"), finished(planned)]));
+  const end = factOf(runner.events(0), "plan:1");
+  assert.ok(end.kind === "session-ended");
+  assert.deepEqual([end.outcome, end.tokens, end.costUsd, end.denied], ["finished", 3, 0.75, ["a", "b"]]);
 });
 
 test("a session that runs longer than its limit is stopped", async () => {

@@ -62,6 +62,8 @@ export const trace = (events: Event[], task: string): TraceLine[] => {
         ? add(requestText(request, seen.attempts + 1), 0, seen.attempts + 1)
         : add(requestText(request, seen.attempts), depth);
     }
+    // The history of a task shows how an effect ended.
+    if (data.kind === "session-started" || data.kind === "harness-waits") return seen;
     // The cause of a fact is the request of its effect.
     if ("effect" in data) return above === undefined ? seen : add(factText(data), depth);
     if (data.kind === "item-queued") return above === undefined ? seen : add(itemText(data.item, standIns), depth);

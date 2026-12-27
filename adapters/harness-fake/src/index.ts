@@ -1,11 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Harness, Outcome, Role, SessionEvent, SessionRequest } from "@maket/contracts";
+import type { Cause, Harness, Outcome, Role, SessionEvent, SessionRequest } from "@maket/contracts";
 
 /**
  * What one session does: it waits, writes its files and ends. `outcome` is "finished" when it is left out.
- * A step with `when` fits only when the prompt contains this text. The first step that fits is played.
+ * A step with `when` fits only when the prompt contains this text. A step with `once` no longer fits after it was played.
+ * The first step that fits is played. `cause` and `until` say why the session was interrupted, and until when.
  */
 export type FakeStep = {
   role: Role;
@@ -16,6 +17,9 @@ export type FakeStep = {
   result?: unknown;
   outcome?: Outcome;
   reason?: string;
+  cause?: Cause;
+  until?: string;
+  once?: boolean;
   tokens?: number;
   delayMs?: number;
 };
@@ -36,22 +40,26 @@ const end = (outcome: Outcome, reason: string): SessionEvent => ({ kind: "ended"
 
 /** A harness that plays prepared steps in place of a real agent. */
 export const createFakeHarness = (steps: FakeStep[]): Harness => {
-  const requests = new Map<string, SessionRequest>();
+  const played = new Set<FakeStep>();
   const running = new Map<string, AbortController>();
 
   const lastEvent = (step: FakeStep): SessionEvent => {
     const outcome = step.outcome ?? "finished";
     return outcome === "finished"
       ? { kind: "ended", outcome, ...("result" in step ? { result: step.result } : {}) }
-      : end(outcome, step.reason ?? "The script gives no reason.");
+      : {
+        kind: "ended", outcome, reason: step.reason ?? "The script gives no reason.",
+        ...(step.cause === undefined ? {} : { cause: step.cause }), ...(step.until === undefined ? {} : { until: step.until }),
+      };
   };
 
   const work = async function* (request: SessionRequest, signal: AbortSignal): AsyncIterable<SessionEvent> {
     const { role, task, attempt } = request;
-    const step = steps.find((s) => s.role === role && s.task === task && s.attempt === attempt && request.prompt.includes(s.when ?? ""));
+    const step = steps.find((s) => s.role === role && s.task === task && s.attempt === attempt && request.prompt.includes(s.when ?? "") && !(s.once === true && played.has(s)));
     if (step === undefined) {
       return yield end("failed", `The script has no step for: ${ROLES[role]}${task === null ? "" : ` of the task ${task}`}, attempt ${attempt}.`);
     }
+    played.add(step);
     // Stopping the session ends the wait early.
     await sleep(step.delayMs ?? 0, undefined, { signal }).catch(() => {});
     if (signal.aborted) return yield end("stopped", "The session was stopped.");
@@ -71,13 +79,12 @@ export const createFakeHarness = (steps: FakeStep[]): Harness => {
     yield signal.aborted ? end("stopped", "The session was stopped.") : lastEvent(step);
   };
 
-  const play = async function* (session: string, request: SessionRequest | undefined): AsyncIterable<SessionEvent> {
+  const play = async function* (session: string, request: SessionRequest): AsyncIterable<SessionEvent> {
     const controller = new AbortController();
     running.set(session, controller);
     try {
       yield { kind: "started", session };
-      if (request === undefined) yield end("failed", `There is no session ${session}.`);
-      else yield* work(request, controller.signal);
+      yield* work(request, controller.signal);
     } finally {
       running.delete(session);
     }
@@ -86,12 +93,9 @@ export const createFakeHarness = (steps: FakeStep[]): Harness => {
   return {
     describe: () => ({ schema: false, sandbox: false, limits: false, cost: false, resume: true }),
     check: async () => ({ ready: true }),
-    run: (request) => {
-      const session = `fake:${request.id}`;
-      requests.set(session, request);
-      return play(session, request);
-    },
-    resume: (session) => play(session, requests.get(session)),
+    run: (request) => play(`fake:${request.id}`, request),
+    // The script has no memory, so a continued session plays the step that fits its request now.
+    resume: (request, session) => play(session, request),
     stop: async (session) => running.get(session)?.abort(),
   };
 };

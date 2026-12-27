@@ -56,7 +56,10 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
   const resumed: string[] = [];
   const notifications: string[] = [];
   const log = [...(o.log ?? [])];
-  const state: { main: Files; change: Files } = { main: o.main ?? {}, change: {} };
+  // A log that names a saved proposal belongs to a change that has these pages already.
+  const saved = log.findLast(({ data: d }) => d.kind === "effect-requested" && d.request.kind === "commit-proposal")?.data;
+  const pages = saved?.kind === "effect-requested" && saved.request.kind === "commit-proposal" ? saved.request.result.files : [];
+  const state: { main: Files; change: Files } = { main: o.main ?? {}, change: Object.fromEntries(pages.map((f) => [f.path, f.text])) };
   const answer = o.answer ?? answers();
   const called = <T>(name: string, value: T): T => {
     calls.push(name);
@@ -80,9 +83,9 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
       requests.push(r);
       return session(r, null);
     },
-    resume: (id, message) => {
+    resume: (r, _, message) => {
       resumed.push(message);
-      return session(requests.findLast((r) => r.id === id)!, message);
+      return session(r, message);
     },
     stop: async (id) => stopped.get(id)?.(),
   };
@@ -140,9 +143,14 @@ export const runnerFor = (m: Memory, limits: Options["limits"] = {}): Runner => 
   return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), limits: { readyDelaysMs: [0], ...limits } });
 };
 
+const recorded = (file: string): Event[] =>
+  readFileSync(new URL(`./logs/${file}.jsonl`, import.meta.url), "utf8").trimEnd().split("\n").map((line) => EventSchema.parse(JSON.parse(line)));
+
 /** The log of a run of the example, recorded with milestone 1: complete, before any answer, or after the first of two answers. */
-export const milestone1Log = (name: "complete" | "waiting" | "one-answer"): Event[] =>
-  readFileSync(new URL(`./logs/milestone-1-${name}.jsonl`, import.meta.url), "utf8").trimEnd().split("\n").map((line) => EventSchema.parse(JSON.parse(line)));
+export const milestone1Log = (name: "complete" | "waiting" | "one-answer"): Event[] => recorded(`milestone-1-${name}`);
+
+/** The log of a run of the example, recorded with milestone 1b: complete, before the decision, or killed while two tasks were built. */
+export const milestone1bLog = (name: "complete" | "waiting" | "building"): Event[] => recorded(`milestone-1b-${name}`);
 
 /** The owner's decision about a proposal. What is left out is empty. */
 export const decide = (proposal: number, o: { request?: string; answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>

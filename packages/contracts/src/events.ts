@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ProblemSchema, StructuralChangeSchema } from "./description.ts";
-import { BuildResultSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema } from "./sessions.ts";
+import { BuildResultSchema, CauseSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema } from "./sessions.ts";
 import { StandInSchema, TaskSchema, VerifyReportSchema } from "./tasks.ts";
 
 export const PhaseSchema = z.enum(["shaping", "waiting-for-owner", "planning", "building", "closing", "closed", "stopped"]);
@@ -63,7 +63,12 @@ const effect = z.string();
 
 /** What happened when an effect was carried out. `effect` is the id of that effect. */
 export const FactSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ effect, kind: z.literal("session-ended"), outcome: OutcomeSchema, result: z.unknown(), reason: z.string().nullable(), tokens: z.number() }),
+  z.strictObject({
+    effect, kind: z.literal("session-ended"), outcome: OutcomeSchema, result: z.unknown(), reason: z.string().nullable(), tokens: z.number(),
+    cause: CauseSchema.exactOptional(), until: z.string().exactOptional(), costUsd: z.number().exactOptional(),
+    /** What the agent wanted to do and was not allowed to. */
+    denied: z.array(z.string()).exactOptional(),
+  }),
   z.strictObject({ effect, kind: z.literal("proposal-checked"), problems: z.array(ProblemSchema), changes: z.array(StructuralChangeSchema), items: z.array(NewItemSchema) }),
   z.strictObject({ effect, kind: z.literal("proposal-committed"), commit: z.string(), behaviours: z.array(z.string()) }),
   z.strictObject({ effect, kind: z.literal("plan-checked"), problems: z.array(ProblemSchema), tasks: z.array(TaskSchema) }),
@@ -79,18 +84,30 @@ export const FactSchema = z.discriminatedUnion("kind", [
 ]);
 export type Fact = z.infer<typeof FactSchema>;
 
+/** What is known about an effect before it has ended. It does not answer the effect. */
+export const ProgressSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ effect, kind: z.literal("session-started"), session: z.string(), command: z.string().exactOptional() }),
+  z.strictObject({ effect, kind: z.literal("harness-waits"), cause: CauseSchema, reason: z.string(), until: z.string().nullable() }),
+]);
+export type Progress = z.infer<typeof ProgressSchema>;
+
 const id = z.string();
 
 /** What the engine asks the runner to do. */
 export const EffectSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ id, kind: z.literal("run-session"), role: RoleSchema, task: z.string().nullable(), attempt: z.int(), notes: z.array(z.string()) }),
+  z.strictObject({
+    id, kind: z.literal("run-session"), role: RoleSchema, task: z.string().nullable(), attempt: z.int(), notes: z.array(z.string()),
+    /** The session to continue, and why it stopped. Without it, a new session starts. */
+    resume: z.strictObject({ session: z.string(), because: z.enum(["interrupted", "missing"]) }).exactOptional(),
+    budgetUsd: z.number().exactOptional(),
+  }),
   z.strictObject({ id, kind: z.literal("check-proposal"), result: ShapeResultSchema }),
   z.strictObject({ id, kind: z.literal("commit-proposal"), result: ShapeResultSchema }),
   z.strictObject({ id, kind: z.literal("check-plan"), result: PlanResultSchema }),
   z.strictObject({ id, kind: z.enum(["prepare-task", "merge-task"]), task: z.string() }),
   z.strictObject({ id, kind: z.literal("verify-task"), task: z.string(), result: BuildResultSchema }),
   z.strictObject({ id, kind: z.literal("close-change") }),
-  z.strictObject({ id, kind: z.literal("wait-for-harness"), role: RoleSchema }),
+  z.strictObject({ id, kind: z.literal("wait-for-harness"), role: RoleSchema, cause: CauseSchema.exactOptional(), until: z.string().exactOptional() }),
   z.strictObject({ id, kind: z.literal("notify"), text: z.string() }),
 ]);
 export type Effect = z.infer<typeof EffectSchema>;
@@ -113,7 +130,7 @@ export type Decision = z.infer<typeof DecisionSchema>;
 
 export const ViewerLookedSchema = z.strictObject({ kind: z.literal("viewer-looked"), by: z.string() });
 
-export const EventDataSchema = z.discriminatedUnion("kind", [CommandSchema, FactSchema, DecisionSchema, ViewerLookedSchema]);
+export const EventDataSchema = z.discriminatedUnion("kind", [CommandSchema, FactSchema, ProgressSchema, DecisionSchema, ViewerLookedSchema]);
 export type EventData = z.infer<typeof EventDataSchema>;
 
 /** `cause` is the `seq` of the event that led to this one. A command has none. */
