@@ -303,6 +303,17 @@ A milestone has seven steps. Parts 6b to 12 say only what is different for each 
 1 plan  ->  2 you review the plan  ->  3 build  ->  4 you try it  ->  5 write feedback  ->  6 merge  ->  7 update the Maket account
 ```
 
+**Which account for which step.** Maket is always changed in your own account. From milestone 2 on, it is tried in the Maket account, because it then starts real agents.
+
+| Step | Account | Folder |
+|---|---|---|
+| 1 plan, 2 review, 3 build | Own account | `~/git/maket` |
+| 4 try it | Maket account, with the branch of the milestone. You open the Build Dashboard in your own account | `~/maket` |
+| 5 feedback, 6 merge | Own account | `~/git/maket` |
+| 7 update | Maket account, back to `main` | `~/maket` |
+
+If you use one account, you still need both folders. A session that changes Maket then never changes the Maket that is running.
+
 ### Step 1: Plan
 
 Start a session with the command of part 2. Paste this, with the right numbers:
@@ -369,6 +380,16 @@ The table "If a session stops early" in part 2 applies here too.
 
 Each part below says what to try and what must be true. Do it yourself. A session that says "it works" is not enough.
 
+**Try it before you merge.** From milestone 2 on, get the branch in the Maket account first. Part 7.3 describes this for milestone 2, with the steps that you need only once. For a later milestone:
+
+```bash
+cd ~/maket
+git fetch && git switch milestone-<number> && git pull
+pnpm install --frozen-lockfile
+```
+
+Do this only when no request is active in any project.
+
 ### Step 5: Write feedback
 
 Write `docs/feedback/milestone-<number>.md` with the four questions of part 3. Then answer the new questions in `docs/open-points.md`, as in part 4. The next planning session reads both files.
@@ -377,7 +398,7 @@ Then choose:
 
 | What you found | What to do |
 |---|---|
-| A small defect | Ask a session to fix it on the same branch, with a test that fails first |
+| A small defect | Ask a session to fix it on the same branch, with a test that fails first. From milestone 2 on, 7.5 shows how to give it the run data. Then get the branch again in the Maket account |
 | A wish | Write it in `docs/open-points.md`. The next plan must answer it |
 | You are lost, or the structure is wrong | Stop. Start a session and discuss the design before anything else is built |
 
@@ -387,9 +408,15 @@ Use the commands of part 4 with the new branch name. Then check that the Actions
 
 ### Step 7: Update the Maket account
 
-From milestone 2 on, Maket runs in the separate account, from its own clone. If you use one account, make a second clone for this, so that a session that changes Maket never changes the Maket that is running. The repository is public, so the clone needs no sign-in: `git clone https://github.com/mpurbo/maket.git`.
+After the merge, the Maket account goes back to `main`. Stop Maket there, and run:
 
-**Update only when no request is active in any project.** Stop Maket, run `git pull` and `pnpm install --frozen-lockfile`, and start it again. An update in the middle of a request can stop that request.
+```bash
+cd ~/maket
+git switch main && git pull
+pnpm install --frozen-lockfile
+```
+
+Then start it again. **Update only when no request is active in any project.** An update in the middle of a request can stop that request.
 
 ### Requirements that no milestone names yet
 
@@ -468,9 +495,27 @@ Then write `docs/feedback/milestone-1b.md`, and finish with part 6, steps 5 and 
 
 ## Part 7: Milestone 2, with the real Claude Code
 
-**Before you plan:** parts 4, 5 and 6b are finished, and `docs/feedback/account-tests.md` exists. If you use one account, the file says only that.
+**In one sentence:** Claude builds milestone 2 in your own account, as before. Then you try it in the Maket account, before you merge it.
 
-**Plan it** with step 1 of part 6 and this text:
+| | Where | What you do |
+|---|---|---|
+| 7.1 | Own account | Plan |
+| 7.2 | Own account | Build |
+| 7.3 | Maket account | Get the new version and start it |
+| 7.4 | Both | Try it |
+| 7.5 | Both | When something fails |
+| 7.6 | Both | Feedback, merge, update |
+
+**Before you start:** parts 4, 5 and 6b are finished and merged, and `docs/feedback/account-tests.md` exists. If you use one account, the file says only that.
+
+### 7.1 Plan it (own account)
+
+```bash
+cd ~/git/maket
+git switch main && git pull
+```
+
+Start a session with the command of part 2, and paste:
 
 ```text
 Plan milestone 2 of Maket. Follow part 6, step 1, and part 7 of RUNBOOK.md.
@@ -483,19 +528,116 @@ Plan milestone 2 of Maket. Follow part 6, step 1, and part 7 of RUNBOOK.md.
 - Lost network, sleep, and usage limits. None of them counts as a failed attempt.
 - The steps to install and start Maket, written in `README.md` for both choices: a separate account, and your own account. The warning stays before the first command that starts an agent.
 - Nothing in Maket that needs a second account. The shared folder is a setting.
-- One real run of the example project `notes`, without the script, and with a limit on spending.
+- A limit on spending for each request, which the owner can set.
+- Every remark in `docs/feedback/milestone-1b.md`.
 
-**Try it in the Maket account.** Open the Build Dashboard from your own account.
+**Who starts a real agent:** a building session may give Claude Code small tasks in an empty folder, to test facts and the adapter. The plan states the most that this may spend. A building session does not run the whole example with the real agent. The owner does that in 7.4, in the Maket account.
 
-| Do this | It must be true |
-|---|---|
-| Run the example with the real Claude Code | The request is complete, and you only used the browser in your own account |
-| While a task is being built, turn off Wi-Fi for 10 minutes | The Build Dashboard says why it waits. It continues by itself, and no attempt is counted as failed |
-| Close the lid for 10 minutes | The same |
-| Stop Maket with Ctrl+C and start it again | It continues, and no task is merged twice |
-| Compare the code outside the adapter's folder with milestone 1 | Nothing there knows about Claude Code. Ask a session to prove it. This is test S7 |
+Review the plan with part 6, step 2.
+
+### 7.2 Build it (own account)
+
+Use part 6, step 3, for each session of the plan. **Do not merge yet.** The commands after each session push the branch `milestone-2` to GitHub. The Maket account gets it from there.
+
+### 7.3 Get the new version (Maket account)
+
+Switch to the Maket account. **The first time only,** set the name for commits and copy the repository. It is public, so you need no sign-in:
+
+```bash
+git config --global user.name "<your name>"
+git config --global user.email "<your personal address>"
+git clone https://github.com/mpurbo/maket.git ~/maket
+```
+
+Then get the branch that you want to try:
+
+```bash
+cd ~/maket
+git switch milestone-2 && git pull
+pnpm install --frozen-lockfile
+claude --version          # expect: a version. If not, do 5.2 first
+```
+
+Make an empty project for the example:
+
+```bash
+mkdir -p ~/tmp/maket-notes && cd ~/tmp/maket-notes
+git init -b main && git commit --allow-empty -m "start"
+```
+
+**Start Maket with the real Claude Code,** as `README.md` of this version says. It prints the address of the Build Dashboard. Leave this terminal window open.
+
+**Bring the address to your own account.** In a second terminal window of the Maket account:
+
+```bash
+echo '<the address, with its token>' > /Users/Shared/maket-address.txt
+```
+
+Then send the request from this second window:
+
+```bash
+cd ~/maket
+node packages/cli/src/main.ts request ~/tmp/maket-notes examples/notes/request.md
+```
+
+### 7.4 Try it
+
+Switch to your own account. **Switch, do not sign out.** Then open the Build Dashboard:
+
+```bash
+open "$(cat /Users/Shared/maket-address.txt)"
+```
+
+The address stays the same for this project, so make a bookmark. Delete the file the next time you are in the Maket account, because every account on the Mac can read it.
+
+| Do this | Where | It must be true |
+|---|---|---|
+| At the first proposal, press "Request changes" and write: Add a feature "Remove a note" | Own account, browser | Proposal 2 shows this feature in the parts that it concerns |
+| Approve, and let it build | Own account, browser | The request is complete, and you only used the browser |
+| While a task is being built, turn off Wi-Fi for 10 minutes | Own account | The Build Dashboard says why it waits. It continues by itself, and no attempt is counted as failed |
+| Close the lid for 10 minutes | | The same |
+| While a task is being built, stop Maket with Ctrl+C and start it again | Maket account, first terminal window | It continues, and no task is merged twice |
+| Ask a session to compare the code outside the adapter's folder with milestone 1b | Own account | Nothing there knows about Claude Code. The session proves it. This is test S7 |
+
+The example is small. If a request is complete before you have tried everything, delete its run data with the command of part 3, but in the Maket account and in `~/maket`. Then send the request again.
 
 A usage limit is difficult to cause on purpose, so its first real test comes in part 10.
+
+### 7.5 When something fails
+
+Expect this. It is the first time that a real agent works in Maket.
+
+**Maket account:** stop Maket with Ctrl+C. Copy what happened to the shared folder, without the token:
+
+```bash
+mkdir /Users/Shared/maket-run
+cp -R ~/Library/Application\ Support/Maket /Users/Shared/maket-run/data
+cp -R ~/tmp/maket-notes /Users/Shared/maket-run/project
+rm -f /Users/Shared/maket-run/data/*/token
+chmod -R a+rX /Users/Shared/maket-run
+```
+
+**Own account:** start a session in `~/git/maket`, on the branch `milestone-2`, and paste:
+
+```text
+I tried milestone 2 in the Maket account. I did this: <what you did>. I expected: <what>. It did this: <what you saw>.
+The run data is in /Users/Shared/maket-run/data, and the project in /Users/Shared/maket-run/project. Read them, and do not change them.
+Use superpowers:systematic-debugging. Repeat the problem in a failing test with the simulated agent, then fix it on this branch. Do not push.
+```
+
+Run the checks of part 6, step 3, which also push. Then, in the **Maket account**:
+
+```bash
+rm -r /Users/Shared/maket-run
+cd ~/maket && git pull && pnpm install --frozen-lockfile
+```
+
+Start Maket again and repeat the test.
+
+### 7.6 Feedback, merge, update
+
+1. **Own account:** write `docs/feedback/milestone-2.md`, and do part 6, steps 5 and 6.
+2. **Maket account:** do part 6, step 7. From now on, it uses `main` again.
 
 ---
 
