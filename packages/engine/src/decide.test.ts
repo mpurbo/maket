@@ -460,9 +460,78 @@ test("a proposal that can't be committed three times stops the run", () => {
   assert.match(notifications(p)[0]!, /The disk is full/);
 });
 
-test("a harness that can't be waited for counts as a failed attempt of the session", () => {
-  const p = play((s, e) => (e.id === "build:cli-notes:1" ? ended(e.id, "interrupted") : e.kind === "wait-for-harness" ? failed(e.id, "Not installed") : happy(s, e)));
-  assert.match(notesOf(p, "build:cli-notes:2").join("\n"), /Not installed/);
+// Waiting for the harness
+
+const until = "2026-12-27T15:00:00.000Z";
+const twoRun = step(step(play(building), startedAs("build:service-notes:1", "s-1")), startedAs("build:cli-notes:1", "s-2"));
+const waitsOf = (p: Played) => pending(p.state).flatMap((e) => (e.kind === "wait-for-harness" ? [e] : []));
+
+test("two agents reach the plan limit: one wait, and both continue their own session afterwards", () => {
+  const p = step(step(twoRun, interrupted("build:service-notes:1", "limit", until)), interrupted("build:cli-notes:1", "limit", until));
+  assert.deepEqual(waitsOf(p).map((e) => [e.cause, e.until]), [["limit", until]]);
+  assert.deepEqual(snapshot(p.state).wait, { cause: "limit", reason: "Why", until });
+  const q = step(p, { kind: "harness-ready", effect: waitsOf(p)[0]!.id });
+  assert.deepEqual(pending(q.state).map((e) => e.kind === "run-session" && [e.task, e.resume?.session]), [["service-notes", "s-1"], ["cli-notes", "s-2"]]);
+  assert.ok(snapshot(q.state).tasks.slice(0, 2).every((t) => t.attempts === 1));
+  assert.equal(snapshot(q.state).wait, null);
+});
+
+test("no agent starts while Maket waits, and local work continues", () => {
+  const p = step(step(twoRun, interrupted("build:service-notes:1", "network")), ended("build:cli-notes:1", "finished", built));
+  assert.ok(pending(p.state).some((e) => e.id === "verify:cli-notes:1"));
+  const q = step(p, verified("verify:cli-notes:1", { risks: ["money"] }));
+  assert.ok(!pending(q.state).some((e) => e.kind === "run-session"));
+  assert.equal(phase(playOn(q, happy)), "closed");
+  // The sessions that never started keep their ids, and come after the one that was interrupted.
+  const ready = step(q, { kind: "harness-ready", effect: waitsOf(q)[0]!.id });
+  assert.deepEqual(pending(ready.state).map((e) => e.id), ["build:service-notes:1:r1", "review:cli-notes:1:1", "review:cli-notes:1:2"]);
+});
+
+test("of two times the later one counts, also when it comes while Maket waits already", () => {
+  const later = "2026-12-27T20:00:00.000Z";
+  for (const [first, second] of [[until, later], [later, until]] as const) {
+    const p = step(step(twoRun, interrupted("build:service-notes:1", "limit", first)), interrupted("build:cli-notes:1", "limit", second));
+    assert.deepEqual([waitsOf(p).length, snapshot(p.state).wait?.until], [1, later]);
+  }
+});
+
+test("a session that is interrupted by a restart does not start while another one waits", () => {
+  const p = step(step(twoRun, interrupted("build:service-notes:1", "limit", until)), interrupted("build:cli-notes:1", "restart"));
+  assert.deepEqual(pending(p.state).map((e) => e.kind), ["wait-for-harness"]);
+  const q = step(p, { kind: "harness-ready", effect: waitsOf(p)[0]!.id });
+  assert.deepEqual(pending(q.state).map((e) => e.kind === "run-session" && e.resume?.session), ["s-1", "s-2"]);
+});
+
+test("a harness that fails three times in a row is paused, and the owner is told", () => {
+  const p = play((s, e) => (e.kind === "run-session" && e.role === "plan" ? interrupted(e.id, "harness") : happy(s, e)));
+  assert.deepEqual(pending(p.state), []);
+  assert.deepEqual(notifications(p), ["The agent can't be started. Reason: Why"]);
+  assert.deepEqual(openRetries(p).map((i) => [i.id, i.text]), [["harness", "The agent can't be started. Reason: Why"]]);
+  assert.equal(requested(p.events).filter((id) => id.startsWith("plan:")).length, 3);
+  assert.equal(phase(playOn(step(p, answer("harness", "try again")), happy)), "closed");
+});
+
+test("a session that ends in another way begins the count of failures again", () => {
+  const harness = (e: string) => interrupted(e, "harness");
+  const p = play(but({ "plan:1": harness, "plan:1:r1": harness, "build:cli-notes:1": harness, "build:e2e-notes:1": harness }));
+  assert.deepEqual([phase(p), openRetries(p)], ["closed", []]);
+});
+
+test("a harness that can't be waited for is paused at once, and no attempt is counted", () => {
+  const p = play((s, e) => (e.id === "build:cli-notes:1" ? interrupted(e.id, "network") : e.kind === "wait-for-harness" ? failed(e.id, "Not installed") : happy(s, e)));
+  assert.deepEqual(openRetries(p).map((i) => i.text), ["The agent can't be started. Reason: Not installed"]);
+  const q = playOn(step(p, answer("harness", "try again")), happy);
+  assert.deepEqual([phase(q), taskOf(q, "cli-notes").attempts], ["closed", 1]);
+});
+
+test("two agents whose harness fails lead to one question, and both continue after the answer", () => {
+  const failures = play(but({ "build:service-notes:1": null, "build:cli-notes:1": null, "plan:1": (e) => interrupted(e, "network") }));
+  const twice = { "build:service-notes:1:r2": null, "build:cli-notes:1:r3": null };
+  const first = playOn(step(failures, interrupted("build:service-notes:1", "harness")), but({ "build:cli-notes:1": null, ...twice }));
+  const p = playOn(step(step(first, interrupted("build:cli-notes:1", "harness")), interrupted("build:service-notes:1:r2", "harness")), but({}));
+  assert.deepEqual([openRetries(p).map((i) => i.id), notifications(p).length, pending(p.state)], [["harness"], 1, []]);
+  const q = step(p, answer("harness", "try again"));
+  assert.deepEqual(pending(q.state).map((e) => e.kind === "run-session" && e.task), ["cli-notes", "service-notes"]);
 });
 
 test("a notification that fails changes nothing", () => {

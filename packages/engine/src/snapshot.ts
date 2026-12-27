@@ -1,4 +1,5 @@
 import type { Snapshot } from "@maket/contracts";
+import { waitOf } from "./state.ts";
 import type { State } from "./state.ts";
 
 /** What the rest of Maket may see of the state. */
@@ -15,4 +16,5 @@ export const snapshot = (s: State): Snapshot => ({
   structure: s.structure,
   lookedAt: s.lookedAt,
   tokens: s.tokens,
+  wait: waitOf(s),
 });

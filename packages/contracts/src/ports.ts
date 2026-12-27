@@ -8,7 +8,7 @@ export type Capabilities = z.infer<typeof CapabilitiesSchema>;
 
 export const ReadinessSchema = z.discriminatedUnion("ready", [
   z.strictObject({ ready: z.literal(true), signInEndsAt: z.string().exactOptional() }),
-  z.strictObject({ ready: z.literal(false), reason: z.string(), until: z.string().nullable() }),
+  z.strictObject({ ready: z.literal(false), reason: z.string(), until: z.string().nullable(), cause: CauseSchema.exactOptional() }),
 ]);
 export type Readiness = z.infer<typeof ReadinessSchema>;
 

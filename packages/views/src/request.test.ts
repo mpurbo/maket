@@ -29,6 +29,8 @@ const rows: [string, Snapshot, RegExp | string, RegExp | string, string][] = [  
     "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", "Action is required.", "dddcn"],
   ["a review failed too often, and nothing else is in work", inPhase("building", { decisions: approved, tasks: [task("a", [], "reviewing")], items: [retry("review:a:1", "x")] }),
     "Maket waits, because a review could not be completed.", "Action is required.", "dddcn"],
+  ["the agent can't be started", inPhase("planning", { decisions: approved, items: [retry("harness", "x")] }), "Maket waits, because the agent can't be started.", "Action is required.", "ddcnn"],
+  ["the agent can't be started during the build", inPhase("building", { decisions: approved, tasks: [task("a", [], "building")], items: [retry("harness", "x")] }), "Maket waits, because the agent can't be started.", "Action is required.", "dddcn"],
   ["closing", inPhase("closing", { decisions: approved, tasks: merged }), "Maket runs the tests across all parts, and updates the main branch.", "No action is required.", "ddddc"],
   ["complete", inPhase("closed", { decisions: approved, tasks: merged }), "Complete. All tasks are built and tested, and the result is in the main branch.", "No action is required.", "ddddd"],
   ["complete without a decision and without tasks", inPhase("closed"), "Complete. The proposal added no new behaviour, so nothing was built.", "No action is required.", "d---d"],

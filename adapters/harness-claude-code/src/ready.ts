@@ -31,7 +31,8 @@ const isOlder = (version: string, than: string): boolean => {
   return at >= 0 && a![at]! < b![at]!;
 };
 
-const notReady = (reason: string): Readiness => ({ ready: false, reason, until: null });
+/** The cause `harness` needs a person. A lost network ends by itself. */
+const notReady = (reason: string, cause: "harness" | "network" = "harness"): Readiness => ({ ready: false, reason, until: null, cause });
 
 /** The end of the sign-in from the answer of `auth status`, or null when nobody is signed in. Nothing else of the answer is used, because it holds an email address. */
 const signInOf = (out: string): { endsAt: string | null } | null => {
@@ -65,6 +66,6 @@ export const readiness = async ({ settings, env: all, reach, programArgs = [] }:
     endsAt = signIn.endsAt;
   }
 
-  if (!(await isReached(reach ?? (() => answers(SERVICE, all))))) return notReady("The service of Claude Code can't be reached.");
+  if (!(await isReached(reach ?? (() => answers(SERVICE, all))))) return notReady("The service of Claude Code can't be reached.", "network");
   return { ready: true, ...(endsAt === null ? {} : { signInEndsAt: endsAt }) };
 };

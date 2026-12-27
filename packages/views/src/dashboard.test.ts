@@ -57,6 +57,14 @@ test("what waits to be tried again is shown in the order in which it was queued,
   ]);
 });
 
+test("an agent that can't be started can be tried again", () => {
+  const [harness] = view(inPhase("planning", { items: [retry("harness", "The agent can't be started. Reason: Nobody is signed in")] })).retries;
+  assert.deepEqual(harness, {
+    item: "harness", title: "The agent can't be started", text: "The agent can't be started. Reason: Nobody is signed in", reasons: [],
+    effect: "Maket then starts the agent again. No attempt of a task is counted.", wayOut: null,
+  });
+});
+
 test("a temporary solution names its parts, and an old one says what it is used for", () => {
   const { title: _title, effect: _effect, ...old } = standIn;
   assert.deepEqual(view(snapshot({ standIns: [{ ...standIn, behaviours: ["notes.add/1", "notes.add/4", "gone/1"] }, { ...old, id: "old" }] })).temporary, [

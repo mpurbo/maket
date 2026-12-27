@@ -30,6 +30,7 @@ const reasonOf = async (answer: Promise<Readiness>): Promise<string> => {
   assert.ok(!r.ready);
   assert.ok(!JSON.stringify(r).includes(EMAIL));
   assert.equal(r.until, null);
+  assert.equal(r.cause, r.reason.includes("can't be reached") ? "network" : "harness");
   return r.reason;
 };
 

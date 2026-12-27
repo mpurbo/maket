@@ -55,7 +55,7 @@ const buildMoment = (s: Snapshot): Omit<Moment, "step"> => {
   return { now: "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", action };
 };
 
-const momentOf = (s: Snapshot): Moment => {
+const momentInPhase = (s: Snapshot): Moment => {
   const phase = s.change!.phase;
   switch (phase) {
     case "shaping":
@@ -83,6 +83,11 @@ const momentOf = (s: Snapshot): Moment => {
       return { step, now: s.stopped === null ? `Stopped after ${MAX_ATTEMPTS} failed attempts.` : STOPPED[s.stopped.step], action: "To try again, send a new request." };
     }
   }
+};
+
+const momentOf = (s: Snapshot): Moment => {
+  const moment = momentInPhase(s);
+  return openRetries(s).some((i) => i.id === "harness") ? { ...moment, now: "Maket waits, because the agent can't be started.", action: ACTION } : moment;
 };
 
 const stepsOf = (s: Snapshot, current: number): Step[] => {

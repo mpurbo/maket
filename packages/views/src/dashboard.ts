@@ -27,6 +27,7 @@ type Retry = Dashboard["retries"][number];
 
 const RETRIES: Record<string, Pick<Retry, "title" | "effect">> = {
   close: { title: "The request could not be finished", effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch." },
+  harness: { title: "The agent can't be started", effect: "Maket then starts the agent again. No attempt of a task is counted." },
   missing: { title: "The agent is missing something", effect: "The agent then continues where it stopped. No attempt of the task is counted." },
   review: { title: "A review could not be completed", effect: "A new agent then reviews the task. No attempt of the task is counted." },
 };

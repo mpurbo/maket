@@ -1,5 +1,5 @@
 import { ReviewResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, Item, OwnerDecision, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, Stopped, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Command, Effect, EventData, Fact, Item, OwnerDecision, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, Stopped, StructuralChange, Task, TaskStatus, Wait } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
@@ -27,9 +27,9 @@ const fresh = { reviews: [], standIns: [], replaced: [], risks: [], failedReview
 /** A session that waits for its next start. */
 export type Held = {
   request: Session;
-  /** What can be continued. */
+  /** What can be continued. A new request says that itself. */
   session: string | null;
-  /** Whether its id was never used. */
+  /** Whether its id was never used, so that the request can start as it is. */
   isNew: boolean;
 };
 
@@ -48,6 +48,10 @@ export type State = {
   items: Item[];
   pending: Effect[];
   held: Held[];
+  /** Why Maket waits for the harness. It counts only while a wait is pending. */
+  wait: Wait | null;
+  /** How many sessions in a row ended because the harness failed. */
+  harnessFailures: number;
   /** The id of a pending run-session -> the session that the harness started for it. */
   sessions: Record<string, string>;
   /** The highest number of a repeated step, which its id holds after ":r". */
@@ -57,21 +61,25 @@ export type State = {
   structure: Snapshot["structure"];
   lookedAt: number;
   tokens: Snapshot["tokens"];
-  /**
-   * What the latest event means, for `decide`: the effect that a fact answered, or why a command is refused.
-   * When the harness can't be waited for, `answered` is the interrupted session.
-   */
+  /** What the latest event means, for `decide`: the effect that a fact answered, or why a command is refused. */
   latest: { answered: Effect | null; refused: string | null };
 };
 
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], sessions: {}, repeats: 0,
+  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, harnessFailures: 0, sessions: {}, repeats: 0,
   proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], latest: nothing,
 };
 
 export const TRY_AGAIN = "try again";
+
+/** The item that asks the owner to try again after the harness failed. */
+export const HARNESS = "harness";
+
+export const isPaused = (s: State): boolean => s.items.some((i) => i.id === HARNESS && i.answer === null);
+export const isWaitPending = (s: State): boolean => s.pending.some((e) => e.kind === "wait-for-harness");
+export const waitOf = (s: State): Wait | null => (isWaitPending(s) ? s.wait : null);
 
 const isActive = (s: State): boolean => s.change !== null && s.phase !== "closed" && s.phase !== "stopped";
 
@@ -147,8 +155,9 @@ const decisionSent = (s: State, c: Sent): State => {
   return { ...answered, decisions: [...s.decisions, decisionOf(answered, c.verdict, c.text)] };
 };
 
-/** A review that the owner starts again gets three more starts. */
+/** What the owner starts again gets three more starts. */
 const countAgain = (s: State, item: string): State => {
+  if (item === HARNESS) return { ...s, harnessFailures: 0 };
   const [about, task, n] = item.split(":");
   return about === "review" ? updateTask(s, task!, (t) => ({ ...t, failedReviews: t.failedReviews.filter((f) => f !== Number(n)) })) : s;
 };
@@ -200,14 +209,24 @@ const addTokens = (s: State, { role, task }: Session, tokens: number): State => 
   return { ...s, tokens: known === undefined ? [...s.tokens, { role, task, tokens }] : s.tokens.map((t) => (t === known ? { ...t, tokens: t.tokens + tokens } : t)) };
 };
 
-export const waitId = (session: Session): string => `wait:${session.id}`;
+type Ended = Extract<Fact, { kind: "session-ended" }>;
 
-/** The held session that this effect waits for. */
-export const heldBy = (s: State, effect: string): Held | null => s.held.find((h) => waitId(h.request) === effect) ?? null;
+export const waitId = (session: Session): string => `wait:${session.id}`;
 
 /** Whether a session of a task must begin again in a clean folder, because it can't be continued. */
 export const needsCleanFolder = (f: Fact, request: Session): boolean =>
   f.kind === "session-ended" && f.outcome === "interrupted" && f.cause === "lost" && request.resume !== undefined && request.role === "build";
+
+/** Whether nothing can start before the harness is available again. After a restart, or when only the old session is gone, it is. */
+export const needsWait = (f: Ended, request: Session): boolean =>
+  f.outcome === "interrupted" && f.cause !== "restart" && !(f.cause === "lost" && request.resume !== undefined);
+
+/** Of two reasons to wait, the one that lasts longer counts. A plan limit without a time lasts longer than anything else without one. */
+const longer = (known: Wait | null, other: Wait): Wait => {
+  if (known === null) return other;
+  if (other.until !== null) return known.until === null || Date.parse(other.until) > Date.parse(known.until) ? other : known;
+  return known.until === null && known.cause !== "limit" && other.cause === "limit" ? other : known;
+};
 
 export const withoutRepeat = (id: string): string => id.replace(/:r\d+$/, "");
 /** The number after ":r", or 0. */
@@ -262,27 +281,28 @@ const addReview = (s: State, f: Fact, answered: Effect): State => {
 };
 
 /** Keeps what the next attempt, or the same session later, needs to know about a building session. */
-const addBuild = (s: State, f: Extract<Fact, { kind: "session-ended" }>, answered: Session, session: string | null): State =>
+const addBuild = (s: State, f: Ended, answered: Session, session: string | null): State =>
   (answered.role !== "build" || answered.task === null ? s : updateTask(s, answered.task, (t) => ({ ...t, session, denied: [...new Set([...t.denied, ...(f.denied ?? [])])] })));
 
 const fact = (s: State, f: Fact): State => {
-  const effect = s.pending.find((e) => e.id === f.effect && (f.kind === "effect-failed" || answers[f.kind] === e.kind));
-  if (effect === undefined) return { ...s, latest: nothing };
+  const answered = s.pending.find((e) => e.id === f.effect && (f.kind === "effect-failed" || answers[f.kind] === e.kind));
+  if (answered === undefined) return { ...s, latest: nothing };
 
-  const waited = f.kind === "effect-failed" ? heldBy(s, effect.id) : null;
-  const answered = waited?.request ?? effect;
   const next = addReview({
     ...s,
-    pending: s.pending.filter((e) => e !== effect),
-    held: s.held.filter((h) => h !== waited),
-    sessions: Object.fromEntries(Object.entries(s.sessions).filter(([id]) => id !== effect.id)),
+    pending: s.pending.filter((e) => e !== answered),
+    sessions: Object.fromEntries(Object.entries(s.sessions).filter(([id]) => id !== answered.id)),
     latest: { answered, refused: null },
   }, f, answered);
 
   switch (f.kind) {
     case "session-ended": {
       if (answered.kind !== "run-session") return next;
-      const counted = addBuild(addTokens(next, answered, f.tokens), f, answered, sessionOf(s, answered));
+      const counted = {
+        ...addBuild(addTokens(next, answered, f.tokens), f, answered, sessionOf(s, answered)),
+        harnessFailures: f.cause === "harness" ? s.harnessFailures + 1 : 0,
+        wait: needsWait(f, answered) ? longer(waitOf(s), { cause: f.cause ?? "harness", reason: f.reason ?? "The agent gave no reason.", until: f.until ?? null }) : s.wait,
+      };
       if (f.outcome !== "interrupted" || needsCleanFolder(f, answered)) return counted;
       const isLost = f.cause === "lost" && answered.resume !== undefined;
       return { ...counted, held: [...counted.held, { request: answered, session: isLost ? null : sessionOf(s, answered), isNew: false }] };
@@ -339,6 +359,9 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "session-started":
       return s.pending.some((p) => p.id === e.effect) ? { ...idle, sessions: { ...s.sessions, [e.effect]: e.session } } : idle;
     case "harness-waits":
+      return s.pending.some((p) => p.id === e.effect) ? { ...idle, wait: { cause: e.cause, reason: e.reason, until: e.until } } : idle;
+    case "session-held":
+      return { ...idle, repeats: Math.max(s.repeats, repeatIn(e.request.id)), held: [...s.held, { request: e.request, session: null, isNew: true }] };
     case "command-refused":
       return idle;
     case "phase-changed":

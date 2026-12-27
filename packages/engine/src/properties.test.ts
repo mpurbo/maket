@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as fc from "fast-check";
 import { EventDataSchema } from "@maket/contracts";
-import type { Effect, EventData, Item, NewItem, Snapshot } from "@maket/contracts";
+import type { Cause, Effect, EventData, Item, NewItem, Snapshot } from "@maket/contracts";
 import { apply, initial, MAX_PARALLEL, pending, snapshot } from "@maket/engine";
+import { gate } from "./hold.ts";
 import { answer, badly, built, checked, decision, ended, failed, happy, request, start, statesOf, step, tasks, verified } from "./run.ts";
 import type { Played } from "./run.ts";
 
-type Choice = { which: number; how: "works" | "is refused" | "fails" | "is interrupted" | "is lost" | "needs more" };
+const CAUSES: Cause[] = ["network", "limit", "budget", "battery", "restart", "harness", "lost"];
+type Choice = { which: number; cause: number; how: "works" | "is refused" | "fails" | "is interrupted" | "is lost" | "needs more" };
 
 /** Asks whether the structure may change. */
 const approval: NewItem = { id: "approval:structure", kind: "approval", text: "New part", options: ["approve", "change it"], recommendation: null, blocks: true };
@@ -16,7 +18,7 @@ const item: NewItem = { id: "question:storage", kind: "question", text: "Where?"
 // Two more tasks that need nothing, so that more tasks are ready than may run.
 const plan = { tasks: [...tasks, { ...tasks[0]!, id: "web-notes", behaviours: ["notes.web/1"] }, { ...tasks[0]!, id: "docs-notes", behaviours: ["notes.docs/1"] }] };
 
-const factFor = (s: Snapshot, e: Effect, how: Choice["how"]): EventData => {
+const factFor = (s: Snapshot, e: Effect, { how, cause }: Omit<Choice, "which">): EventData => {
   const works = happy(s, e)!;
   if (how === "works") return e.kind === "run-session" && e.role === "plan" ? ended(e.id, "finished", plan) : works;
   if (how === "fails") return failed(e.id, "It crashed");
@@ -24,7 +26,7 @@ const factFor = (s: Snapshot, e: Effect, how: Choice["how"]): EventData => {
     case "run-session":
       if (how === "needs more" && e.role === "build") return ended(e.id, "finished", { ...built, missing: [{ what: "A program", why: "The task needs it" }] });
       if (how === "is lost") return e.resume === undefined ? works : { ...ended(e.id, "interrupted"), cause: "lost" } as EventData;
-      return how === "is interrupted" ? ended(e.id, "interrupted") : e.role === "review" ? ended(e.id, "finished", { approved: false, findings: badly }) : ended(e.id, "failed");
+      return how === "is interrupted" ? { ...ended(e.id, "interrupted"), cause: CAUSES[cause % CAUSES.length] } as EventData : e.role === "review" ? ended(e.id, "finished", { approved: false, findings: badly }) : ended(e.id, "failed");
     case "check-proposal": return how === "needs more" ? checked(e.id, { items: e.id.endsWith(":2") ? [item] : [item, approval] }) : checked(e.id, { problems: badly });
     case "check-plan": return { kind: "plan-checked", effect: e.id, problems: badly, tasks: [] };
     case "verify-task": return how === "needs more" ? verified(e.id, { risks: ["money"] }) : verified(e.id, { problems: badly });
@@ -38,7 +40,7 @@ const factFor = (s: Snapshot, e: Effect, how: Choice["how"]): EventData => {
 const ownerSays = (s: Snapshot, open: Item, { which, how }: Choice): EventData => {
   const n = s.proposal?.number ?? 0;
   const single = answer(open.id, how === "works" || open.kind !== "question" ? open.options[0]! : open.options.at(-1)!);
-  if (s.proposal === null) return single;
+  if (s.proposal === null || open.kind === "retry") return single;
   const hasApproval = s.proposal.items.includes(approval.id);
   switch (how) {
     case "works": return decision(n, { answers: { storage: "memory" }, verdict: hasApproval ? "approved" : null });
@@ -54,27 +56,28 @@ const ownerSays = (s: Snapshot, open: Item, { which, how }: Choice): EventData =
 const playChoices = (choices: Choice[]): Played => {
   let p = step(start, request);
   for (let i = 0; ; i += 1) {
-    const { which, how } = choices[i] ?? { which: 0, how: "works" };
+    const { which, how, cause } = choices[i] ?? { which: 0, how: "works", cause: 0 };
     const waiting = pending(p.state);
     if (waiting.length > 0) {
       const e = waiting[which % waiting.length]!;
       // Some sessions end before they say that they started.
       if (e.kind === "run-session" && which % 2 === 0) p = step(p, { kind: "session-started", effect: e.id, session: e.resume?.session ?? `s-${e.id}` });
-      p = step(p, factFor(snapshot(p.state), e, how));
+      p = step(p, factFor(snapshot(p.state), e, { how, cause }));
       continue;
     }
     const open = snapshot(p.state).items.find((x) => x.blocks && x.answer === null);
     if (open === undefined || i > 1000) return p;
-    p = step(p, ownerSays(snapshot(p.state), open, { which, how }));
+    p = step(p, ownerSays(snapshot(p.state), open, { which, how, cause }));
   }
 };
 
 const choice = fc.record({
   which: fc.nat(5),
+  cause: fc.nat(6),
   how: fc.constantFrom<Choice["how"]>("works", "works", "works", "is refused", "fails", "is interrupted", "is lost", "needs more"),
 });
 // Shaping and planning take 5 good steps. Half of the runs skip them, because most other runs stop there.
-const calm = fc.constantFrom<Choice[]>([], Array.from({ length: 5 }, () => ({ which: 0, how: "works" })));
+const calm = fc.constantFrom<Choice[]>([], Array.from({ length: 5 }, () => ({ which: 0, how: "works", cause: 0 })));
 const choices = fc.tuple(calm, fc.array(choice, { maxLength: 60, size: "max" })).map(([first, rest]) => [...first, ...rest]);
 // fast-check 5 runs properties asynchronously, so each test must return this promise.
 const always = (check: (p: Played) => void): Promise<void> => fc.assert(fc.property(choices, (c) => check(playChoices(c))), { numRuns: 300 });
@@ -106,6 +109,16 @@ test("every run comes to an end within 500 events", () => always((p) => {
   const s = snapshot(p.state);
   assert.ok(p.events.length <= 500, `${p.events.length} events`);
   assert.ok(["closed", "stopped", "waiting-for-owner"].includes(s.change!.phase) || s.tasks.some((t) => t.status === "set-aside"), s.change!.phase);
+}));
+
+test("there is at most one wait, no agent starts while the gate is closed, and every held session starts before the run ends", () => always((p) => {
+  const states = statesOf(p.events);
+  p.events.forEach((e, i) => {
+    assert.ok(pending(states[i]!).filter((x) => x.kind === "wait-for-harness").length <= 1);
+    if (e.kind === "effect-requested" && e.request.kind === "run-session") assert.equal(gate(states[i]!), null);
+  });
+  const { held, change } = p.state;
+  if (change !== null && ["closed", "stopped"].includes(snapshot(p.state).change!.phase)) assert.deepEqual(held, []);
 }));
 
 test("a proposal is committed only after a decision that accepts it, when something was asked", () => always((p) => {

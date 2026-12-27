@@ -1,7 +1,10 @@
+import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
-import type { BuildResult, Checks, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Progress, Role, Scanner, StandIn, Store, Task, Workspace } from "@maket/contracts";
+import type { BuildResult, Checks, Description, Effect, EndToEnd, Fact, Harness, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
+import { snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
 import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
@@ -13,13 +16,25 @@ import { failureOf, verifyTask } from "./verify.ts";
 
 /** `harness` is set per role, so that another harness can review. */
 export type Ports = { harness: Record<Role, Harness>; workspace: Workspace; checks: Checks; store: Store; scanner: Scanner; notifier: Notifier };
-export type Limits = { sessionMs: number; commandMs: number; readyDelaysMs: number[] };
+export type Limits = {
+  sessionMs: number;
+  commandMs: number;
+  /** The times between two questions whether the harness is available. The last one repeats. */
+  readyDelaysMs: number[];
+  /** The time between two tries when a plan limit has no time. */
+  limitDelayMs: number;
+  /** How long after the end of a plan limit the next try is. */
+  afterResetMs: number;
+  /** How often a wait looks at the time of day. The clock jumps when the computer sleeps. */
+  clockMs: number;
+};
 
 /** What an effect may use. The functions give the state at the moment of the call. */
 export type Shell = {
   ports: Ports;
   repo: string;
   limits: Limits;
+  now(): Date;
   running: Running;
   /** Aborted when the runner stops. */
   signal: AbortSignal;
@@ -38,6 +53,8 @@ const firstLine = (text: string): string => {
   const line = text.trim().split(/\r?\n/)[0] ?? "";
   return line.length > 72 ? `${line.slice(0, 69)}...` : line;
 };
+
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 const describe = (problems: Problem[]): string => problems.map((p) => `${p.where}: ${p.what}`).join("\n");
 
@@ -195,13 +212,41 @@ const close = async (s: Shell, e: EffectOf<"close-change">): Promise<Fact> => {
     : { effect: e.id, kind: "close-refused", problems: closed.problems };
 };
 
+/** Records why Maket waits, and until when, each time that it changes. Then asks the harness whether it is available. */
 const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promise<Fact> => {
-  const { readyDelaysMs } = s.limits;
-  for (let i = 0; ; i += 1) {
-    await sleep(readyDelaysMs[Math.min(i, readyDelaysMs.length - 1)], undefined, { signal: s.signal });
+  const { readyDelaysMs, limitDelayMs, afterResetMs, clockMs } = s.limits;
+  // The state has the latest reason. Another session can reach a later limit in the meantime. An old log has no reason.
+  const latest = (): Wait => snapshot(s.state()).wait ?? { cause: e.cause ?? "harness", reason: "The agent is not available.", until: e.until ?? null };
+  let told: Wait | null = null;
+  const tell = async (wait: Wait): Promise<void> => {
+    if (isDeepStrictEqual(wait, told)) return;
+    told = wait;
+    await s.tell({ effect: e.id, kind: "harness-waits", ...wait });
+  };
+  /** The time that is left until the next try after a plan limit. */
+  const untilReset = (until: string, from = s.now().getTime()): number => Date.parse(until) + afterResetMs - from;
+
+  for (let tries = 0; ; tries += 1) {
+    const [began, beganAt] = [performance.now(), s.now().getTime()];
+    for (;;) {
+      const wait = latest();
+      await tell(wait);
+      const delay = wait.cause === "limit" ? limitDelayMs : readyDelaysMs[Math.min(tries, readyDelaysMs.length - 1)]!;
+      const passed = performance.now() - began;
+      const left = wait.until === null ? delay - passed
+        // The end has passed already, for example while Maket was stopped. A short wait keeps a wrong time from starting one session after the other.
+        : !(untilReset(wait.until, beganAt) > 0) ? afterResetMs - passed
+          : untilReset(wait.until);
+      if (!(left > 0)) break;
+      await sleep(Math.min(left, clockMs), undefined, { signal: s.signal });
+    }
     // A check that can't be made means that the harness is not ready.
-    const ready = await s.ports.harness[e.role].check().then((r) => r.ready, () => false);
-    if (ready) return { effect: e.id, kind: "harness-ready" };
+    const ready = await s.ports.harness[e.role].check().catch((error: unknown): Readiness => ({ ready: false, reason: messageOf(error), until: null }));
+    // Another session can have reached a limit while the harness was asked.
+    const { until } = latest();
+    if (until !== null && untilReset(until) > 0) continue;
+    if (ready.ready) return { effect: e.id, kind: "harness-ready" };
+    await tell({ cause: ready.cause ?? "harness", reason: ready.reason, until: ready.until });
   }
 };
 
@@ -226,4 +271,4 @@ const carry = async (s: Shell, e: Effect): Promise<Fact> => {
 
 /** Carries out one effect and says what happened. It never throws. */
 export const carryOut = (s: Shell, e: Effect): Promise<Fact> =>
-  carry(s, e).catch((error: unknown): Fact => ({ effect: e.id, kind: "effect-failed", reason: error instanceof Error ? error.message : String(error) }));
+  carry(s, e).catch((error: unknown): Fact => ({ effect: e.id, kind: "effect-failed", reason: messageOf(error) }));

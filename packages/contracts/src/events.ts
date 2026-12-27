@@ -95,14 +95,16 @@ export type Progress = z.infer<typeof ProgressSchema>;
 
 const id = z.string();
 
+const SessionEffectSchema = z.strictObject({
+  id, kind: z.literal("run-session"), role: RoleSchema, task: z.string().nullable(), attempt: z.int(), notes: z.array(z.string()),
+  /** The session to continue, and why it stopped. Without it, a new session starts. */
+  resume: z.strictObject({ session: z.string(), because: z.enum(["interrupted", "missing"]) }).exactOptional(),
+  budgetUsd: z.number().exactOptional(),
+});
+
 /** What the engine asks the runner to do. */
 export const EffectSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    id, kind: z.literal("run-session"), role: RoleSchema, task: z.string().nullable(), attempt: z.int(), notes: z.array(z.string()),
-    /** The session to continue, and why it stopped. Without it, a new session starts. */
-    resume: z.strictObject({ session: z.string(), because: z.enum(["interrupted", "missing"]) }).exactOptional(),
-    budgetUsd: z.number().exactOptional(),
-  }),
+  SessionEffectSchema,
   z.strictObject({ id, kind: z.literal("check-proposal"), result: ShapeResultSchema }),
   z.strictObject({ id, kind: z.literal("commit-proposal"), result: ShapeResultSchema }),
   z.strictObject({ id, kind: z.literal("check-plan"), result: PlanResultSchema }),
@@ -131,6 +133,8 @@ export const DecisionSchema = z.discriminatedUnion("kind", [
     isRepeat: z.literal(true).exactOptional(),
   }),
   z.strictObject({ kind: z.literal("structure-changed"), changes: z.array(StructuralChangeSchema) }),
+  /** A session that may not start now. It starts when the harness is available again. */
+  z.strictObject({ kind: z.literal("session-held"), request: SessionEffectSchema }),
 ]);
 export type Decision = z.infer<typeof DecisionSchema>;
 
@@ -142,6 +146,10 @@ export type EventData = z.infer<typeof EventDataSchema>;
 /** `cause` is the `seq` of the event that led to this one. A command has none. */
 export const EventSchema = z.strictObject({ seq: z.int(), at: z.iso.datetime(), cause: z.int().nullable(), data: EventDataSchema });
 export type Event = z.infer<typeof EventSchema>;
+
+/** Why no agent can start now. `until` is the moment from which it can be tried again, when that is known. */
+export const WaitSchema = z.strictObject({ cause: CauseSchema, reason: z.string(), until: z.string().nullable() });
+export type Wait = z.infer<typeof WaitSchema>;
 
 export const SnapshotSchema = z.strictObject({
   change: z.strictObject({ id: z.string(), text: z.string(), phase: PhaseSchema }).nullable(),
@@ -169,5 +177,7 @@ export const SnapshotSchema = z.strictObject({
   structure: z.array(z.strictObject({ seq: z.int(), changes: z.array(StructuralChangeSchema) })),
   lookedAt: z.int(),
   tokens: z.array(z.strictObject({ role: RoleSchema, task: z.string().nullable(), tokens: z.number() })),
+  /** Null when Maket does not wait for the harness. */
+  wait: WaitSchema.nullable(),
 });
 export type Snapshot = z.infer<typeof SnapshotSchema>;

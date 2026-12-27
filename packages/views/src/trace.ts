@@ -22,6 +22,12 @@ const requestText = (e: Effect, attempt: number): string => {
   }
 };
 
+/** What a session that can't start yet will do. */
+const heldText = (e: Extract<Effect, { kind: "run-session" }>): string => {
+  const what = e.resume !== undefined ? "The agent continues" : e.role === "review" ? `Review ${e.id.split(":")[3] ?? ""} starts` : "The agent starts";
+  return `${what} later, because Maket waits for the agent`;
+};
+
 const factText = (f: Fact): string => {
   switch (f.kind) {
     case "task-prepared": return "The folder is ready";
@@ -68,8 +74,10 @@ export const trace = (events: Event[], task: string): TraceLine[] => {
         ? add(requestText(request, seen.attempts + 1), 0, seen.attempts + 1)
         : add(requestText(request, seen.attempts), depth);
     }
+    if (data.kind === "session-held") return data.request.task === task ? add(heldText(data.request), depth) : seen;
+    if (data.kind === "harness-waits") return above === undefined ? seen : add(`The agent is not available${data.until === null ? "" : ` until ${data.until}`}: ${data.reason}`, depth);
     // The history of a task shows how an effect ended.
-    if (data.kind === "session-started" || data.kind === "harness-waits") return seen;
+    if (data.kind === "session-started") return seen;
     // The cause of a fact is the request of its effect.
     if ("effect" in data) return above === undefined ? seen : add(factText(data), depth);
     if (data.kind === "item-queued") return above === undefined ? seen : add(itemText(data.item, standIns), depth);

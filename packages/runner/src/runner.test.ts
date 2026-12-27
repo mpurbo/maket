@@ -7,6 +7,7 @@ import type { Command, Event, EventData, Fact, Harness, SessionEvent, ShapeResul
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
 import { notesFiles } from "../../description/src/fixture.ts";
+import { createRunner } from "./index.ts";
 import { answers, built, decide, memory, planned, runnerFor, shaped, tasks, waiting } from "./memory.ts";
 import type { Memory } from "./memory.ts";
 import type { Options, Runner } from "./index.ts";
@@ -33,7 +34,7 @@ const factOf = (events: Event[], effect: string): Fact => {
 };
 const phase = (runner: Runner): string | undefined => runner.snapshot().change?.phase;
 const isDecision = (d: EventData): boolean =>
-  ["effect-requested", "command-refused", "phase-changed", "item-queued", "tasks-accepted", "task-changed", "structure-changed"].includes(d.kind);
+  ["effect-requested", "command-refused", "phase-changed", "item-queued", "tasks-accepted", "task-changed", "structure-changed", "session-held"].includes(d.kind);
 
 // A complete run
 
@@ -270,6 +271,95 @@ test("a harness that can't continue sessions gets a new one", async () => {
 test("the log says which session started, and how a person can open it", async () => {
   const runner = await complete(planHarness([finished(planned)]));
   assert.deepEqual(runner.events(0).map((e) => e.data).filter((d) => d.kind === "session-started" && d.effect === "plan:1"), [{ kind: "session-started", effect: "plan:1", session: "s-1", command: "open s-1" }]);
+});
+
+type Check = Harness["check"];
+/** The first planning session ends in this way, and these are the answers of `check`, in order. After them it is ready. */
+const waitingFor = (end: Omit<Extract<SessionEvent, { kind: "ended" }>, "kind" | "outcome">, checks: Awaited<ReturnType<Check>>[], onCheck: () => void = () => {}, log: Event[] = []): Memory => memory({
+  log,
+  answer: (r, message) => (r.id === "plan:1" ? { kind: "ended", outcome: "interrupted", ...end } : answers()(r, message)),
+  ports: ({ ports: { harness } }) => ({
+    harness: { ...harness, plan: { ...harness.plan, check: async () => { onCheck(); return checks.shift() ?? { ready: true }; } } },
+  }),
+});
+const waitsIn = (events: Event[]) => events.flatMap(({ data: d }) => (d.kind === "harness-waits" ? [[d.cause, d.reason, d.until]] : []));
+const inMs = (ms: number): string => new Date(Date.now() + ms).toISOString();
+const real = (m: Memory, limits: NonNullable<Options["limits"]>): Runner => createRunner({ ports: m.ports, repo: m.repo, now: () => new Date(), limits });
+const upToPlan = async (runner: Runner): Promise<void> => {
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+};
+
+test("a plan limit is waited for until its reset, and check is not called before", async () => {
+  const until = inMs(400);
+  const checked: number[] = [];
+  const m = waitingFor({ cause: "limit", reason: "The limit is reached", until }, [], () => checked.push(Date.now()));
+  // The delays for a lost network do not count here.
+  const runner = real(m, { readyDelaysMs: [60_000], afterResetMs: 100, clockMs: 20 });
+  await upToPlan(runner);
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+  assert.ok(checked[0]! >= Date.parse(until) + 100, `${checked[0]! - Date.parse(until)} ms after the reset`);
+  assert.deepEqual(waitsIn(runner.events(0)), [["limit", "The limit is reached", until]]);
+});
+
+test("a clock that jumps ends the wait soon", async () => {
+  let jump = 0;
+  const m = waitingFor({ cause: "limit", reason: "The limit is reached", until: inMs(3_600_000) }, []);
+  const runner = createRunner({ ports: m.ports, repo: m.repo, now: () => new Date(Date.now() + jump), limits: { clockMs: 10, afterResetMs: 0 } });
+  await upToPlan(runner);
+  while (waitsIn(runner.events(0)).length === 0) await new Promise((done) => setTimeout(done, 5));
+  jump = 3_700_000;
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+});
+
+test("a plan limit whose end has passed is not tried again at once", async () => {
+  const checked: number[] = [];
+  const m = waitingFor({ cause: "limit", reason: "The limit is reached", until: inMs(-60_000) }, [], () => checked.push(Date.now()));
+  const runner = real(m, { readyDelaysMs: [60_000], afterResetMs: 150 });
+  await upToPlan(runner);
+  const began = Date.now();
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+  assert.ok(checked[0]! - began >= 100, `${checked[0]! - began} ms`);
+});
+
+test("a plan limit without a time has a delay of its own", async () => {
+  const m = waitingFor({ cause: "limit", reason: "The limit is reached" }, []);
+  const runner = real(m, { readyDelaysMs: [60_000], limitDelayMs: 50 });
+  await upToPlan(runner);
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+});
+
+test("the log says why Maket waits, once for each reason", async () => {
+  const no = (reason: string, cause?: "network"): Awaited<ReturnType<Check>> => ({ ready: false, reason, until: null, ...(cause === undefined ? {} : { cause }) });
+  const m = waitingFor({ cause: "network", reason: "The network was lost" }, [no("A", "network"), no("A", "network"), no("B")]);
+  const runner = await complete(m);
+  assert.equal(phase(runner), "closed");
+  assert.deepEqual(waitsIn(runner.events(0)), [["network", "The network was lost", null], ["network", "A", null], ["harness", "B", null]]);
+});
+
+test("Maket is stopped and started again during a plan limit, and waits until the same time", async () => {
+  const until = inMs(600);
+  const checked: number[] = [];
+  const first = waitingFor({ cause: "limit", reason: "The limit is reached", until }, []);
+  const limits = { readyDelaysMs: [60_000], afterResetMs: 0, clockMs: 20 };
+  const runner = real(first, limits);
+  await upToPlan(runner);
+  while (waitsIn(runner.events(0)).length === 0) await new Promise((done) => setTimeout(done, 5));
+  await runner.stop();
+  const m = waitingFor({}, [], () => checked.push(Date.now()), first.log);
+  await m.ports.workspace.commitDescription(notesFiles, "Describe");
+  const second = real(m, limits);
+  await second.start();
+  await second.idle();
+  assert.equal(phase(second), "closed");
+  assert.ok(checked[0]! >= Date.parse(until));
+  assert.equal(m.continued[0], "plan:1");
 });
 
 test("only a build session may write, and each session works in the right folder", async () => {

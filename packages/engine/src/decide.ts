@@ -1,13 +1,13 @@
 import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Command, Effect, EventData, Fact, Missing, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
-import { continued, repeated } from "./hold.ts";
-import { apply, attemptIn, heldBy, isWaiting, nameOf, needsCleanFolder, repeatIn, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
+import { holdBack, release, repeated } from "./hold.ts";
+import { apply, attemptIn, HARNESS, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, repeatIn, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
 export const MAX_PARALLEL = 2;
 
-type Decided = { events: EventData[]; effects: Effect[] };
-type Step = (s: State) => Decided;
+export type Decided = { events: EventData[]; effects: Effect[] };
+export type Step = (s: State) => Decided;
 
 const nothing: Decided = { events: [], effects: [] };
 const emit = (...events: EventData[]): Decided => ({ events, effects: [] });
@@ -17,10 +17,10 @@ const both = (...all: Decided[]): Decided => ({ events: all.flatMap((d) => d.eve
 const applied = (s: State, d: Decided): State =>
   [...d.events, ...d.effects.map((request): EventData => ({ kind: "effect-requested", request }))].reduce((state, e) => apply(state, 0, e), s);
 
-/** Each step sees the state that the steps before it lead to. */
+/** Each step sees the state that the steps before it lead to. No step starts a session while Maket waits. */
 const inOrder = (...steps: Step[]): Step => (s) =>
   steps.reduce<{ state: State; decided: Decided }>(({ state, decided }, step) => {
-    const d = step(state);
+    const d = holdBack(state, step(state));
     return { state: applied(state, d), decided: both(decided, d) };
   }, { state: s, decided: nothing }).decided;
 
@@ -172,7 +172,11 @@ const closeRefused = (closeId: string, reasons: string[]): Decided => {
   return both(emit({ kind: "item-queued", item }), phase("waiting-for-owner"), notify(`refused:${closeId}`, text));
 };
 
-/** The owner says that something is tried again. */
+/** Nothing starts until the owner says "try again". Two agents that fail lead to one question. */
+const pauseHarness = (reason: string, about: string): Step => (s) =>
+  (isPaused(s) ? nothing : askAgain(HARNESS, `The agent can't be started. Reason: ${reason}`, `${HARNESS}:${about}`));
+
+/** The owner says that something is tried again. For the harness, the held sessions start. */
 const tryAgain = (item: string): Step => (s) => {
   const [about, id, n] = item.split(":");
   const task = s.tasks.find((t) => t.id === id);
@@ -202,8 +206,11 @@ const onCommand = (c: Command): Step => (s) => {
 
 const sessionInterrupted = (f: Extract<Fact, { kind: "session-ended" }>, session: Session, task: TaskState | null): Step => (s) => {
   if (needsCleanFolder(f, session)) return task === null ? nothing : prepareAgain(task, s);
+  if (!needsWait(f, session)) return nothing;
   const { cause, until } = f;
-  if (cause === "restart" || (cause === "lost" && session.resume !== undefined)) return ask(continued(s, s.held.at(-1)!));
+  if (s.harnessFailures >= MAX_ATTEMPTS) return pauseHarness(f.reason ?? "The agent gave no reason.", session.id)(s);
+  // The session only joins the held ones when something is waited for already.
+  if (isWaitPending(s) || isPaused(s)) return nothing;
   return ask({ id: waitId(session), kind: "wait-for-harness", role: session.role, ...(cause === undefined ? {} : { cause }), ...(until === undefined ? {} : { until }) });
 };
 
@@ -259,7 +266,7 @@ const effectFailed = (f: Extract<Fact, { kind: "effect-failed" }>, effect: Effec
     case "verify-task":
     case "merge-task": return task === null ? nothing : attemptFailed(task, notes);
     case "close-change": return closeRefused(effect.id, notes);
-    case "wait-for-harness":
+    case "wait-for-harness": return pauseHarness(f.reason, effect.id)(s);
     case "notify": return nothing;
   }
 };
@@ -271,10 +278,8 @@ const onFact = (f: Fact): Step => (s) => {
 
   switch (f.kind) {
     case "session-ended": return effect.kind === "run-session" ? sessionEnded(f, effect, task)(s) : nothing;
-    case "harness-ready": {
-      const held = heldBy(s, effect.id);
-      return held === null ? nothing : ask(continued(s, held));
-    }
+    // The held sessions start after every event that opens the way for them.
+    case "harness-ready": return nothing;
     case "effect-failed": return effectFailed(f, effect, task)(s);
     case "proposal-checked": return proposalChecked(f, attemptIn(effect.id))(s);
     case "proposal-committed": return f.behaviours.length === 0 ? close(s) : both(phase("planning"), plan(1, []));
@@ -304,7 +309,7 @@ export const decide = (s: State, e: EventData): Decided => {
     case "change-requested":
     case "item-answered":
     case "decision-sent":
-      return onCommand(e)(s);
+      return inOrder(onCommand(e), release)(s);
     case "viewer-looked":
     case "session-started":
     case "harness-waits":
@@ -315,8 +320,9 @@ export const decide = (s: State, e: EventData): Decided => {
     case "tasks-accepted":
     case "task-changed":
     case "structure-changed":
+    case "session-held":
       return nothing;
     default:
-      return inOrder(onFact(e), continueBuilding)(s);
+      return inOrder(onFact(e), continueBuilding, release)(s);
   }
 };

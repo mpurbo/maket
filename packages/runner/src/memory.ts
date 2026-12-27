@@ -146,7 +146,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
 /** A runner with these ports. Its clock moves one second with each event that comes in. */
 export const runnerFor = (m: Memory, limits: Options["limits"] = {}): Runner => {
   let clock = Date.parse("2026-12-24T10:00:00.000Z");
-  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), limits: { readyDelaysMs: [0], ...limits } });
+  return createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)), limits: { readyDelaysMs: [0], afterResetMs: 0, ...limits } });
 };
 
 const recorded = (file: string): Event[] =>

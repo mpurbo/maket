@@ -32,12 +32,12 @@ export interface Runner {
   subscribe(f: (e: Event) => void): () => void;
 }
 
-const defaults: Limits = { sessionMs: 45 * 60_000, commandMs: 10 * 60_000, readyDelaysMs: [5_000, 15_000, 60_000, 300_000] };
+const defaults: Limits = { sessionMs: 45 * 60_000, commandMs: 10 * 60_000, readyDelaysMs: [5_000, 15_000, 60_000, 300_000], limitDelayMs: 15 * 60_000, afterResetMs: 60_000, clockMs: 60_000 };
 
 /** How long stopping waits for the sessions to end. */
 const STOP_MS = 5_000;
 
-const DECISIONS: readonly EventData["kind"][] = ["effect-requested", "command-refused", "phase-changed", "item-queued", "tasks-accepted", "task-changed", "structure-changed"];
+const DECISIONS: readonly EventData["kind"][] = ["effect-requested", "command-refused", "phase-changed", "item-queued", "tasks-accepted", "task-changed", "structure-changed", "session-held"];
 const isDecision = (e: Event): boolean => DECISIONS.includes(e.data.kind);
 
 const replay = (events: Event[]): State => events.reduce((s, e) => apply(s, e.seq, e.data), initial);
@@ -85,7 +85,7 @@ export const createRunner = (o: Options): Runner => {
     d.kind === "proposal-committed" || (d.kind === "phase-changed" && (d.phase === "shaping" || d.phase === "closed")))?.data;
 
   const shell: Shell = {
-    ports, repo, limits: { ...defaults, ...o.limits }, running: new Set(), signal: stopping.signal,
+    ports, repo, limits: { ...defaults, ...o.limits }, now: o.now, running: new Set(), signal: stopping.signal,
     state: () => state,
     tell: async (p) => void await record(p),
     isOpen: () => lastTurn()?.kind === "proposal-committed",
