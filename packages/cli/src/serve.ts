@@ -16,7 +16,7 @@ import { createGitProject, createGitWorkspace } from "@maket/workspace-git";
 import { closeToOthers, ensureToken, exists, lockProject, PROGRAM, projectData, requireFolder } from "./config.ts";
 import type { Env, LastStart } from "./config.ts";
 import { openRunData } from "./run-data.ts";
-import { readSettings, settingsFile } from "./settings.ts";
+import { readSettings } from "./settings.ts";
 
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
 
@@ -39,7 +39,6 @@ const NOT_LIMITED = "The sandbox is off, so commands of agents can reach everyth
 /** The settings of the person in the words of the adapter. */
 const claudeCodeSettings = async (env: Env): Promise<ClaudeCodeSettings> => {
   const { program, sandbox, tools, hosts, models, apiKey } = await readSettings(env);
-  if (apiKey) throw new Error(`This version has no spending limit yet, so it can't use an API key. Set "apiKey" to false in ${settingsFile(env)}.`);
   const { proposal, ...others } = models;
   return { program, sandbox, tools, hosts, models: { ...others, ...(proposal === undefined ? {} : { shape: proposal }) }, apiKey };
 };
@@ -91,7 +90,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
     const token = await ensureToken(data.tokenFile);
     // The port is taken before the run continues, so that a port in use stops Maket before it does any work.
     const server = await startServer({
-      runner, port: o.port, token, publicDir: PUBLIC, notifications,
+      runner, port: o.port, token, limitUsd: async () => (await readSettings(o.env)).spendingLimitUsd, publicDir: PUBLIC, notifications,
       isSimulated: o.script !== null, notice, program: PROGRAM, project: o.project,
     }).catch((e: unknown) => {
       if (e instanceof Error && "code" in e && e.code === "EADDRINUSE") throw new Error(`The port ${o.port} is in use. Choose another one with --port.`);

@@ -210,6 +210,54 @@ test("a repair adds its cost and what was refused to those of the session", asyn
   assert.deepEqual([end.outcome, end.tokens, end.costUsd, end.denied], ["finished", 3, 0.75, ["a", "b"]]);
 });
 
+/** The request with a limit, and the planning session with these events for each start. It ends only when it is stopped. */
+const limitedPlan = async (limitUsd: number, ...starts: SessionEvent[][]) => {
+  const seen: { budgets: (number | undefined)[]; stops: number } = { budgets: [], stops: 0 };
+  const m = memory({
+    ports: ({ ports: { harness } }) => {
+      let stop = (): void => {};
+      const next = async function* (r: { budgetUsd?: number }): AsyncIterable<SessionEvent> {
+        const stopped = new Promise<void>((done) => (stop = done));
+        seen.budgets.push(r.budgetUsd);
+        yield { kind: "started", session: "s-1" };
+        const events = starts.shift()!;
+        yield* events;
+        if (events.at(-1)?.kind === "ended") return;
+        await stopped;
+        yield { kind: "ended", outcome: "stopped" };
+      };
+      return { harness: { ...harness, plan: { ...harness.plan, run: next, resume: next, stop: async () => { seen.stops += 1; stop(); } } } };
+    },
+  });
+  const runner = runnerFor(m);
+  await runner.start();
+  await runner.send({ ...request, limitUsd } as Command);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+  await runner.idle();
+  return { runner, seen };
+};
+
+test("a harness that ignores its budget is stopped", async () => {
+  const { runner, seen } = await limitedPlan(10, [usage(1, 6), usage(1, 5)], [usage(1, 1), finished(planned)]);
+  const end = factOf(runner.events(0), "plan:1");
+  assert.ok(end.kind === "session-ended");
+  assert.deepEqual([end.outcome, end.cause, end.costUsd, seen.stops, seen.budgets], ["interrupted", "budget", 11, 1, [10]]);
+  assert.deepEqual(runner.snapshot().items.filter((i) => i.answer === null).map((i) => i.id), ["spending"]);
+  assert.deepEqual(await runner.send({ kind: "limit-set", usd: 21, by: "owner" }), { ok: true });
+  await runner.idle();
+  assert.deepEqual([seen.budgets, phase(runner)], [[10, 10], "closed"]);
+});
+
+test("a repair gets what is left of the budget, and none starts when nothing is left", async () => {
+  const wrong = finished({ task: [] });
+  const { runner, seen } = await limitedPlan(10, [usage(1, 4), wrong], [usage(1, 1), finished(planned)]);
+  assert.deepEqual([seen.budgets, phase(runner)], [[10, 6], "closed"]);
+  const none = await limitedPlan(10, [usage(1, 10), wrong]);
+  const end = factOf(none.runner.events(0), "plan:1");
+  assert.deepEqual([end.kind === "session-ended" && end.cause, none.seen.budgets], ["budget", [10]]);
+});
+
 test("a session that runs longer than its limit is stopped", async () => {
   const m = memory({ answer: (r, message) => (r.id === "plan:1" ? "hangs" : answers()(r, message)) });
   const runner = await complete(m, { sessionMs: 50 });

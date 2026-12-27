@@ -109,10 +109,11 @@ pre.output { font: .8rem/1.5 ui-monospace, Menlo, monospace; }
 .choice p, .act > p { margin-top: .4rem; color: var(--quiet); font-size: .92rem; }
 .button { min-width: 9.5rem; padding: .55rem 1.1rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .button:hover { border-color: var(--accent); }
-.button:focus-visible, .part:focus-visible, summary:focus-visible, textarea:focus-visible, code:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.button:focus-visible, .part:focus-visible, summary:focus-visible, textarea:focus-visible, input:focus-visible, code:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .button.main { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 .button:disabled { opacity: .45; cursor: default; }
 label.field { display: block; margin-bottom: .35rem; font-weight: 600; }
+input[type="number"] { width: 9rem; padding: .5rem .7rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; }
 textarea { width: 100%; min-height: 5.5rem; padding: .6rem .7rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; resize: vertical; }
 .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
 .command { display: flex; gap: .6rem; align-items: center; margin-top: .5rem; }

@@ -1,5 +1,5 @@
 // The Build Dashboard. It draws what GET /api/dashboard gives, and writes every text with textContent.
-import { changesBody, firstButton, situationOf } from "./decision.js";
+import { changesBody, firstButton, limitBody, situationOf } from "./decision.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -83,6 +83,10 @@ const draw = (id, data, make) => {
 
 const STEP_CLASSES = { "done": "past", "current": "now", "next": "", "not needed": "left-out", "stopped": "stopped" };
 
+const dollars = (usd) => usd.toFixed(2);
+
+const costText = ({ usd, limitUsd }) => `Cost: about ${dollars(usd)}${limitUsd === null ? "" : ` of ${dollars(limitUsd)}`} dollars`;
+
 const stepNodes = (request, isWaiting) => h("ol", { class: "steps" }, request.steps.map(({ name, state }) => h(
   "li", { "class": `${STEP_CLASSES[state]}${state === "current" && isWaiting ? " you" : ""}`, "aria-current": state === "current" ? "step" : null },
   name, state === "not needed" ? h("span", { class: "small" }, "Not needed") : null, state === "stopped" ? h("span", { class: "small" }, "Stopped") : null,
@@ -117,6 +121,7 @@ const requestNodes = ({ request, isWaiting, command: line }) => {
     stepNodes(request, isWaiting),
     h("p", { class: "now-line", role: "status" }, request.now),
     request.tasks === null ? null : taskNodes(request.tasks),
+    request.cost === null ? null : h("p", { class: "quiet" }, costText(request.cost)),
     h("p", { class: "now-more" }, request.action),
     request.problems.length === 0 ? null : h("div", {}, h("p", { class: "quiet" }, "Problems of the last attempt:"), output(request.problems)),
     request.decided.length === 0 ? null : decidedNodes(request.decided),
@@ -305,14 +310,34 @@ const decisionNodes = ({ decision, structure, request }) => {
   ].flat();
 };
 
-const retryNodes = ({ retries, request, deleteRunData }) => {
+/** The field for a higher limit. `update` brings its button up to date. */
+const raiseNode = (raise) => {
+  const field = h("input", { id: "new-limit", type: "number", inputmode: "decimal", min: "0", step: "any", value: String(raise.proposedUsd), oninput: () => update() });
+  const save = button("Raise limit", () => void send("/api/limit", limitBody(raise, field.value)), { "id": "raise-limit", "class": "button main", "aria-describedby": "raise-effect" });
+  const update = () => { save.disabled = isSending || limitBody(raise, field.value) === null; };
+  const node = h("article", { class: "card" },
+    h("p", { class: "kind" }, "The spending limit is reached"),
+    h("h3", {}, `The request has used about ${dollars(raise.usedUsd)} of ${dollars(raise.limitUsd)} dollars. The agents wait until you raise the limit.`),
+    h("div", { class: "act" },
+      h("label", { class: "field", for: "new-limit" }, "New limit for this request, in dollars"),
+      h("div", { class: "row" }, field, save),
+      h("p", { id: "raise-effect", class: "quiet" }, "The agents then continue where they stopped. No attempt of a task is counted.")));
+  return { node, update };
+};
+
+const retryNodes = ({ retries, raise, request, deleteRunData }) => {
+  const limit = raise === null ? null : raiseNode(raise);
   const buttons = retries.map(({ item }) =>
     button("Try again", () => void send("/api/retry", { item }), { "id": `retry:${item}`, "class": "button main", "aria-describedby": `retry-effect:${item}` }));
-  updateButtons = () => { for (const b of buttons) b.disabled = isSending; };
+  updateButtons = () => {
+    for (const b of buttons) b.disabled = isSending;
+    limit?.update();
+  };
   updateButtons();
   return [
-    heading("Action required", retries.length),
+    heading("Action required", retries.length + (raise === null ? 0 : 1)),
     h("p", { class: "sub" }, `For the request “${request.title}”`),
+    limit?.node ?? null,
     retries.map(({ item, title, text, reasons, effect, wayOut }, i) => h("article", { class: "card" },
       h("p", { class: "kind" }, title),
       h("h3", {}, text),
@@ -378,11 +403,12 @@ const render = (d) => {
   show("simulated", d.simulated);
   show("start-notice", d.notice);
 
-  const { decision, retries, request, structure, commands } = d;
+  const { decision, retries, raise, request, structure, commands } = d;
+  const isStuck = retries.length > 0 || raise !== null;
   const approves = decision !== null && decision.approval !== null;
   const about = request === null ? null : { id: request.id, title: request.title };
-  draw("request", { request, isWaiting: decision !== null || retries.length > 0, command: commands.request }, requestNodes);
-  if (retries.length > 0) draw("action", { retries, request: about, deleteRunData: commands.deleteRunData }, retryNodes);
+  draw("request", { request, isWaiting: decision !== null || isStuck, command: commands.request }, requestNodes);
+  if (isStuck) draw("action", { retries, raise, request: about, deleteRunData: commands.deleteRunData }, retryNodes);
   else draw("action", decision === null ? null : { decision, structure: approves ? structure : null, request: about }, decisionNodes);
   draw("failed", d.failed.length === 0 ? null : { failed: d.failed, deleteRunData: commands.deleteRunData }, failedNodes);
   // An approval shows the diagram itself.

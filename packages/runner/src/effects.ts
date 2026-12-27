@@ -108,6 +108,7 @@ const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
   await files.context(e.id, resume?.message ?? prompt);
   const end = await runSession(s.ports.harness[e.role], {
     id: e.id, role: e.role, task: e.task, attempt: e.attempt, cwd, prompt, canWrite: e.role === "build", timeLimitMs: s.limits.sessionMs,
+    ...(e.budgetUsd === undefined ? {} : { budgetUsd: e.budgetUsd }),
   }, resume, s, ({ session: id, command }) => s.tell({ effect: e.id, kind: "session-started", session: id, ...(command === undefined ? {} : { command }) }));
   await files.result(e.id, end);
   return { effect: e.id, kind: "session-ended", ...end };

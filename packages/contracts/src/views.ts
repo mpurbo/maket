@@ -34,6 +34,8 @@ const StepSchema = z.strictObject({
   name: z.enum(["Proposal", "Your decision", "Plan", "Build", "Complete"]),
   state: z.enum(["done", "current", "next", "not needed", "stopped"]),
 });
+/** What the agents have used, estimated from list prices, and the limit. */
+const CostSchema = z.strictObject({ usd: z.number(), limitUsd: z.number().nullable() });
 const KeptAnswerSchema = z.strictObject({ question: z.string(), choice: z.string() });
 
 /** Everything that the Build Dashboard shows, and that `status` prints. */
@@ -57,6 +59,8 @@ export const DashboardSchema = z.strictObject({
       current: z.array(z.strictObject({ title: z.string(), attempt: z.int(), attempts: z.int(), reasons: z.array(z.string()) })),
     }).nullable(),
     decided: z.array(z.strictObject({ proposal: z.int(), answers: z.array(KeptAnswerSchema), verdict: z.string().nullable(), text: z.string().nullable() })),
+    /** Null when no agent has reported a cost. */
+    cost: CostSchema.nullable(),
     /** The problems of the last attempt, when the request has stopped. */
     problems: z.array(z.string()),
   }).nullable(),
@@ -85,6 +89,8 @@ export const DashboardSchema = z.strictObject({
   retries: z.array(z.strictObject({
     item: z.string(), title: z.string(), text: z.string(), reasons: z.array(z.string()), effect: z.string(), wayOut: z.string().nullable(),
   })),
+  /** The spending limit is reached, and the agents wait for a higher one. */
+  raise: z.strictObject({ usedUsd: z.number(), limitUsd: z.number(), proposedUsd: z.number() }).nullable(),
   failed: z.array(z.strictObject({ id: z.string(), title: z.string(), reasons: z.array(z.string()), waiting: z.array(z.string()) })),
   structure: z.strictObject({
     title: z.string(),

@@ -21,6 +21,8 @@ export type FakeStep = {
   until?: string;
   once?: boolean;
   tokens?: number;
+  /** What the session cost, in dollars. */
+  costUsd?: number;
   delayMs?: number;
 };
 
@@ -75,7 +77,7 @@ export const createFakeHarness = (steps: FakeStep[]): Harness => {
         yield { kind: "denied", action: `Write ${Object.keys(files).join(", ")}` };
       }
     }
-    yield { kind: "usage", tokens: step.tokens ?? 0 };
+    yield { kind: "usage", tokens: step.tokens ?? 0, ...(step.costUsd === undefined ? {} : { costUsd: step.costUsd }) };
     yield signal.aborted ? end("stopped", "The session was stopped.") : lastEvent(step);
   };
 

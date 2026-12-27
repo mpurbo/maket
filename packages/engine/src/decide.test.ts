@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Cause, EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
+import type { Cause, Command, EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
 import { apply, decide, pending, snapshot } from "@maket/engine";
 import {
   alwaysFail, answer, badly, built, but, checked, decision, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, request, requested, start, statesOf, step, tasks, verified,
@@ -532,6 +532,92 @@ test("two agents whose harness fails lead to one question, and both continue aft
   assert.deepEqual([openRetries(p).map((i) => i.id), notifications(p).length, pending(p.state)], [["harness"], 1, []]);
   const q = step(p, answer("harness", "try again"));
   assert.deepEqual(pending(q.state).map((e) => e.kind === "run-session" && e.task), ["cli-notes", "service-notes"]);
+});
+
+// The spending limit
+
+const limited: Command = { ...request, limitUsd: 16 } as Command;
+const limit = (usd: number | null): Command => ({ kind: "limit-set", usd, by: "owner" });
+const budgets = (p: Played) => pending(p.state).map((e) => e.kind === "run-session" && e.budgetUsd);
+const cost = (e: string, usd: number, more: object = {}): EventData => ({ ...ended(e, "finished", built), costUsd: usd, ...more } as EventData);
+const overBudget = { outcome: "interrupted", result: null, cause: "budget" };
+/** One agent used 8 of 16 dollars, and the other one has reached its share of 8. */
+const usedUp = (): Played => {
+  const both = playOn(step(start, limited), but({ "build:service-notes:1": null, "build:cli-notes:1": (e) => cost(e, 8) }));
+  return playOn(step(step(both, startedAs("build:service-notes:1", "s-1")), cost("build:service-notes:1", 8, overBudget)), happy);
+};
+const spending = (p: Played) => snapshot(p.state).items.filter((i) => i.id === "spending");
+
+test("two agents at once can't pass the limit together", () => {
+  const p = playOn(step(start, limited), building);
+  assert.deepEqual(budgets(p), [8, 4]);
+});
+
+test("without a limit there is no budget", () => assert.deepEqual(budgets(play(building)), [undefined, undefined]));
+
+test("a proposal and a plan may use everything that is left", () => {
+  const p = step(start, limited);
+  assert.deepEqual(budgets(p), [16]);
+  const q = playOn(p, but({ "shape:1:1": (e) => ({ ...happy(snapshot(p.state), pending(p.state)[0]!)!, effect: e, costUsd: 3 } as EventData), "plan:1": null }));
+  assert.deepEqual(budgets(q), [13]);
+});
+
+test("at the limit nothing starts, no attempt is counted, and a higher limit continues the session", () => {
+  const p = usedUp();
+  assert.deepEqual(spending(p).map((i) => i.answer), [null]);
+  assert.deepEqual(snapshot(p.state).cost, { usd: 16, limitUsd: 16 });
+  assert.deepEqual(notifications(p), [spending(p)[0]!.text]);
+  assert.match(refusals(step(p, limit(10)))[0]!, /already used 16\.00 dollars/);
+  assert.match(refusals(step(p, limit(16)))[0]!, /Choose a higher limit/);
+  const q = step(p, limit(40));
+  const next = pending(q.state).find((e) => e.kind === "run-session" && e.task === "service-notes");
+  assert.deepEqual(next?.kind === "run-session" && [next.attempt, next.resume?.session, next.budgetUsd], [1, "s-1", 12]);
+  assert.deepEqual(spending(q).map((i) => [i.answer, i.answeredBy]), [["40", "owner"]]);
+  assert.equal(phase(playOn(q, happy)), "closed");
+});
+
+test("without a limit from now on, the session continues without a budget", () => {
+  const q = step(usedUp(), limit(null));
+  assert.deepEqual(budgets(q), [undefined]);
+  assert.deepEqual([snapshot(q.state).cost, spending(q)[0]!.answer], [{ usd: 16, limitUsd: null }, "none"]);
+});
+
+test("a limit that is used up again asks again, and tells the owner again", () => {
+  const next = usedUp();
+  const q = step(next, limit(40));
+  const [session] = pending(q.state);
+  const p = playOn(step(q, cost(session!.id, 24, overBudget)), happy);
+  assert.deepEqual([spending(p).map((i) => i.answer), notifications(p).length], [[null], 2]);
+});
+
+test("the question about the limit is answered only by a limit", () => {
+  const p = step(usedUp(), answer("spending", "try again"));
+  assert.match(refusals(p)[0]!, /only a new limit/);
+  assert.equal(spending(p)[0]!.answer, null);
+});
+
+test("the unused share of an agent opens the way for a session that was held", () => {
+  // 15.5 of 16 dollars are used or reserved, so the review can't start.
+  const p = playOn(step(start, limited), but({
+    "build:service-notes:1": null, "build:cli-notes:1": (e) => cost(e, 7.5), "verify:cli-notes:1": (e) => verified(e, { risks: ["money"] }), "review:cli-notes:1:1": null, "review:cli-notes:1:2": null,
+  }));
+  assert.deepEqual(pending(p.state).map((e) => e.id), ["build:service-notes:1"]);
+  assert.deepEqual([count(p, "session-held"), spending(p)], [2, []]);
+  const q = step(p, cost("build:service-notes:1", 0.5));
+  assert.deepEqual(pending(q.state).flatMap((e) => (e.kind === "run-session" ? [[e.id, e.budgetUsd]] : [])), [["review:cli-notes:1:1", 4], ["review:cli-notes:1:2", 2]]);
+});
+
+test("a session that reached its share counts with all of it when the harness gives no cost", () => {
+  const p = step(step(step(start, limited), startedAs("shape:1:1", "s-1")), { ...ended("shape:1:1", "interrupted"), cause: "budget" } as EventData);
+  assert.deepEqual([snapshot(p.state).cost.usd, spending(p).length], [16, 1]);
+});
+
+test("a limit is refused when no request is active, and the next request begins at zero", () => {
+  assert.match(refusals(step(start, limit(5)))[0]!, /No request is active/);
+  const p = playOn(step(start, limited), but({ "plan:1": (e) => ({ ...ended(e, "finished", { tasks }), costUsd: 2 } as EventData) }));
+  assert.equal(phase(p), "closed");
+  assert.match(refusals(step(p, limit(50)))[0]!, /No request is active/);
+  assert.deepEqual(snapshot(step(p, { ...request, change: "c2" } as EventData).state).cost, { usd: 0, limitUsd: null });
 });
 
 test("a notification that fails changes nothing", () => {

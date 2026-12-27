@@ -17,4 +17,5 @@ export const snapshot = (s: State): Snapshot => ({
   lookedAt: s.lookedAt,
   tokens: s.tokens,
   wait: waitOf(s),
+  cost: { usd: s.costUsd, limitUsd: s.limitUsd },
 });

@@ -20,6 +20,8 @@ type Started = Extract<SessionEvent, { kind: "started" }>;
 
 /** How long a harness may take to end a session that was stopped. */
 const GRACE_MS = 10_000;
+/** How long a session that has reached its budget may take to end by itself. */
+const LAST_MS = 200;
 /** How many different refused actions the log keeps for one session. */
 const MAX_DENIED = 20;
 
@@ -38,12 +40,20 @@ const sum = (parts: Used[]): Used => {
   };
 };
 
-/** Reads the events of a session until it ends, and stops it at the time limit. */
-const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>, timeLimitMs: number, { running, signal }: Sessions, onStart: (e: Started) => Promise<void> = async () => {}): Promise<SessionEnd & { session: string | null }> => {
+const OVER_BUDGET = "The agent used all of its share of the spending limit.";
+const overBudget = { outcome: "interrupted", cause: "budget", result: null, reason: OVER_BUDGET } as const;
+
+type Bounds = { timeLimitMs: number; budgetUsd?: number };
+
+/** Reads the events of a session until it ends, and stops it at the time limit and at its budget. A harness may ignore the budget. */
+const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>, { timeLimitMs, budgetUsd = Infinity }: Bounds, { running, signal }: Sessions, onStart: (e: Started) => Promise<void> = async () => {}): Promise<SessionEnd & { session: string | null }> => {
   signal.throwIfAborted();
   const live: Live = { harness, session: null };
   let used: Used = { tokens: 0 };
   let isLate = false;
+  let isOver = false;
+  let reachBudget = (): void => {};
+  const budgetIsReached = new Promise<void>((done) => (reachBudget = done));
   const timers = new AbortController();
   const wait = (ms: number): Promise<void> => sleep(ms, undefined, { signal: timers.signal });
   const lateReason = `The agent was stopped after ${duration(timeLimitMs)}.`;
@@ -56,9 +66,13 @@ const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>
         if (signal.aborted) void harness.stop(e.session).catch(() => {});
         await onStart(e);
       }
-      if (e.kind === "usage") used = sum([used, { tokens: e.tokens, ...(e.costUsd === undefined ? {} : { costUsd: e.costUsd }) }]);
+      if (e.kind === "usage") {
+        used = sum([used, { tokens: e.tokens, ...(e.costUsd === undefined ? {} : { costUsd: e.costUsd }) }]);
+        if ((used.costUsd ?? 0) >= budgetUsd) reachBudget();
+      }
       if (e.kind === "denied") used = sum([used, { tokens: 0, denied: [e.action] }]);
       if (e.kind === "ended") {
+        if (isOver && e.outcome !== "finished") return overBudget;
         return isLate && e.outcome !== "finished"
           ? { outcome: "stopped", result: null, reason: lateReason }
           : {
@@ -77,12 +91,22 @@ const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>
     return { outcome: "stopped", result: null, reason: `${lateReason} It did not end by itself.` };
   };
 
+  const untilOver = async (): Promise<Omit<SessionEnd, keyof Used>> => {
+    await budgetIsReached;
+    // The usage often comes just before the end. Then nothing has to be stopped.
+    await wait(LAST_MS);
+    isOver = true;
+    if (live.session !== null) await harness.stop(live.session);
+    await wait(GRACE_MS);
+    return overBudget;
+  };
+
   running.add(live);
-  const late = untilLate();
-  // Ending the timers below makes this fail when the session ended in time.
-  late.catch(() => {});
+  const [late, over] = [untilLate(), untilOver()];
+  // Ending the timers below makes these fail when the session ended in time.
+  for (const timer of [late, over]) timer.catch(() => {});
   try {
-    const end = await Promise.race([untilEnd(), late]);
+    const end = await Promise.race([untilEnd(), late, over]);
     return { ...end, ...used, session: live.session };
   } finally {
     timers.abort();
@@ -105,9 +129,9 @@ export const runSession = async (
   if (resume !== null && !harness.describe().resume) {
     return { outcome: "interrupted", cause: "lost", result: null, reason: "This agent can't continue an earlier session.", tokens: 0 };
   }
-  const { role, timeLimitMs } = o;
+  const { role, budgetUsd } = o;
   const request: SessionRequest = { ...o, resultSchema: resultSchemas[role] };
-  const { session, ...first } = await follow(harness, () => (resume === null ? harness.run(request) : harness.resume(request, resume.session, resume.message)), timeLimitMs, sessions, onStart);
+  const { session, ...first } = await follow(harness, () => (resume === null ? harness.run(request) : harness.resume(request, resume.session, resume.message)), o, sessions, onStart);
   if (first.outcome !== "finished") return { ...first, result: null };
   const problems = problemsOf(role, first.result);
   if (problems.length === 0) return first;
@@ -116,9 +140,13 @@ export const runSession = async (
     ({ ...sum([used]), outcome: "failed", result: null, reason: `The result does not have the expected form. ${reasons.join("; ")}` });
   if (session === null || !harness.describe().resume) return unusable(problems, first);
 
-  const { session: _, ...second } = await follow(harness, () => harness.resume(request, session, repairMessage(problems)), timeLimitMs, sessions);
+  const left = budgetUsd === undefined ? undefined : budgetUsd - (first.costUsd ?? 0);
+  // The session continues later, with a new share, and then gives its result again.
+  if (left !== undefined && left <= 0) return { ...sum([first]), ...overBudget };
+  const repair: SessionRequest = { ...request, ...(left === undefined ? {} : { budgetUsd: left }) };
+  const { session: _, ...second } = await follow(harness, () => harness.resume(repair, session, repairMessage(problems)), repair, sessions);
   const used = sum([first, second]);
   if (second.outcome !== "finished") return { ...second, ...used, result: null };
-  const left = problemsOf(role, second.result);
-  return left.length === 0 ? { ...second, ...used } : unusable(left, used);
+  const remaining = problemsOf(role, second.result);
+  return remaining.length === 0 ? { ...second, ...used } : unusable(remaining, used);
 };

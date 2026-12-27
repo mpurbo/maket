@@ -19,8 +19,10 @@ HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the ans
 | `POST /api/requests` with `{ text }` | 200, 400, or 409 with the reason |
 | `POST /api/decisions` with `{ request, proposal, answers, verdict, text }` | 200, 400, or 409 with the reason |
 | `POST /api/retry` with `{ item }` | 200, 400, or 409 with the reason |
+| `POST /api/limit` with `{ usd }` | 200, 400, or 409 with the reason |
 
 - A decision holds everything at once. `request` and `proposal` are those that `GET /api/dashboard` shows under `decision`, so an old browser tab or command can't approve another proposal. `answers` gives the choice for each question id. `verdict` is `approved`, `changes-requested` with a `text`, or null when only answers are sent.
 - `POST /api/retry` tries again what waits for the owner. `item` is one of those that `GET /api/dashboard` shows under `retries`. Without it, the one that waits longest is tried again.
+- `POST /api/limit` changes the most that the open request may cost, in dollars. `usd` is a number above 0, or null for no limit. A limit that is not above what the request has used is refused. `GET /api/dashboard` shows under `raise` when the agents wait for a higher limit.
 - Every request except the first needs the cookie, or the header `Authorization: Bearer <token>`. Without it the answer is 401.
 - A request with another `Host` or another `Origin` than the server's own gets 403.

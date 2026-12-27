@@ -186,6 +186,32 @@
                 "additionalProperties": false
               }
             },
+            "cost": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "usd": {
+                      "type": "number"
+                    },
+                    "limitUsd": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "usd",
+                    "limitUsd"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "problems": {
               "type": "array",
               "items": {
@@ -202,6 +228,7 @@
             "action",
             "tasks",
             "decided",
+            "cost",
             "problems"
           ],
           "additionalProperties": false
@@ -433,6 +460,33 @@
         ],
         "additionalProperties": false
       }
+    },
+    "raise": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "usedUsd": {
+              "type": "number"
+            },
+            "limitUsd": {
+              "type": "number"
+            },
+            "proposedUsd": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "usedUsd",
+            "limitUsd",
+            "proposedUsd"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "failed": {
       "type": "array",
@@ -787,6 +841,7 @@
     "request",
     "decision",
     "retries",
+    "raise",
     "failed",
     "structure",
     "temporary",

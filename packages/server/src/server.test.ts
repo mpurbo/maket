@@ -31,13 +31,13 @@ after(async () => {
   for (const close of closers) await close();
 });
 
-const start = async (ports: (m: Memory) => Partial<Ports> = () => ({})): Promise<Started> => {
+const start = async (ports: (m: Memory) => Partial<Ports> = () => ({}), limitUsd: () => Promise<number | null> = async () => null): Promise<Started> => {
   const notifications = createEventNotifier();
   const m = memory({ ports: (own) => ({ notifier: notifications, ...ports(own) }) });
   let clock = Date.parse("2026-12-24T10:00:00.000Z");
   const runner = createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)) });
   await runner.start();
-  const server = await startServer({ runner, port: 0, token: TOKEN, publicDir, notifications, isSimulated: true, notice: "Another project", program: "/opt/maket/main.ts", project: "/tmp/my notes" });
+  const server = await startServer({ runner, port: 0, token: TOKEN, publicDir, notifications, isSimulated: true, notice: "Another project", program: "/opt/maket/main.ts", project: "/tmp/my notes", limitUsd });
   closers.push(async () => {
     await server.close();
     await runner.stop();
@@ -348,10 +348,39 @@ test("retry answers the item that it names, and refuses one that is not open", a
   assert.equal(s.runner.snapshot().change?.phase, "closed");
 });
 
+test("a new request gets the limit of the settings", async () => {
+  let limit: number | null = 20;
+  const s = await start(refusesOnce(), async () => limit);
+  await requestChange(s);
+  assert.equal(s.runner.snapshot().cost.limitUsd, 20);
+  // A change of the settings counts from the next request on.
+  limit = null;
+  await post(s.port, "/api/decisions", await approval(s));
+  await s.runner.idle();
+  assert.equal(s.runner.snapshot().cost.limitUsd, 20);
+  await post(s.port, "/api/retry", {});
+  await s.runner.idle();
+  await requestChange(s);
+  assert.equal(s.runner.snapshot().cost.limitUsd, null);
+});
+
+test("the limit of the open request can be changed, and a limit that is no positive number gives 400", async () => {
+  const s = await start();
+  const early = await post(s.port, "/api/limit", { usd: 5 });
+  assert.deepEqual([early.status, /No request is active/.test(JSON.parse(early.text).reason)], [409, true]);
+  await requestChange(s);
+  for (const [usd, status] of [[5, 200], [2.5, 200], [null, 200], [0, 400], [-1, 400], ["5", 400], [undefined, 400]] as const) {
+    assert.equal((await post(s.port, "/api/limit", { usd })).status, status, String(usd));
+  }
+  assert.equal((await post(s.port, "/api/limit", { usd: 5, by: "somebody" })).status, 400);
+  assert.equal(s.runner.snapshot().cost.limitUsd, null);
+  assert.deepEqual(s.runner.events(0).flatMap((e) => (e.data.kind === "limit-set" ? [[e.data.usd, e.data.by]] : [])), [[5, "cli"], [5, "cli"], [2.5, "cli"], [null, "cli"]]);
+});
+
 test("an address that sends a command accepts only its method, no other website and no client without the token", async () => {
   const s = await start();
   const cookie = await signIn(s.port);
-  for (const path of ["/api/requests", "/api/decisions", "/api/retry"]) {
+  for (const path of ["/api/requests", "/api/decisions", "/api/retry", "/api/limit"]) {
     assert.equal((await post(s.port, path, { text: "Save notes" }, { cookie, origin: "https://example.com" })).status, 403, path);
     assert.equal((await post(s.port, path, {}, {})).status, 401, path);
     assert.equal((await call(s.port, path, { headers: bearer })).status, 405, path);

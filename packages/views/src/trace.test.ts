@@ -82,11 +82,12 @@ test("the trace says why a session waits, and until when", () => {
   const wait: EventData = { kind: "effect-requested", request: { id: "wait:build:a:1", kind: "wait-for-harness", role: "build", cause: "limit" } };
   const why = (reason: string, until: string | null): EventData => ({ kind: "harness-waits", effect: "wait:build:a:1", cause: "limit", reason, until });
   const held: EventData = { kind: "session-held", request: { id: "review:b:1:1", kind: "run-session", role: "review", task: "b", attempt: 1, notes: [] } };
-  const events = log([0, null, build("a", 1)], [1, 1, wait], [1, 2, why("The limit is reached", "2026-12-24T12:00:00.000Z")], [2, 2, why("No network", null)], [3, 1, held]);
+  const limit: EventData = { kind: "item-queued", item: { id: "spending", kind: "spending", text: "x", options: [], recommendation: null, blocks: true } };
+  const events = log([0, null, build("a", 1)], [1, 1, wait], [1, 2, why("The limit is reached", "2026-12-24T12:00:00.000Z")], [2, 2, why("No network", null)], [3, 1, held], [4, 5, limit]);
   assert.deepEqual(trace(events, "a").map((l) => l.text), [
     "The agent builds the task", "Wait until the agent is available", "The agent is not available until 2026-12-24T12:00:00.000Z: The limit is reached", "The agent is not available: No network",
   ]);
-  assert.deepEqual(trace(events, "b").map((l) => l.text), ["Review 1 starts later, because Maket waits for the agent"]);
+  assert.deepEqual(trace(events, "b").map((l) => l.text), ["Review 1 starts later, because no agent can start now", "Maket waits for a new spending limit"]);
 });
 
 test("the trace uses the terms of the Build Dashboard", () => {

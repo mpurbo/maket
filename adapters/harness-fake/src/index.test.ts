@@ -41,6 +41,12 @@ test("files are written below the folder of the session", async () => {
   assert.ok(events.some((e) => e.kind === "usage" && e.tokens === 500));
 });
 
+test("a step can say what the session cost", async () => {
+  const usage = async (s: FakeStep) => (await play(createFakeHarness([s]).run(request()))).filter((e) => e.kind === "usage");
+  assert.deepEqual(await usage({ ...step, costUsd: 1.5 }), [{ kind: "usage", tokens: 500, costUsd: 1.5 }]);
+  assert.deepEqual(await usage(step), [{ kind: "usage", tokens: 500 }]);
+});
+
 test("a path outside the folder is refused, and no file is written", async () => {
   const r = request();
   const events = await play(createFakeHarness([{ ...step, files: { "b.ts": "1", "../x": "1" } }]).run(r));

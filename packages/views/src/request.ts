@@ -85,8 +85,12 @@ const momentInPhase = (s: Snapshot): Moment => {
   }
 };
 
+/** Whether the spending limit is reached, and the owner has not set another one yet. */
+export const isLimitReached = (s: Snapshot): boolean => s.items.some((i) => i.kind === "spending" && i.answer === null);
+
 const momentOf = (s: Snapshot): Moment => {
   const moment = momentInPhase(s);
+  if (isLimitReached(s)) return { ...moment, now: "Maket waits, because the spending limit of the request is reached.", action: ACTION };
   return openRetries(s).some((i) => i.id === "harness") ? { ...moment, now: "Maket waits, because the agent can't be started.", action: ACTION } : moment;
 };
 
@@ -120,6 +124,7 @@ export const requestView = (s: Snapshot): Dashboard["request"] => {
     decided: s.decisions.map((d) => ({
       proposal: d.proposal, answers: d.answers.map((a) => ({ question: a.text, choice: a.choice })), verdict: d.verdict === null ? null : VERDICTS[d.verdict], text: d.text,
     })),
+    cost: s.cost.usd === 0 ? null : s.cost,
     problems: s.stopped?.problems ?? [],
   };
 };

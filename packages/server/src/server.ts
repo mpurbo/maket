@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { DecisionBodySchema } from "@maket/contracts";
+import { DecisionBodySchema, LimitBodySchema } from "@maket/contracts";
 import type { Dashboard, Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
 import { dashboard, health, openRetries, trace } from "@maket/views";
@@ -32,6 +32,8 @@ export type ServerOptions = {
   token: string;
   publicDir: string;
   notifications: EventNotifier;
+  /** The spending limit for a new request, or null. It is read for each request. */
+  limitUsd(): Promise<number | null>;
   /** Whether a script plays the agent. */
   isSimulated: boolean;
   /** A message about the start of Maket, for the time before the first request. */
@@ -148,7 +150,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
     const request = (await readBody(req))?.["text"];
     if (typeof request !== "string" || request.trim() === "") return text(400, `The body must be JSON such as { "text": "what you ask for" }.`);
     const count = runner.events(0).filter((e) => e.data.kind === "change-requested").length;
-    return commandAnswer(await runner.send({ kind: "change-requested", change: changeId(count, new Date()), text: request, by }));
+    return commandAnswer(await runner.send({ kind: "change-requested", change: changeId(count, new Date()), text: request, limitUsd: await o.limitUsd(), by }));
   };
 
   const decided = async (req: IncomingMessage, by: string): Promise<Answer> => {
@@ -156,6 +158,13 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
     return body.success
       ? commandAnswer(await runner.send({ kind: "decision-sent", ...body.data, by }))
       : text(400, `The body must be JSON such as { "proposal": 1, "answers": { "<question>": "<choice>" }, "verdict": "approved", "text": null }. The verdict can also be "changes-requested", with a text, or null.`);
+  };
+
+  const limited = async (req: IncomingMessage, by: string): Promise<Answer> => {
+    const body = LimitBodySchema.safeParse(await readBody(req));
+    return body.success
+      ? commandAnswer(await runner.send({ kind: "limit-set", ...body.data, by }))
+      : text(400, `The body must be JSON such as { "usd": 40 }, with a number above 0, or { "usd": null } for no limit.`);
   };
 
   const retried = async (req: IncomingMessage, by: string): Promise<Answer> => {
@@ -186,6 +195,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
         case "requests": return expects("POST") ?? requested(req, by);
         case "decisions": return expects("POST") ?? decided(req, by);
         case "retry": return expects("POST") ?? retried(req, by);
+        case "limit": return expects("POST") ?? limited(req, by);
         default: return notFound;
       }
     }

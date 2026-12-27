@@ -50,5 +50,11 @@ export const firstButton = (decision, answers) => {
 export const changesBody = (decision, answers, text) =>
   text.trim() === "" ? null : { request: decision.request, proposal: decision.proposal, answers: answersOf(chosenIn(decision, answers)), verdict: "changes-requested", text };
 
+/** What "Raise limit" sends, or null when the text is not a number above what the request has used. */
+export const limitBody = ({ usedUsd }, text) => {
+  const usd = Number(text);
+  return text.trim() !== "" && Number.isFinite(usd) && usd > usedUsd ? { usd } : null;
+};
+
 /** What the owner is asked now, as one text. A refusal is about this, so it is out of date when this changes. */
-export const situationOf = ({ request, decision, retries }) => JSON.stringify([request?.id ?? null, decision?.proposal ?? null, retries.map((r) => r.item)]);
+export const situationOf = ({ request, decision, retries, raise }) => JSON.stringify([request?.id ?? null, decision?.proposal ?? null, retries.map((r) => r.item), raise?.limitUsd ?? null]);

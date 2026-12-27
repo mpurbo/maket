@@ -25,7 +25,7 @@ const requestText = (e: Effect, attempt: number): string => {
 /** What a session that can't start yet will do. */
 const heldText = (e: Extract<Effect, { kind: "run-session" }>): string => {
   const what = e.resume !== undefined ? "The agent continues" : e.role === "review" ? `Review ${e.id.split(":")[3] ?? ""} starts` : "The agent starts";
-  return `${what} later, because Maket waits for the agent`;
+  return `${what} later, because no agent can start now`;
 };
 
 const factText = (f: Fact): string => {
@@ -47,6 +47,7 @@ const factText = (f: Fact): string => {
 const itemText = (i: NewItem, standIns: StandIn[]): string => {
   if (i.kind === "set-aside") return `The task failed ${MAX_ATTEMPTS} times`;
   if (i.kind === "retry") return "Maket waits until you try again";
+  if (i.kind === "spending") return "Maket waits for a new spending limit";
   if (i.kind !== "stand-in") return "Maket waits for your decision";
   const standIn = standIns.findLast((s) => i.id === `stand-in:${s.id}`);
   return standIn === undefined ? "Temporary solution" : `Temporary solution: ${titleOf(standIn)}`;

@@ -8,6 +8,7 @@ import { gate } from "./hold.ts";
 import { answer, badly, built, checked, decision, ended, failed, happy, request, start, statesOf, step, tasks, verified } from "./run.ts";
 import type { Played } from "./run.ts";
 
+const LIMIT = 40;
 const CAUSES: Cause[] = ["network", "limit", "budget", "battery", "restart", "harness", "lost"];
 type Choice = { which: number; cause: number; how: "works" | "is refused" | "fails" | "is interrupted" | "is lost" | "needs more" };
 
@@ -17,6 +18,10 @@ const item: NewItem = { id: "question:storage", kind: "question", text: "Where?"
 
 // Two more tasks that need nothing, so that more tasks are ready than may run.
 const plan = { tasks: [...tasks, { ...tasks[0]!, id: "web-notes", behaviours: ["notes.web/1"] }, { ...tasks[0]!, id: "docs-notes", behaviours: ["notes.docs/1"] }] };
+
+/** What a session of a request with a limit costs: a part of its share, or all of it. */
+const withCost = (e: Effect, fact: EventData, part: number): EventData =>
+  (e.kind !== "run-session" || e.budgetUsd === undefined || fact.kind !== "session-ended" ? fact : { ...fact, costUsd: fact.cause === "budget" ? e.budgetUsd : (e.budgetUsd * part) / 10 });
 
 const factFor = (s: Snapshot, e: Effect, { how, cause }: Omit<Choice, "which">): EventData => {
   const works = happy(s, e)!;
@@ -39,6 +44,7 @@ const factFor = (s: Snapshot, e: Effect, { how, cause }: Omit<Choice, "which">):
 /** What a random owner sends while a proposal waits: decisions that are valid, decisions that are not, and single answers as in milestone 1. */
 const ownerSays = (s: Snapshot, open: Item, { which, how }: Choice): EventData => {
   const n = s.proposal?.number ?? 0;
+  if (open.id === "spending") return { kind: "limit-set", usd: how === "works" ? null : s.cost.usd + (which + 1) * 5, by: "owner" };
   const single = answer(open.id, how === "works" || open.kind !== "question" ? open.options[0]! : open.options.at(-1)!);
   if (s.proposal === null || open.kind === "retry") return single;
   const hasApproval = s.proposal.items.includes(approval.id);
@@ -53,8 +59,8 @@ const ownerSays = (s: Snapshot, open: Item, { which, how }: Choice): EventData =
 };
 
 /** The choices decide which pending effect gets an answer, and how it went. After them, everything works. */
-const playChoices = (choices: Choice[]): Played => {
-  let p = step(start, request);
+const playChoices = (choices: Choice[], limitUsd: number | null = null): Played => {
+  let p = step(start, limitUsd === null ? request : { ...request, limitUsd } as EventData);
   for (let i = 0; ; i += 1) {
     const { which, how, cause } = choices[i] ?? { which: 0, how: "works", cause: 0 };
     const waiting = pending(p.state);
@@ -62,7 +68,7 @@ const playChoices = (choices: Choice[]): Played => {
       const e = waiting[which % waiting.length]!;
       // Some sessions end before they say that they started.
       if (e.kind === "run-session" && which % 2 === 0) p = step(p, { kind: "session-started", effect: e.id, session: e.resume?.session ?? `s-${e.id}` });
-      p = step(p, factFor(snapshot(p.state), e, { how, cause }));
+      p = step(p, withCost(e, factFor(snapshot(p.state), e, { how, cause }), which));
       continue;
     }
     const open = snapshot(p.state).items.find((x) => x.blocks && x.answer === null);
@@ -80,7 +86,8 @@ const choice = fc.record({
 const calm = fc.constantFrom<Choice[]>([], Array.from({ length: 5 }, () => ({ which: 0, how: "works", cause: 0 })));
 const choices = fc.tuple(calm, fc.array(choice, { maxLength: 60, size: "max" })).map(([first, rest]) => [...first, ...rest]);
 // fast-check 5 runs properties asynchronously, so each test must return this promise.
-const always = (check: (p: Played) => void): Promise<void> => fc.assert(fc.property(choices, (c) => check(playChoices(c))), { numRuns: 300 });
+const always = (check: (p: Played) => void): Promise<void> =>
+  fc.assert(fc.property(choices, fc.constantFrom(null, LIMIT), (c, limit) => check(playChoices(c, limit))), { numRuns: 400 });
 
 test("the state is the same when it is rebuilt from the stored events", () => always((p) => {
   const stored = p.events.map((e) => EventDataSchema.parse(JSON.parse(JSON.stringify(e))));
@@ -115,7 +122,8 @@ test("there is at most one wait, no agent starts while the gate is closed, and e
   const states = statesOf(p.events);
   p.events.forEach((e, i) => {
     assert.ok(pending(states[i]!).filter((x) => x.kind === "wait-for-harness").length <= 1);
-    if (e.kind === "effect-requested" && e.request.kind === "run-session") assert.equal(gate(states[i]!), null);
+    // Its own share can close the gate for the next one, so the state before it counts.
+    if (e.kind === "effect-requested" && e.request.kind === "run-session") assert.equal(gate(states[i - 1]!), null);
   });
   const { held, change } = p.state;
   if (change !== null && ["closed", "stopped"].includes(snapshot(p.state).change!.phase)) assert.deepEqual(held, []);
@@ -130,4 +138,13 @@ test("a proposal is committed only after a decision that accepts it, when someth
     const last = decisions.at(-1);
     assert.ok(last !== undefined && last.proposal === proposal!.number && last.verdict !== "changes-requested" && last.open.length === 0 && last.answers.every((a) => a.isRecommended));
   });
+}));
+
+test("what was used and what running agents may use is never more than the limit", () => always((p) => {
+  for (const s of statesOf(p.events)) {
+    const { usd, limitUsd } = snapshot(s).cost;
+    const reserved = pending(s).reduce((n, e) => n + (e.kind === "run-session" ? e.budgetUsd ?? 0 : 0), 0);
+    assert.ok(limitUsd === null || usd + reserved <= limitUsd + 1e-9, `${usd} + ${reserved} > ${limitUsd}`);
+    assert.ok(limitUsd !== null || !pending(s).some((e) => e.kind === "run-session" && e.budgetUsd !== undefined && usd === 0));
+  }
 }));

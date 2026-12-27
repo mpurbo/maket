@@ -11,9 +11,9 @@ export const TaskStatusSchema = z.enum(["waiting", "preparing", "building", "ver
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
 export const ItemSchema = z.strictObject({
-  /** For the kind `retry` it says what is tried again: `missing:<task>`, `review:<task>:<1 or 2>` or `harness`. */
+  /** For the kind `retry` it says what is tried again: `missing:<task>`, `review:<task>:<1 or 2>` or `harness`. The kind `spending` waits for a new limit. */
   id: z.string(),
-  kind: z.enum(["question", "approval", "stand-in", "set-aside", "retry"]),
+  kind: z.enum(["question", "approval", "stand-in", "set-aside", "retry", "spending"]),
   text: z.string(),
   options: z.array(z.string()),
   recommendation: z.string().nullable(),
@@ -53,9 +53,13 @@ export type OwnerDecision = z.infer<typeof OwnerDecisionSchema>;
 export const DecisionBodySchema = z.strictObject({ request: z.string(), proposal: z.int(), answers: z.record(z.string(), z.string()), verdict: VerdictSchema.nullable(), text: z.string().nullable() });
 export type DecisionBody = z.infer<typeof DecisionBodySchema>;
 
+/** What a client sends to change the most that the active request may cost, in dollars. Null means that nothing limits it. */
+export const LimitBodySchema = z.strictObject({ usd: z.number().positive().nullable() });
+
 /** What a person asks for. */
 export const CommandSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("change-requested"), change: z.string(), text: z.string(), by: z.string() }),
+  z.strictObject({ kind: z.literal("change-requested"), change: z.string(), text: z.string(), by: z.string(), limitUsd: z.number().positive().nullable().exactOptional() }),
+  LimitBodySchema.extend({ kind: z.literal("limit-set"), by: z.string() }),
   z.strictObject({ kind: z.literal("item-answered"), item: z.string(), answer: z.string(), by: z.string() }),
   DecisionBodySchema.extend({ kind: z.literal("decision-sent"), by: z.string() }),
 ]);
@@ -179,5 +183,7 @@ export const SnapshotSchema = z.strictObject({
   tokens: z.array(z.strictObject({ role: RoleSchema, task: z.string().nullable(), tokens: z.number() })),
   /** Null when Maket does not wait for the harness. */
   wait: WaitSchema.nullable(),
+  /** What the sessions of the active request reported, an estimate. It is 0 when none reported a cost. */
+  cost: z.strictObject({ usd: z.number(), limitUsd: z.number().nullable() }),
 });
 export type Snapshot = z.infer<typeof SnapshotSchema>;

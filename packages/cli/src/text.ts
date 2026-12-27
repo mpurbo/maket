@@ -11,6 +11,10 @@ const indent = (text: string, by = "  "): string => text.split("\n").map((line) 
 const quoted = (names: string[]): string => names.map((n) => `“${n}”`).join(" and ");
 const withCount = (heading: string, n: number): string => `${heading} (${n})`;
 
+export const dollars = (usd: number): string => usd.toFixed(2);
+
+const costText = ({ usd, limitUsd }: NonNullable<Request["cost"]>): string => `Cost: about ${dollars(usd)}${limitUsd === null ? "" : ` of ${dollars(limitUsd)}`} dollars`;
+
 const STATES: Record<Request["steps"][number]["state"], string> = {
   "done": "done", "current": "now", "next": "", "not needed": "not needed", "stopped": "stopped",
 };
@@ -28,6 +32,7 @@ const requestLines = ({ request, commands }: Dashboard): string[] => {
       `  - ${t.title}, attempt ${t.attempt} of ${t.attempts}`,
       ...(t.reasons.length === 0 ? [] : ["    Why the last attempt failed:", ...t.reasons.map((r) => indent(r, "      "))]),
     ]),
+    ...(request.cost === null ? [] : [`  ${costText(request.cost)}`]),
     indent(request.action),
     ...(request.problems.length === 0 ? [] : ["  Problems of the last attempt:", ...request.problems.map((p) => indent(p, "    "))]),
     ...(request.decided.length === 0 ? [] : ["  What you decided:", ...request.decided.flatMap((d) => [
@@ -99,8 +104,16 @@ const decisionLines = (d: Dashboard, decision: Decision, command: Command): stri
 };
 
 // The reasons can hold commands on lines of their own, so nothing stands before them.
-const retryLines = ({ retries, commands }: Dashboard, command: Command): string[] => [
-  withCount("Action required", retries.length),
+const retryLines = ({ retries, raise, commands }: Dashboard, command: Command): string[] => [
+  withCount("Action required", retries.length + (raise === null ? 0 : 1)),
+  ...(raise === null ? [] : [
+    "",
+    "The spending limit is reached",
+    `The request has used about ${dollars(raise.usedUsd)} of ${dollars(raise.limitUsd)} dollars. The agents wait until you raise the limit.`,
+    "To set a higher limit, or to go on without one, run one of these commands:",
+    indent(command("limit", String(raise.proposedUsd))),
+    indent(command("limit", "none")),
+  ]),
   ...retries.flatMap((retry) => [
     "",
     retry.title,
@@ -141,7 +154,7 @@ export const dashboardText = (d: Dashboard, command: Command): string => {
     [d.purpose === "" ? d.title : `${d.title}: ${d.purpose}`, ...(d.simulated === null ? [] : [d.simulated]), ...(d.notice === null ? [] : [d.notice])],
     requestLines(d),
     d.decision === null ? [] : decisionLines(d, d.decision, command),
-    d.retries.length === 0 ? [] : retryLines(d, command),
+    d.retries.length === 0 && d.raise === null ? [] : retryLines(d, command),
     d.failed.length === 0 ? [] : failedLines(d),
     // An approval shows the structure itself.
     d.structure.boxes.length === 0 || (d.decision?.approval ?? null) !== null ? [] : [d.structure.title, ...d.structure.boxes.flatMap(boxLines)],

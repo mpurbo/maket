@@ -1,7 +1,7 @@
 import { commandLine } from "@maket/contracts";
 import type { Dashboard, Description, Item, Snapshot } from "@maket/contracts";
 import { decisionView } from "./decision.ts";
-import { openRetries, requestView, titleOf } from "./request.ts";
+import { isLimitReached, openRetries, requestView, titleOf } from "./request.ts";
 import { topOf } from "./status.ts";
 import { structure } from "./structure.ts";
 
@@ -44,6 +44,14 @@ const retryOf = (i: Item): Retry => {
     : { ...retry, text: "The main branch could not be updated." };
 };
 
+/** Twice the limit. When the agents used even more than that, a limit that is not above the used amount would be refused. */
+const proposedLimit = (usd: number, limitUsd: number): number => (usd < 2 * limitUsd ? 2 * limitUsd : Math.ceil(2 * usd));
+
+const raiseOf = (s: Snapshot): Dashboard["raise"] => {
+  const { usd, limitUsd } = s.cost;
+  return limitUsd === null || !isLimitReached(s) ? null : { usedUsd: usd, limitUsd, proposedUsd: proposedLimit(usd, limitUsd) };
+};
+
 /** The tasks that failed too often, each with the tasks that can't start because of it. */
 const failedOf = ({ tasks }: Snapshot): Dashboard["failed"] => {
   const waitingFor = (id: string, seen: string[]): string[] =>
@@ -74,6 +82,7 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     request: requestView(snapshot),
     decision: decisionView(i),
     retries: openRetries(snapshot).map(retryOf),
+    raise: raiseOf(snapshot),
     failed: failedOf(snapshot),
     structure: structure(i),
     temporary: temporaryOf(shown, snapshot),

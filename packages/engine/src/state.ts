@@ -56,6 +56,10 @@ export type State = {
   sessions: Record<string, string>;
   /** The highest number of a repeated step, which its id holds after ":r". */
   repeats: number;
+  /** The most that the change may cost, or null. */
+  limitUsd: number | null;
+  /** What the sessions of the change have cost, as far as they said it. */
+  costUsd: number;
   proven: string[];
   standIns: StandIn[];
   structure: Snapshot["structure"];
@@ -68,7 +72,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, harnessFailures: 0, sessions: {}, repeats: 0,
+  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, harnessFailures: 0, sessions: {}, repeats: 0, limitUsd: null, costUsd: 0,
   proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -76,6 +80,9 @@ export const TRY_AGAIN = "try again";
 
 /** The item that asks the owner to try again after the harness failed. */
 export const HARNESS = "harness";
+
+/** The item that asks the owner for a higher limit. */
+export const SPENDING = "spending";
 
 export const isPaused = (s: State): boolean => s.items.some((i) => i.id === HARNESS && i.answer === null);
 export const isWaitPending = (s: State): boolean => s.pending.some((e) => e.kind === "wait-for-harness");
@@ -123,12 +130,19 @@ const refusalOfDecision = (s: State, c: Sent): string | null => {
     : null;
 };
 
+const refusalOfLimit = (s: State, usd: number | null): string | null => {
+  if (!isActive(s)) return "No request is active. A new request gets the limit of the settings.";
+  return usd !== null && usd <= s.costUsd ? `The request has already used ${s.costUsd.toFixed(2)} dollars. Choose a higher limit.` : null;
+};
+
 const refusal = (s: State, c: Command): string | null => {
   if (c.kind === "change-requested") return isActive(s) ? "Another request is active." : null;
+  if (c.kind === "limit-set") return refusalOfLimit(s, c.usd);
   if (c.kind === "decision-sent") return refusalOfDecision(s, c);
   const item = s.items.find((i) => i.id === c.item);
   if (item === undefined) return `There is no item ${c.item}.`;
   if (item.answer !== null) return `The item ${c.item} already has an answer: ${item.answer}`;
+  if (item.id === SPENDING) return "The request has reached its spending limit, so only a new limit helps.";
   // A blocking item outside a proposal is a refused close. Another answer would leave the run waiting for ever.
   if (item.blocks && s.proposal === null && c.answer !== TRY_AGAIN) return `The only possible answer is "${TRY_AGAIN}".`;
   // A mistyped answer would otherwise count as "the owner wants something else", and start the shaping again.
@@ -177,11 +191,16 @@ const command = (s: State, c: Command): State => {
   switch (c.kind) {
     case "change-requested":
       // What the system does and which stand-ins it uses outlive a change. The rest belongs to one change.
-      return { ...initial, change: { id: c.change, text: c.text }, items: s.items.filter((i) => i.kind === "stand-in"), pending: s.pending, proven: s.proven, standIns: s.standIns, structure: s.structure, lookedAt: s.lookedAt };
+      return { ...initial, change: { id: c.change, text: c.text }, limitUsd: c.limitUsd ?? null, items: s.items.filter((i) => i.kind === "stand-in"), pending: s.pending, proven: s.proven, standIns: s.standIns, structure: s.structure, lookedAt: s.lookedAt };
     case "item-answered":
       return itemAnswered({ ...s, latest: nothing }, c);
     case "decision-sent":
       return decisionSent({ ...s, latest: nothing }, c);
+    case "limit-set":
+      return {
+        ...s, latest: nothing, limitUsd: c.usd,
+        items: s.items.map((i) => (i.id === SPENDING && i.answer === null ? { ...i, answer: c.usd === null ? "none" : String(c.usd), answeredBy: c.by } : i)),
+      };
   }
 };
 
@@ -217,9 +236,12 @@ export const waitId = (session: Session): string => `wait:${session.id}`;
 export const needsCleanFolder = (f: Fact, request: Session): boolean =>
   f.kind === "session-ended" && f.outcome === "interrupted" && f.cause === "lost" && request.resume !== undefined && request.role === "build";
 
-/** Whether nothing can start before the harness is available again. After a restart, or when only the old session is gone, it is. */
+/** Whether nothing can start before the harness is available again. After a restart, at the budget, or when only the old session is gone, it is. */
 export const needsWait = (f: Ended, request: Session): boolean =>
-  f.outcome === "interrupted" && f.cause !== "restart" && !(f.cause === "lost" && request.resume !== undefined);
+  f.outcome === "interrupted" && f.cause !== "restart" && f.cause !== "budget" && !(f.cause === "lost" && request.resume !== undefined);
+
+/** What a session has cost. One that reached its budget used all of it, also when the harness does not say so. Otherwise it could start for ever. */
+const costOf = (f: Ended, { budgetUsd = 0 }: Session): number => Math.max(f.costUsd ?? 0, f.cause === "budget" ? budgetUsd : 0);
 
 /** Of two reasons to wait, the one that lasts longer counts. A plan limit without a time lasts longer than anything else without one. */
 const longer = (known: Wait | null, other: Wait): Wait => {
@@ -300,6 +322,7 @@ const fact = (s: State, f: Fact): State => {
       if (answered.kind !== "run-session") return next;
       const counted = {
         ...addBuild(addTokens(next, answered, f.tokens), f, answered, sessionOf(s, answered)),
+        costUsd: s.costUsd + costOf(f, answered),
         harnessFailures: f.cause === "harness" ? s.harnessFailures + 1 : 0,
         wait: needsWait(f, answered) ? longer(waitOf(s), { cause: f.cause ?? "harness", reason: f.reason ?? "The agent gave no reason.", until: f.until ?? null }) : s.wait,
       };
@@ -347,6 +370,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "change-requested":
     case "item-answered":
     case "decision-sent":
+    case "limit-set":
       return command(s, e);
     case "viewer-looked":
       return { ...idle, lookedAt: seq };

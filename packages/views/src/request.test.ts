@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Snapshot } from "@maket/contracts";
-import { answered, approval, decided, inPhase, question, refusedEnd, retry, snapshot, task, waitsFor } from "./fixture.ts";
+import { answered, approval, decided, inPhase, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
 import { requestView } from "./request.ts";
 
 const view = (s: Snapshot) => requestView(s)!;
@@ -31,6 +31,7 @@ const rows: [string, Snapshot, RegExp | string, RegExp | string, string][] = [  
     "Maket waits, because a review could not be completed.", "Action is required.", "dddcn"],
   ["the agent can't be started", inPhase("planning", { decisions: approved, items: [retry("harness", "x")] }), "Maket waits, because the agent can't be started.", "Action is required.", "ddcnn"],
   ["the agent can't be started during the build", inPhase("building", { decisions: approved, tasks: [task("a", [], "building")], items: [retry("harness", "x")] }), "Maket waits, because the agent can't be started.", "Action is required.", "dddcn"],
+  ["the spending limit is reached", inPhase("building", { decisions: approved, tasks: [task("a", [], "building")], items: [spending()], cost: { usd: 16, limitUsd: 16 } }), "Maket waits, because the spending limit of the request is reached.", "Action is required.", "dddcn"],
   ["closing", inPhase("closing", { decisions: approved, tasks: merged }), "Maket runs the tests across all parts, and updates the main branch.", "No action is required.", "ddddc"],
   ["complete", inPhase("closed", { decisions: approved, tasks: merged }), "Complete. All tasks are built and tested, and the result is in the main branch.", "No action is required.", "ddddd"],
   ["complete without a decision and without tasks", inPhase("closed"), "Complete. The proposal added no new behaviour, so nothing was built.", "No action is required.", "d---d"],
@@ -45,6 +46,11 @@ test("each moment of a request says who acts, whether the owner must act, and wh
   for (const [what, s, now, action, expected] of rows) {
     assert.deepEqual([view(s).now, view(s).action, steps(s)], [now, action, expected], what);
   }
+});
+
+test("the cost is there only when a session reported one", () => {
+  assert.equal(view(inPhase("building", { cost: { usd: 0, limitUsd: 20 } })).cost, null);
+  assert.deepEqual(view(inPhase("building", { cost: { usd: 3.2, limitUsd: null } })).cost, { usd: 3.2, limitUsd: null });
 });
 
 test("no request gives nothing", () => assert.equal(requestView(snapshot({ change: null })), null));

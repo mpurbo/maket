@@ -158,6 +158,9 @@ export const serve = (repo: string, home: string, option = "--simulated-agent"):
 export const serveAgent = (repo: string, home: string, more: Record<string, string> = {}): Promise<Engine> =>
   addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0"], { env: { ...env(home), ...more }, stdio: ["ignore", "pipe", "pipe"] }));
 
+/** The variable that the setting `apiKey` needs. No program reads this key. */
+export const API_KEY = { ANTHROPIC_API_KEY: "not-a-key" };
+
 /** Starts the engine with a line that Maket printed. */
 export const serveWith = (home: string, line: string): Promise<Engine> =>
   // "exec" gives the process of the engine the id of the shell, so that it can be stopped.

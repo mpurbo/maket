@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DashboardSchema, PhaseSchema } from "@maket/contracts";
 import type { Description, Snapshot } from "@maket/contracts";
-import { approval, inPhase, notes, question, refusedEnd, retry, snapshot, standIn, task, waitsFor } from "./fixture.ts";
+import { approval, inPhase, notes, question, refusedEnd, retry, snapshot, spending, standIn, task, waitsFor } from "./fixture.ts";
 import { dashboard } from "./index.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof dashboard>[0]> = {}) =>
@@ -63,6 +63,19 @@ test("an agent that can't be started can be tried again", () => {
     item: "harness", title: "The agent can't be started", text: "The agent can't be started. Reason: Nobody is signed in", reasons: [],
     effect: "Maket then starts the agent again. No attempt of a task is counted.", wayOut: null,
   });
+});
+
+test("a spending limit that is reached can be raised, and the proposed one is twice as high", () => {
+  const cost = { usd: 15.8, limitUsd: 16 };
+  assert.deepEqual(view(inPhase("building", { items: [spending()], cost })).raise, { usedUsd: 15.8, limitUsd: 16, proposedUsd: 32 });
+  assert.equal(view(inPhase("building", { items: [spending("40")], cost })).raise, null);
+  assert.equal(view(inPhase("building", { cost })).raise, null);
+  assert.deepEqual(view(inPhase("building", { items: [spending()], cost })).retries, []);
+});
+
+test("the proposed limit is always above what was used", () => {
+  const p = view(inPhase("building", { items: [spending()], cost: { usd: 40.3, limitUsd: 16 } })).raise;
+  assert.equal(p?.proposedUsd, 81);
 });
 
 test("a temporary solution names its parts, and an old one says what it is used for", () => {

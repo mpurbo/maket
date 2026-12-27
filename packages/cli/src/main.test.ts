@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { dataHome, ensureToken, projectData } from "./config.ts";
-import { commandsIn, emptyProject, EXAMPLE, finishedProject, folder, git, MAIN, maket, root, serve, serveAgent, serveWith, shell, statusWith, until, useAgent, write } from "./project.ts";
+import { API_KEY, commandsIn, emptyProject, EXAMPLE, finishedProject, folder, git, MAIN, maket, root, serve, serveAgent, serveWith, shell, statusWith, until, useAgent, write } from "./project.ts";
 import type { Engine } from "./project.ts";
 
 const engines: Engine[] = [];
@@ -92,7 +92,7 @@ test("an unknown command, or none, prints the list of commands and exits with 2"
     const { code, out } = await maket(root, ...args);
     assert.equal(code, 2, args.join(" "));
     assert.ok(out.includes(`node ${MAIN} <command>`), out);
-    for (const command of ["serve", "request", "status", "decide", "retry", "trace", "check"]) assert.match(out, new RegExp(`^  ${command} <project>`, "m"), args.join(" "));
+    for (const command of ["serve", "request", "status", "decide", "retry", "limit", "trace", "check"]) assert.match(out, new RegExp(`^  ${command} <project>`, "m"), args.join(" "));
   }
 });
 
@@ -149,20 +149,18 @@ test("`serve` says how to sign in, and writes no run data", async () => {
   assert.deepEqual(readdirSync(home), ["settings.json"]);
 });
 
-test("`serve` says so when the agent is not installed, the settings are wrong, or they ask for an API key", async () => {
+test("`serve` says so when the agent is not installed, or the settings are wrong", async () => {
   const { repo, home } = emptyProject();
   const none = await maket(home, "serve", repo);
   assert.equal(none.code, 1, none.out);
   assert.match(none.out, /is not installed, or the setting "program" is wrong/);
   assert.deepEqual(readdirSync(home), []);
 
-  for (const [settings, words] of [[{ sandbox: "no" }, /settings\.json.*sandbox/s], [{ apiKey: true }, /spending limit.*settings\.json/s]] as const) {
-    useAgent(home, "finished", settings);
-    const { code, out } = await maket(home, "serve", repo);
-    assert.equal(code, 1, out);
-    assert.match(out, words);
-    assert.deepEqual(readdirSync(home), ["settings.json"]);
-  }
+  useAgent(home, "finished", { sandbox: "no" });
+  const { code, out } = await maket(home, "serve", repo);
+  assert.equal(code, 1, out);
+  assert.match(out, /settings\.json.*sandbox/s);
+  assert.deepEqual(readdirSync(home), ["settings.json"]);
 });
 
 test("`serve` starts when the service of the agent can't be reached, and says so", async () => {
@@ -172,6 +170,26 @@ test("`serve` starts when the service of the agent can't be reached, and says so
   engines.push(engine);
   await until(async () => engine.printed(), (out) => out.includes("Stop it with Ctrl+C"), "the start");
   assert.match(engine.printed(), /can't be reached\. Maket starts, and waits when an agent needs it\./);
+});
+
+test("with an API key a request gets a limit of 20 dollars, `limit` changes it, and `limit none` removes it", async () => {
+  const { repo, home } = emptyProject();
+  useAgent(home, "finished", { apiKey: true });
+  const engine = await serveAgent(repo, home, API_KEY);
+  engines.push(engine);
+  assert.match((await maket(home, "limit", repo, "5")).out, /No request is active/);
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const { log } = await projectData(repo, { MAKET_HOME: home });
+  const limits = (): unknown[] => readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line).data).flatMap((d) => (d.kind === "change-requested" ? [d.limitUsd] : d.kind === "limit-set" ? [d.usd] : []));
+  // The log also holds the command that was refused.
+  assert.deepEqual(limits(), [5, 20]);
+  for (const limit of ["40", "none"]) {
+    const { code, out } = await maket(home, "limit", repo, limit);
+    assert.equal(code, 0, out);
+    assert.equal(commandsIn(out, "status").length, 1);
+  }
+  assert.deepEqual(limits(), [5, 20, 40, null]);
+  for (const wrong of [["ten"], ["0"], ["-5"], [""], []]) assert.equal((await maket(home, "limit", repo, ...wrong)).code, 2, wrong.join());
 });
 
 test("the run data can be read only by its owner", async () => {

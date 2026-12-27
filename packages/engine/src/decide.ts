@@ -1,7 +1,7 @@
 import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Command, Effect, EventData, Fact, Missing, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
-import { holdBack, release, repeated } from "./hold.ts";
-import { apply, attemptIn, HARNESS, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, repeatIn, resultOf, say, TRY_AGAIN, waitId } from "./state.ts";
+import { gate, holdBack, release, repeated } from "./hold.ts";
+import { apply, attemptIn, HARNESS, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
 export const MAX_PARALLEL = 2;
@@ -176,6 +176,17 @@ const closeRefused = (closeId: string, reasons: string[]): Decided => {
 const pauseHarness = (reason: string, about: string): Step => (s) =>
   (isPaused(s) ? nothing : askAgain(HARNESS, `The agent can't be started. Reason: ${reason}`, `${HARNESS}:${about}`));
 
+/** Only the owner can help when no agent runs whose unused share could be enough for the held sessions. */
+const askForLimit: Step = (s) => {
+  const isAsked = s.items.some((i) => i.id === SPENDING && i.answer === null);
+  if (gate(s) !== "budget" || s.held.length === 0 || isAsked || s.pending.some((e) => e.kind === "run-session")) return nothing;
+  const text = `The request has used about ${s.costUsd.toFixed(2)} of ${s.limitUsd!.toFixed(2)} dollars, its spending limit. The agents wait until you raise the limit.`;
+  return both(
+    emit({ kind: "item-queued", item: { id: SPENDING, kind: "spending", text, options: [], recommendation: null, blocks: true } }),
+    notify(repeated(s, SPENDING), text),
+  );
+};
+
 /** The owner says that something is tried again. For the harness, the held sessions start. */
 const tryAgain = (item: string): Step => (s) => {
   const [about, id, n] = item.split(":");
@@ -189,6 +200,8 @@ const tryAgain = (item: string): Step => (s) => {
 const onCommand = (c: Command): Step => (s) => {
   if (s.latest.refused !== null) return emit({ kind: "command-refused", reason: s.latest.refused });
   if (c.kind === "change-requested") return inOrder(() => phase("shaping"), shape(1, []))(s);
+  // The held sessions start after every event that opens the way for them.
+  if (c.kind === "limit-set") return nothing;
 
   if (c.kind === "item-answered") {
     const item = s.items.find((i) => i.id === c.item);
@@ -309,7 +322,8 @@ export const decide = (s: State, e: EventData): Decided => {
     case "change-requested":
     case "item-answered":
     case "decision-sent":
-      return inOrder(onCommand(e), release)(s);
+    case "limit-set":
+      return inOrder(onCommand(e), release, askForLimit)(s);
     case "viewer-looked":
     case "session-started":
     case "harness-waits":
@@ -323,6 +337,6 @@ export const decide = (s: State, e: EventData): Decided => {
     case "session-held":
       return nothing;
     default:
-      return inOrder(onFact(e), continueBuilding, release)(s);
+      return inOrder(onFact(e), continueBuilding, release, askForLimit)(s);
   }
 };

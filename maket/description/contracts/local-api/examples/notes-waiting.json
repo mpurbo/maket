@@ -33,6 +33,7 @@
     "action": "Action is required. Nothing is built before you decide.",
     "tasks": null,
     "decided": [],
+    "cost": null,
     "problems": []
   },
   "decision": {
@@ -68,6 +69,7 @@
     }
   },
   "retries": [],
+  "raise": null,
   "failed": [],
   "structure": {
     "title": "Structure",
@@ -79,9 +81,14 @@
         "id": "cli",
         "title": "Command line tool",
         "isExternal": false,
-        "text": "Reads the arguments, sends a request to the service and prints the answer.",
         "kind": "New",
         "words": "New, 2 features",
+        "x": 0,
+        "y": 42,
+        "width": 184,
+        "height": 58,
+        "rows": [],
+        "text": "Reads the arguments, sends a request to the service and prints the answer.",
         "features": [
           {
             "title": "Add a note",
@@ -92,11 +99,6 @@
             "words": "New"
           }
         ],
-        "x": 0,
-        "y": 42,
-        "width": 184,
-        "height": 58,
-        "rows": [],
         "uses": [
           {
             "title": "Notes API",
@@ -109,19 +111,8 @@
         "id": "service",
         "title": "Notes service",
         "isExternal": false,
-        "text": "Keeps the notes and answers requests over HTTP.",
         "kind": "New",
         "words": "New, 2 features",
-        "features": [
-          {
-            "title": "Add a note",
-            "words": "New"
-          },
-          {
-            "title": "List all notes",
-            "words": "New"
-          }
-        ],
         "x": 246,
         "y": 0,
         "width": 184,
@@ -132,6 +123,17 @@
             "title": "Notes API",
             "mark": "New",
             "y": 71
+          }
+        ],
+        "text": "Keeps the notes and answers requests over HTTP.",
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "New"
+          },
+          {
+            "title": "List all notes",
+            "words": "New"
           }
         ],
         "uses": [],

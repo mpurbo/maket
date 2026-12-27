@@ -8,7 +8,7 @@ The name is Indonesian for an architect's scale model.
 
 **Milestone 2** is in work. One run goes from a request to tested code in the main branch of your project. The agent is Claude Code, or a simulated agent that returns prepared results from a script.
 
-These things are not ready yet: Maket does not keep the computer awake, it has no spending limit and so it refuses an API key, and the Build Dashboard does not show that Maket waits for the plan limit, the network or a sign-in. The command `trace` shows it.
+These things are not ready yet: Maket does not keep the computer awake, and the Build Dashboard does not show that Maket waits for the plan limit, the network or a sign-in. The command `trace` shows it.
 
 - Design: [docs/superpowers/specs/2026-12-24-maket-design.md](docs/superpowers/specs/2026-12-24-maket-design.md)
 - Maket's description of itself: [maket/description/system.md](maket/description/system.md)
@@ -105,8 +105,8 @@ The settings are optional. They are in the file `settings.json` in the folder of
 | `tools` | `[]` | More tools of Claude Code that building agents may use, for example `["WebFetch"]` |
 | `hosts` | `[]` | More internet addresses that the commands of building agents may reach. The registries of npm, Python and Rust are always allowed |
 | `models` | `{}` | The model for `proposal`, `plan`, `build` and `review`. What is left out uses the default of Claude Code |
-| `apiKey` | `false` | Pay with an API key in place of a plan. This version refuses `true` |
-| `spendingLimitUsd` | `null` | Not used yet |
+| `apiKey` | `false` | Pay with an API key in place of a plan |
+| `spendingLimitUsd` | `null`, or `20` with `apiKey` | The most that the agents may spend for a new request, in dollars. The cost is an estimate from list prices. At the limit no agent starts, and the Build Dashboard asks you for a higher limit |
 | `sharedFolder` | `null` | Not used yet |
 | `batteryPercent` | `20` | Not used yet |
 | `traceUrl` | `null` | Not used yet |
@@ -186,6 +186,7 @@ Run them as `node packages/cli/src/main.ts <command>`. `<project>` is the folder
 | `status <project>` | Shows what the Build Dashboard shows, with a complete command for each possible decision |
 | `decide <project> --request <id> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision about a proposal. Repeat `--answer` for each question. `status` prints complete commands |
 | `retry <project> [--item <id>]` | Tries again what Maket could not do, for example a task whose agent was missing a program. `status` prints the complete command |
+| `limit <project> <dollars \| none>` | Changes the most that the agents may spend for the open request. With `none`, nothing limits it |
 | `trace <project> <task>` | Shows everything that happened to a task |
 | `check <project>` | Checks the description, and compares it with the imports in the code. The exit code is 1 when there is a problem |
 | `delete-run-data <project> [--restore-main] [--yes]` | Deletes what Maket stored about a project. It says what it deletes, and asks for the name of the project. `--yes` leaves out the question |

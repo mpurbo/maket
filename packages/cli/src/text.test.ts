@@ -49,6 +49,19 @@ test("each thing that can be tried again has its own command", () => {
   assert.match(text, /The tests failed\.[^]*maket retry --item close:1\nThe agent continues\.\nThe only way out:\n {2}node \S+ delete-run-data /);
 });
 
+test("a spending limit that is reached shows what was used, and complete commands", () => {
+  const text = textOf({ ...example("notes-complete.json"), raise: { usedUsd: 15.8, limitUsd: 16, proposedUsd: 32 } });
+  assert.match(text, /Action required \(1\)\n\nThe spending limit is reached\nThe request has used about 15\.80 of 16\.00 dollars\. The agents wait until you raise the limit\.\n/);
+  assert.match(text, /\n {2}maket limit 32\n {2}maket limit none\n/);
+});
+
+test("the cost stands below the progress, with the limit when there is one", () => {
+  const complete = example("notes-complete.json");
+  const withCost = (cost: { usd: number; limitUsd: number | null }): string => textOf({ ...complete, request: { ...complete.request!, cost } });
+  assert.match(withCost({ usd: 3.2, limitUsd: 20 }), /\n {2}Cost: about 3\.20 of 20\.00 dollars\n/);
+  assert.match(withCost({ usd: 3.2, limitUsd: null }), /\n {2}Cost: about 3\.20 dollars\n/);
+});
+
 test("a failed task shows its reasons, the tasks that wait for it and the way out", () => {
   const text = textOf({ ...example("notes-complete.json"), failed: [{ id: "a", title: "Save notes", reasons: ["A test fails:\n[notes.add/1]"], waiting: ["List notes", "Check notes"] }] });
   assert.match(text, /Failed tasks \(1\)\n- Save notes\n {4}A test fails:\n {4}\[notes\.add\/1\]\n {4}These tasks wait for it: List notes, Check notes\n/);

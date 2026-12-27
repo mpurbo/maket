@@ -9,7 +9,7 @@ import { checkProject } from "./check.ts";
 import { clientFor, NotRunning } from "./client.ts";
 import type { Answer } from "./client.ts";
 import { lastStart, PROGRAM, projectData } from "./config.ts";
-import { dashboardText, traceText } from "./text.ts";
+import { dashboardText, dollars, traceText } from "./text.ts";
 import type { Command } from "./text.ts";
 
 const DEFAULT_PORT = 4747;
@@ -30,6 +30,8 @@ Each command starts with: ${commandLine("node", PROGRAM)} <command>
       Send your decision about a proposal. Repeat --answer for each question. The command status prints complete ones
   retry <project> [--item <id>]
       Try again what Maket could not do. Without --item, this is what waits longest. The command status shows each id
+  limit <project> <dollars | none>
+      Change the most that the agents may spend for the open request. With none, nothing limits it
   trace <project> <task>
       Show everything that happened to a task
   check <project>
@@ -152,6 +154,15 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
     if (project === undefined || more.length > 0) throw new WrongUse();
     accepted(await (await clientFor(project, io.env))("POST", "/api/retry", item === undefined ? {} : { item }));
     io.out(sentText("Maket tries again.", project));
+    return 0;
+  },
+
+  limit: async (args, io) => {
+    const [project, limit] = args;
+    const usd = limit === "none" ? null : Number(limit);
+    if (args.length !== 2 || project === undefined || (usd !== null && !(Number.isFinite(usd) && usd > 0))) throw new WrongUse();
+    accepted(await (await clientFor(project, io.env))("POST", "/api/limit", { usd }));
+    io.out(sentText(usd === null ? "The request has no spending limit now." : `The spending limit of the request is ${dollars(usd)} dollars now.`, project));
     return 0;
   },
 
