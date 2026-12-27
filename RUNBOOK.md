@@ -250,8 +250,7 @@ ls -ld ~          # expect: a line that starts with drwx------
 **5.2 Sign in to it once and set it up.**
 
 - Skip the Apple Account and iCloud.
-- Install Node 22 (nvm works without administrator rights) and pnpm.
-- Install Claude Code as described on https://code.claude.com/docs/en/setup, run `claude`, and sign in with your Claude subscription.
+- Install Node, pnpm and Claude Code with the commands of `README.md`, under "Install Maket" and "Start with Claude Code", steps 1 and 2. Sign in with your Claude subscription.
 - **Do not add:** SSH keys, a GitHub sign-in, a password manager, cloud credentials, or email.
 
 **5.3 Go back to your own account by switching, not by signing out.** Signing out stops everything that runs there.
@@ -424,9 +423,6 @@ The milestone table does not mention these parts of the design. The last column 
 
 | Requirement | Design section | Milestone |
 |---|---|---|
-| Copy the main branch to the shared folder when a request is complete, if the owner has set such a folder | 14 | 2 |
-| No new session when the battery is low | 14 | 2 |
-| Rules for new packages: normal registries, no install scripts, a log | 14 | 2 |
 | The coverage list: every requirement of a source document is kept, deferred or dropped with a reason | 4.1 | 3 |
 | The answers "you didn't need to tell me" and "you should have told me" | 7 | 3 |
 | The field `repo` on the page of a part. The design says that it is there from the start, but the code does not have it | 2 | 3 |
@@ -555,7 +551,8 @@ Then get the branch that you want to try:
 cd ~/maket
 git switch milestone-2 && git pull
 pnpm install --frozen-lockfile
-claude --version          # expect: a version. If not, do 5.2 first
+claude --version          # expect: 2.1.302 or later. If not, do 5.2 first
+claude auth status        # expect: "loggedIn": true
 ```
 
 Make an empty project for the example:
@@ -565,7 +562,26 @@ mkdir -p ~/tmp/maket-notes && cd ~/tmp/maket-notes
 git init -b main && git commit --allow-empty -m "start"
 ```
 
-**Start Maket with the real Claude Code,** as `README.md` of this version says. It prints the address of the Build Dashboard. Leave this terminal window open.
+**Make a shared folder,** and write it in the settings. This replaces the settings that were there:
+
+```bash
+mkdir -p /Users/Shared/maket
+mkdir -p ~/Library/Application\ Support/Maket
+cat > ~/Library/Application\ Support/Maket/settings.json <<'END'
+{ "sharedFolder": "/Users/Shared/maket" }
+END
+```
+
+With a plan there is no spending limit. If you want one, add `"spendingLimitUsd": 20` to the settings.
+
+**Start Maket with the real Claude Code:**
+
+```bash
+cd ~/maket
+node packages/cli/src/main.ts serve ~/tmp/maket-notes
+```
+
+It prints the address of the Build Dashboard, which begins with `http://127.0.0.1:4747/`. Leave this terminal window open. When the port is in use, add `--port 4748`.
 
 **Bring the address to your own account.** In a second terminal window of the Maket account:
 
@@ -573,7 +589,7 @@ git init -b main && git commit --allow-empty -m "start"
 echo '<the address, with its token>' > /Users/Shared/maket-address.txt
 ```
 
-Then send the request from this second window:
+Then send the request from this second window. From here on, real agents work and use your plan:
 
 ```bash
 cd ~/maket
@@ -588,16 +604,27 @@ Switch to your own account. **Switch, do not sign out.** Then open the Build Das
 open "$(cat /Users/Shared/maket-address.txt)"
 ```
 
-The address stays the same for this project, so make a bookmark. Delete the file the next time you are in the Maket account, because every account on the Mac can read it.
+Press **Turn on notifications** at the bottom, and keep the tab open. The address stays the same for this project, so make a bookmark. Delete the file the next time you are in the Maket account, because every account on the Mac can read it.
 
 | Do this | Where | It must be true |
 |---|---|---|
 | At the first proposal, press "Request changes" and write: Add a feature "Remove a note" | Own account, browser | Proposal 2 shows this feature in the parts that it concerns |
 | Approve, and let it build | Own account, browser | The request is complete, and you only used the browser |
 | While a task is being built, turn off Wi-Fi for 10 minutes | Own account | The Build Dashboard says why it waits. It continues by itself, and no attempt is counted as failed |
-| Close the lid for 10 minutes | | The same |
+| Close the lid for 10 minutes | | The same. Afterwards, the line "Time" of the Build Dashboard says that the request stood still for about 10 minutes |
+| While a task is being built, run `claude auth logout`. Wait some minutes, then start `claude` and sign in again | Maket account, second terminal window | You get one notification that Maket waits, at the latest when the next agent starts. Then it continues by itself, and no attempt is counted as failed |
+| Take a program away from Maket, as the text below this table says, and press **Try again** | Maket account, and the browser of your own account | The task says what is missing. After "Try again" it continues, and no attempt is counted as failed |
 | While a task is being built, stop Maket with Ctrl+C and start it again | Maket account, first terminal window | It continues, and no task is merged twice |
-| Ask a session to compare the code outside the adapter's folder with milestone 1b | Own account | Nothing there knows about Claude Code. The session proves it. This is test S7 |
+| When the request is complete, open `/Users/Shared/maket/maket-notes` | Own account | It holds the files of the product, without a folder `.git`. You can read them. When you start the product in your own account, code that agents wrote can reach your files, so read it first, or start it in the Maket account |
+| Ask a session to compare the code outside the adapter's folder with milestone 1b | Own account | Nothing there knows about Claude Code. The session proves it. This is test S7. The test `packages/cli/src/harness-names.test.ts` checks the names |
+
+**To take a program away from Maket,** send a request that needs a program which the Maket account does not have. After the example is complete, write this in a file and send it like the first request:
+
+```text
+Add a command `notes picture <file>` that writes all notes as a PNG picture. Use the program `magick` of ImageMagick for it, and no package. The tests must call the real program.
+```
+
+Check with `command -v magick` that the program is missing. When the task waits, install it so that the Maket account finds it, for example from your own account with `brew install imagemagick`. `README.md` says under "When an agent is missing something" how the Maket account finds programs of Homebrew. Do this before you start Maket for this test. An agent decides itself how it reports a missing program, so write in your feedback what it did.
 
 The example is small. If a request is complete before you have tried everything, delete its run data with the command of part 3, but in the Maket account and in `~/maket`. Then send the request again.
 
@@ -656,6 +683,7 @@ Start Maket again and repeat the test.
 - The page templates, the diagrams that milestone 1b did not make, the word check and the reader check of design section 4.2.
 - The conversation that turns a request or a source document into a proposed description, with the coverage list.
 - The operator guide, and the check that runs its commands on a clean copy.
+- What milestone 2 added to the Build Dashboard: why Maket waits, what an agent is missing, the time and the cost. The new pages use the same words for them.
 
 **Try it:**
 
@@ -684,6 +712,8 @@ Tell the planning session only the names of the languages.
 
 - **4a, changes to the structure:** structural changes during a run, merge groups, contract compatibility, the import check for each language of the first product, a behaviour that belongs to several parts.
 - **4b, quality and endings:** sampled and double reviews, splitting a task, proofs for setup and restructuring tasks, human checks, approval of spending, closing without unfinished tasks, the release check.
+
+**What milestone 2 has already:** a failed review is repeated. A task can wait for the owner when an agent is missing something. Queued human checks and approvals of spending should work in the same way. The spending limit of milestone 2 counts only the cost of the agents, and not money that a task spends.
 
 **The plan must contain** a second example project with at least three parts, and one scripted case for each new rule. For example: a task that needs a changed contract, a test that was made weaker, a failed task, and a merge that breaks another part.
 
@@ -717,7 +747,8 @@ The cost of two requests is that you may have to approve the structure twice.
 **10.1 Prepare the Maket account.**
 
 - Update Maket (part 6, step 7).
-- Install what the product needs. For an iOS app: Xcode with a simulator. For an Android app: Android Studio with an emulator. Accept the Xcode licence from your own account, because it needs an administrator.
+- Read the settings in `README.md`. Set `sharedFolder`, so that you can read the product from your own account, and decide on a spending limit. Look in your Claude account whether usage credits are on: then work after the plan limit costs money, and Maket does not wait.
+- Install what the product needs. When an agent is still missing something, Maket tells you, and the task continues after "Try again". For an iOS app: Xcode with a simulator. For an Android app: Android Studio with an emulator. Accept the Xcode licence from your own account, because it needs an administrator.
 - Set the name and email for commits: `git config --global user.name "<your name>"` and `git config --global user.email <your personal address>`.
 - If the product needs Docker, run it inside the Maket account. Don't use the Docker of your own account, because its containers can read your files.
 
@@ -752,7 +783,7 @@ The rule of part 6, step 7 has one exception here: a fix may be needed while a r
 | Use the app in the simulator | The path of request 1 works from start to finish |
 | Look at the builds of the app | They succeeded, and no person helped |
 | Read the page of each part and contract | You still agree with the structure. If not, change it now, while the product is small |
-| Read the view of run health | You can say how many tokens one task costs. Compare this with the limits of your Claude subscription before you start the larger request |
+| Read the view of run health | You can say how many tokens one task costs. Compare this with the limits of your Claude subscription before you start the larger request. The Build Dashboard also shows an estimate of the cost |
 
 **10.7 Send request 2.** It adds to a system that already exists, and Maket gets its full support for this only in milestone 5. If Maket changes pages or parts that the request does not concern, stop. Build milestone 5 first, then send request 2 again.
 
@@ -762,7 +793,7 @@ While request 2 runs, do each of these once:
 |---|---|
 | Restart the Mac, and sign in to the Maket account | The run continues |
 | Turn off the network for 10 minutes. Later, close the lid for 30 minutes | The run continues by itself |
-| Let it reach a usage limit | It waits until the limit ends, then continues by itself |
+| Let it reach a usage limit | The Build Dashboard says until when Maket waits. It continues by itself, with the same sessions, and no attempt is counted as failed. Until now this was tested only with prepared data. If it does not work, keep the log of Maket for the session that repairs it |
 | Stay away for a day, then open the Build Dashboard for five minutes | You can say which parts exist, what passes between them, and what changed. This is test S4 |
 
 **10.8 It is finished when:**

@@ -20,6 +20,9 @@ The Build Dashboard, the command line, the messages and the documents use these 
 | Failed task | A task that failed three times. Maket does not try it again | set aside |
 | Agent | The program that writes proposals, plans, code and reviews | session |
 | Simulated agent | A script that returns prepared results in place of an agent | fake, scripted fake |
+| Usage limit | How much your plan for the agent allows in some hours or days. It is reset by itself, and Maket waits for that | |
+| Spending limit | The most that the agents may spend for one request. You set it, and only you can raise it | |
+| Sandbox | The limits for the shell commands of an agent: which folders they can change, and which internet addresses they can reach. It does not limit the tests that Maket starts | |
 | Run data | What Maket stores about a project outside the project: the log, your decisions and the working folders | |
 
 ## Words for status

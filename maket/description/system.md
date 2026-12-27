@@ -22,8 +22,6 @@ risks:
       - packages/cli/src/run-data.ts
 ---
 
-This version has no real agent. Wherever this page says "agent", a simulated agent returns prepared results from a script.
-
 You send a request, and Maket turns it into tested code in the main branch of your project. You follow the request and make your decisions on the Build Dashboard, in your browser.
 
 - **The description** is the set of pages in `maket/description` of your project. They say what the system is and does. At the start it can be empty.
@@ -41,7 +39,10 @@ You send a request, and Maket turns it into tested code in the main branch of yo
 - **After step 1,** Maket checks that the pages can be read and agree with each other. After step 3, it checks that each new behaviour belongs to exactly one task. If a check finds a problem, a new agent tries again with the problems. After three failed attempts, the request stops.
 - **After step 2,** step 3 follows when you approve, or when you give the recommended answers and nothing needs your approval. The agent that wrote the proposal recommends one answer to each question. When you request changes or choose another answer, step 1 starts again with your decision.
 - **Step 2 is left out** when there is no question, the structure stays the same, and you did not request changes to an earlier proposal of the same request.
-- **During step 4,** Maket runs the tests of each task without the new code and with it. Without it, the new tests must fail. With it, all tests must pass. A task that touches a risk area, such as code that deletes files, is also reviewed by two other agents. Then Maket adds the task to the branch of the request, and runs the tests of every part again.
+- **During step 4,** Maket runs the tests of each task without the new code and with it. Without it, the new tests must fail. With it, all tests must pass. A task that touches a risk area, such as code that deletes files, is also reviewed by two other agents. When a review itself fails, for example because the reviewing agent stopped, Maket repeats the review, and the task keeps its attempts. Then Maket adds the task to the branch of the request, and runs the tests of every part again.
 - **Some tests check several parts together.** They are a task of their own, which comes last. They may pass without new code, because the parts exist already. Maket runs them again before step 5.
-- **When a test or a review fails,** the attempt of the task has failed, and a new agent tries again with the reason. After three failed attempts, the task stops and is shown as failed. The request then can't be completed in this version.
+- **When a test fails, or a reviewer does not approve,** the attempt of the task has failed, and a new agent tries again with the reason. After three failed attempts, the task stops and is shown as failed. The request then can't be completed in this version.
+- **Sometimes no agent can work,** for example because the usage limit of the plan is reached, the network is lost, the computer sleeps, or nobody is signed in. Maket then starts no agent, and says why it waits. The agents continue their work afterwards, and no attempt has failed. When you must do something first, such as sign in, Maket notifies you.
+- **When an agent is missing something,** such as a program, its task waits, and the other tasks continue. You install what is missing and press "Try again".
+- **You can limit what a request may cost.** At the limit no agent starts, and Maket asks you for a higher limit.
 - **Maket never pushes** to a remote repository.

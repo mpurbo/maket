@@ -1,15 +1,16 @@
-# Open points after milestone 1b
+# Open points after milestone 2
 
-This page collects what is still open: questions for the owner, known limits, and notes for later milestones. It began with the build of milestone 1. The build of milestone 1b removed what it solved, and added its own points.
+This page collects what is still open: questions for the owner, known limits, and notes for later milestones. It began with the build of milestone 1. Each later milestone removed what it solved, and added its own points.
 
-The number in brackets is the task of the plan where the point came up. "1b" stands before the tasks of milestone 1b.
+The number in brackets is the task of the plan where the point came up. "1b" or "2" stands before the tasks of milestones 1b and 2.
 
 - Plan of milestone 1: `docs/superpowers/plans/2026-12-24-milestone-1.md`
 - Plan of milestone 1b: `docs/superpowers/plans/2026-12-26-milestone-1b.md`. Its list 2 says what happened to each point of milestone 1.
+- Plan of milestone 2: `docs/superpowers/plans/2026-12-27-milestone-2.md`. Its list 2 says what happened to each point of milestone 1b.
 
 ## Questions for the owner
 
-There is no new question from milestone 1b.
+There is no new question from milestone 2.
 
 ## Answers of the owner
 
@@ -19,9 +20,39 @@ These answers on milestone 1 still count for later milestones:
 2. **Git hooks.** Maket runs only the hooks that the global or system setting `core.hooksPath` names. Hooks that git copies into each new repository from `init.templateDir` do not run for Maket's commits, because an agent could have written files there. A secret scan must therefore be set through `core.hooksPath`.
 3. **A temporary solution has no button.** It has a list of its own.
 4. **The approval of a structure has no recommended button.** It is the owner's own decision.
-5. **A review that fails does not count as a failed attempt of the task.** The review is repeated. Build this in milestone 2.
+5. **A review that fails does not count as a failed attempt of the task.** The review is repeated. Milestone 2 built this.
+6. **An agent can move every branch of the project, also `main`.** This stays an open point, see "The real agent". (2026-12-27)
+7. **One notification when the agent can't be started or nobody is signed in,** and none for a crash that solves itself. Milestone 2 built this. (2026-12-27)
 
 ## Known limits
+
+### The real agent
+
+- **An agent can move every branch of the project, also `main`.** The sandbox allows it, because the working folders of all tasks share one git repository. A separate repository for each task would prevent it. (2, 1)
+- **The plan limit was tested only with prepared data,** because it can't be caused on purpose. The first real one comes in part 10 of the runbook. (2, 3)
+- **The cost of an agent that was stopped, or that reached the plan limit, is not known,** so it is not counted. Its tokens are counted. An agent that reached its share of the spending limit counts with the whole share when it reports no cost, so the shown cost can also be a little too high. (2, 1, 9)
+- **What an agent is missing is known only when the agent says so.** An agent that works around a missing program is not noticed. (2, 6)
+- The owner can't refuse what an agent asks for. The task waits until it is there, or until the run data is deleted. (2, 15)
+- **All roles share one gate.** While one agent waits, no other starts. This is right as long as all roles use the same harness. (2, 7)
+- All agents share one folder for packages, so one agent could change a package that another one uses later. (2, 4)
+- Installing packages in the sandbox was tried with npm and with pnpm 11. pnpm 10 and older, `cargo` and `pip` were not tried. (2, 4)
+- New packages are logged for `package.json` only. Lock files, `overrides`, `pnpm-workspace.yaml` and packages of Python or Rust are not looked at. A version `catalog:` or `workspace:` is not listed as new, because it stands in another file. (2, 11)
+- The rule that no script of a package runs covers npm and pnpm only. (2, 11)
+- **The notification about an agent that can't be started believes one answer.** When the check fails by chance, for example while Claude Code is updated, the owner gets one notification too many. When the agent then fails three times in a row, there is a second one, because a button must be pressed. (2)
+- Notifications reach the owner only while the Build Dashboard is open in a tab. (2)
+- Only a sign-in with `claude.ai` counts as a plan. With another way to sign in, the Build Dashboard does not say that a plan covers the cost. (2, 12)
+
+### Time, battery and traces
+
+- The page `health` counts only the time in which a proposal waited for the owner. The line "Time" of the Build Dashboard also counts the time in which a task waited for "Try again" or for a higher spending limit. So the two numbers differ. (2, 12)
+- While Maket waits for the battery, it shows the level at which the wait began. (2, 10)
+- "To repeat it" works only until the next attempt of the task begins, because each attempt gets a new folder. A merge that was refused has no such line. (2, 14)
+- A step that ends in the moment in which Maket crashes is missing in the traces. The log has it. (2, 14)
+
+### The shared folder
+
+- The separate account protects the owner's files only as long as the product is not started in the owner's own account. The guide of milestone 3 and part 10.8 of the runbook start it there, so decide how this should be done. (2, 15)
+- Files with `export-ignore` in `.gitattributes` are not in the copy. (2, 13)
 
 ### Run data
 
@@ -31,8 +62,8 @@ These answers on milestone 1 still count for later milestones:
 - `delete-run-data` lets git forget working copies whose folder is gone (`git worktree prune`). A working copy of the owner on a disk that is not connected at that moment is forgotten too. `git worktree lock` prevents this. (1b, 11)
 - `--restore-main` refuses when files have changes that are not committed, also when another branch is checked out and nothing could be lost. (1b, 11)
 - When a start is interrupted while Maket moves the run data of another project aside, the rest goes to a second folder `-old-<n>`, and the message names only that one. (1b, 10)
-- A log that this version has written can't be opened with milestone 1. (1b)
-
+- A log that milestone 1b has written can't be opened with milestone 1, and a log that milestone 2 has written can't be opened with milestone 1b. (1b, 2)
+- `delete-run-data` leaves the line about `maket/` in `.git/info/exclude` of the project. (2, 11)
 - When two working copies of one repository (`git worktree`) both have run data, `delete-run-data` keeps the branches of all requests, because the copies share them. The last deletion removes them. (1b, final review)
 - `--restore-main` takes a file that was renamed only in upper or lower case, such as `Readme.md` to `README.md`, for a file that is not in git, and refuses. This happens on disks that ignore case, as on macOS. Nothing is lost. (1b, final review)
 - A clone without the full history (`git clone --depth`) with run data of milestone 1 counts as another project. The run data is only moved aside. (1b, final review)
@@ -59,49 +90,28 @@ These answers on milestone 1 still count for later milestones:
 
 - A process that leaves its process group on purpose is not stopped at the time limit. (9)
 - A check that runs when the engine is killed keeps running until it ends by itself. (9)
-- After each merge, the test command of every part runs. A part that has no files yet must have a test command that succeeds without tests. (10)
-- The checks of two tasks, or of a task and a merge, can run at the same time. The tests of a project must not use the same fixed port or file. (10)
 
 ### The run
 
-- A review that crashes counts as a review that does not approve, so the task is built again. See answer 5. (6)
 - The rule for "which tasks are ready" and the entry of a temporary solution exist twice: in the engine, and in planning and attention. A module may not import another module. A test in the runner compares them. (6)
-- After a restart, an agent that was running waits 5 seconds before it starts again. (14)
 - After a request is complete, its branch `maket/<request>` stays in the project until the run data is deleted. (7)
 - When the main branch has commits that the request lacks, Maket can't complete the request, and shows the git commands that solve it. The owner runs them. (7)
-- Ctrl+C does not stop a check or a merge that is running. Maket ends when that command ends, which can take up to 10 minutes. A second Ctrl+C ends Maket and leaves the test command running. (final review)
-- Until the first request is complete, `git status` in the project shows `maket/` as untracked, because the line in `.gitignore` is only on the branch of the request. If the owner commits that folder, Maket can't complete the request. (final review)
 - The log grows without limit, and holds each proposal three times. (final review)
 
 ### The Build Dashboard and the command line
 
 - **Drawing in the browser has no automatic test.** The content, the positions in the diagram and the rules of the buttons are tested. The drawing was checked by hand in Chrome, in a light and a dark version. (1b, 9)
 - A browser keeps at most six connections to one address, and each open tab of the Build Dashboard uses one. A seventh tab waits until another one is closed. (1b, 9)
-- `decide --request-changes` with a text that begins with `-`, such as a list, prints the list of commands and no reason. `--request-changes=<text>` works. (1b, final review)
 - When another browser tab or the terminal decides, a text that was half typed under "Request changes" is not shown for the next proposal. (1b, final review)
-- Some messages of git begin with "git -c failed" and do not name the git command. (1b, final review)
 - The Build Dashboard does not explain the word "contract", and it names the features of a new part only after a click. A new reader noticed both. (1b, 12)
-- `serve` works only with `--simulated-agent <script>`. (13)
-- Some errors are shown as the system gives them, for example a script that does not exist. (final review)
 - The token is part of the address that `serve` prints, so it stays in the history of the terminal and of the browser. (final review)
-- The default port 4317 is also the usual port of OpenTelemetry collectors, which milestone 2 uses. (final review)
 
 ## Notes for later milestones
 
-### Milestone 2: a real agent
+### Every milestone that adds a harness
 
-- The runner adds up the `usage` events of a session. An adapter that reports totals would give wrong token counts. (10)
-- A fact `session-ended` must carry `result: null`, not undefined. JSON drops undefined, and the log then refuses the line. (1)
-- The default limits are 45 minutes for a session and 10 minutes for a command. (10)
-- `resume` exists in the port, and the simulated agent plays the same step again. A real harness must continue the same session. (8)
-- The first delay before a harness is asked again is 5 seconds, then 15 seconds, 1 minute and 5 minutes. (10)
-- The engine counts an interrupted session (network, sleep, restart) as not failed, and starts it again when the harness is ready. This path is tested only with the simulated agent. (6, 14)
-
-- The data folder and the log can be read by everyone who can read the owner's files. Only the token file is closed. Check this for the separate account. (final review)
-- Sessions and test commands have no sandbox. They see the home folder of the account. (final review)
-- **Maket works in one account or in two, and the person who installs it decides.** The documentation warns, and Maket does not check. The shared folder must be a setting. (owner, 2026-12-25)
-- **What was tried with the sandbox of macOS (`sandbox-exec`), with reading the home folder forbidden:** shell commands were stopped. `swift test` needs `--disable-sandbox`, because Swift starts a sandbox of its own and macOS does not allow one inside another. `xcodebuild test` built the code, but the tests did not finish in 10 minutes. Without the sandbox they took about 35 seconds. A program started with `simctl spawn` read and wrote the home folder. (2026-12-25)
-- **Which permission mode do the sessions use?** Claude Code's documentation says that sessions which skip all permission questions belong in a container, a virtual machine or its sandbox runtime. It does not mention a separate account. Decide this in the plan, for one account and for two. (2026-12-25)
+- An adapter reports in `usage` only what this start of the session used, also when it continues an earlier one. Claude Code reports a total of the whole conversation, so its adapter uses another field. (2, 1)
+- **What was tried with the sandbox of macOS (`sandbox-exec`), with reading the home folder forbidden:** shell commands were stopped. `swift test` needs `--disable-sandbox`, because Swift starts a sandbox of its own and macOS does not allow one inside another. `xcodebuild test` built the code, but the tests did not finish in 10 minutes. Without the sandbox they took about 35 seconds. A program started with `simctl spawn` read and wrote the home folder. An agent that runs such commands itself will have the same problems in its sandbox. Test commands that Maket starts have no sandbox. (2026-12-25)
 
 ### Milestone 3: pages of the description, and more on the Build Dashboard
 

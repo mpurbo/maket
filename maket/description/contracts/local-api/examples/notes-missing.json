@@ -63,12 +63,12 @@
     {
       "item": "missing:service-notes",
       "title": "The agent is missing something",
-      "text": "The task \"Save and list notes in the service\" can't continue, because something is missing.",
+      "text": "The task \"Save and list notes in the service\" can't continue, because something is missing. Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.",
       "reasons": [
         "The program ffmpeg: The behaviour notes.add/3 converts a recording to text",
         "The address api.example.com: The tests download a sample recording"
       ],
-      "effect": "The agent then continues where it stopped. No attempt of the task is counted.",
+      "effect": "The agent then continues where it stopped. This does not count as an attempt of the task.",
       "wayOut": null
     }
   ],

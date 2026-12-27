@@ -1,6 +1,6 @@
 # Maket: design
 
-- **Status:** approved by the owner on 2026-12-24. Changed on 2026-12-26 with the approved [design of milestone 1b](2026-12-26-milestone-1b-design.md)
+- **Status:** approved by the owner on 2026-12-24. Changed on 2026-12-26 with the approved [design of milestone 1b](2026-12-26-milestone-1b-design.md), and on 2026-12-27 with what milestone 2 decided and found out
 - **Date:** 2026-12-24
 - **Name:** Maket, Indonesian for an architect's scale model. **[owner]**
 
@@ -266,6 +266,7 @@ Whether the structure changed is **computed from the difference between two vers
 | A costly-to-undo choice, before the run | Asks in the batch, with a recommendation |
 | The same, found during the run | Pauses the work that depends on it and continues the rest |
 | Any other structural change, from milestone 4 | Continues, and shows it under "Changed since you last looked" |
+| An agent is missing something that it can't get itself, such as a program | The task waits for the owner, who solves it and presses "Try again". The agent then continues, and no attempt is counted. Other tasks continue **[owner]** |
 | Something only a person can do (approve a sound or an image, test on a phone, create an account) | Builds with a temporary solution, and queues the step |
 | Harm that can't be undone (spending more than a limit, publishing, deleting real data, breaking a global rule) | Never does it without the owner |
 | Everything else | Decides, records the reason, and continues |
@@ -285,7 +286,7 @@ Code detects the first three. For the last one, an agent that did not make the c
 
 **Risk areas** at the start are sign-in and permissions, money, personal data, data migrations, deletion, contracts, and secrets. A project can edit the list.
 
-**Harm is prevented by missing access, not by instructions to the model.** Agents run without deployment credentials or payment keys. A task that spends money gets a key only after the owner approves an amount. Section 14 describes the separate account that Maket should run in, and what is lost without it.
+**Harm is prevented by missing access, not by instructions to the model.** Agents run without deployment credentials or payment keys. What an agent reports as missing is known only because it says so. A task that spends money gets a key only after the owner approves an amount. Section 14 describes the separate account that Maket should run in, and what is lost without it.
 
 **Temporary solutions.** A temporary solution is registered with an id, a title, its effect, the behaviours it affects and what must be done to replace it. It is used through the same interface as the real thing. A feature that uses one has the status "Temporary solution", never "Complete", and the release check fails while one is in use. Temporary solutions have their own list, because they require no action. **[owner]** An entry leaves the list when a merged task names it as replaced. **[call]**
 
@@ -406,10 +407,15 @@ A new use of an agent needs a reason why code can't do it. The health page shows
 |---|---|
 | An agent or its checks | Two more attempts, each with a new agent and with the failure as input. Then the task is split once, or it becomes a failed task. Only the tasks that depend on it wait |
 | The network, or the Mac sleeps | Not counted as a failed attempt. Work continues by itself afterwards (section 14) |
-| A usage limit | Agents on that sign-in pause until the reset time, then continue |
-| The harness itself, repeatedly | That harness is paused, and the owner is told |
+| A usage limit | No agent starts until the limit is reset. One minute later the same sessions continue. When the time is not known, Maket tries again every 15 minutes |
+| The spending limit of the request is reached | No agent starts until the owner sets a higher limit |
+| The harness can't be started, or nobody is signed in | Maket waits, and notifies the owner once. **[owner]** It continues by itself when the harness is ready. A crash that solves itself causes no notification |
+| The harness itself, three times in a row | It is paused. The owner is told, and presses "Try again" |
+| A review, for example because its agent crashed | The review is repeated. The task keeps its attempts. **[owner]** After three failed reviews the owner is asked |
 | The engine | After a restart it rebuilds its state from the log and checks which agents are still running |
 | A client | Nothing. The engine is a separate process |
+
+**One gate for all agents.** A session that was interrupted has a cause: `limit`, `network`, `harness`, `battery`, `restart`, `budget`, or `lost` when the harness no longer knows the session. None of them is a failed attempt. While one agent waits for one of the first four, no other agent starts, because all roles use the same harness. With a harness for each role (section 13), each harness needs a gate of its own. Tests and merges continue during the wait. **[call]**
 
 ## 9. The harness port
 
@@ -418,20 +424,22 @@ interface Harness {
   describe(): Capabilities
   check(): Promise<Readiness>                       // installed, signed in, version
   run(request: SessionRequest): AsyncIterable<SessionEvent>
-  resume(session: SessionId, message: string): AsyncIterable<SessionEvent>
+  resume(request: SessionRequest, session: SessionId, message: string): AsyncIterable<SessionEvent>
   stop(session: SessionId): Promise<void>
 }
 
 type SessionEvent =
-  | { kind: "started"; session: SessionId }
+  | { kind: "started"; session: SessionId; command?: string }   // opens the session for a person
   | { kind: "activity"; summary: string }
   | { kind: "usage"; tokens: Tokens; costUsd?: number }
   | { kind: "limited"; until?: Instant }
   | { kind: "denied"; action: string }
-  | { kind: "ended"; outcome: Outcome; result?: unknown; reason?: string }
+  | { kind: "ended"; outcome: Outcome; result?: unknown; reason?: string; cause?: Cause; until?: Instant }
 
 type Outcome = "finished" | "failed" | "stopped" | "interrupted"   // interrupted: network or sleep
 ```
+
+`resume` gets the whole request again, because after a restart of Maket the adapter remembers nothing. **[call]** Tokens and cost count only this start of the session. The tokens are those that were new: input, written to the cache, and output. Tokens that were read from the cache are left out, because they are many and cheap. The cost contains them. **[call]**
 
 What four harnesses offer, from their documentation on 2026-12-24:
 
@@ -451,9 +459,16 @@ So the engine relies on none of the optional ones:
 - it accepts a harness without its own sandbox, and never counts on a sandbox to protect the owner's files. The separate account of section 14 does that;
 - it treats cost as optional and tokens as the common measure.
 
-**Sign-in.** The adapter uses the sign-in that already exists in the harness. Maket never sees or stores it. A subscription or an API key is a setting, with a spending limit for a key. Today `claude -p` counts against plan limits. Anthropic planned to change that in June 2026 and paused the change, so nothing outside the adapter may assume it.
+**Sign-in.** The adapter uses the sign-in that already exists in the harness. Maket never sees or stores it. A subscription or an API key is a setting. A key is used only when the settings say so, and then the limit is 20 dollars for each request. With a subscription there is no spending limit until the owner sets one. **[owner]** Today `claude -p` counts against plan limits. Anthropic planned to change that in June 2026 and paused the change, so nothing outside the adapter may assume it.
 
-**To confirm in the first week,** because the documentation does not say: that a subscription sign-in works with user and project settings switched off, what a usage limit looks like in the output without the retry setting, and which exit code each kind of stop gives.
+**Spending.** With a spending limit, a building or reviewing agent may use at most half of what is not yet used or reserved, so all agents together stay near the limit. An agent can pass its share by one call of the model, because Claude Code compares the cost only between two calls. The cost is an estimate from list prices. **[call]**
+
+**What the experiments showed** on 2026-12-27, with all details in [docs/experiments/claude-code.md](../../experiments/claude-code.md):
+
+- A subscription sign-in works with user and project settings switched off.
+- A finished session ends with exit code 0, a failed one or a lost network with 1, and a stopped one with 143. The output, and not the exit code, says what happened.
+- A session can be continued by its id, also after it was stopped and by another process.
+- What a usage limit looks like is known only from the documentation, because it can't be caused on purpose.
 
 ## 10. Clients
 
@@ -468,7 +483,7 @@ The engine is a local service with an API on `localhost`, protected by a token. 
 From the first commit: **[owner]**
 
 - **The log is complete.** Every decision, effect and result is an event with its cause.
-- **Traces.** Run, task, session and check are nested OpenTelemetry spans. Claude Code accepts a parent trace, so its own spans join them. Export is off by default.
+- **Traces.** Run, task, session and check are nested OpenTelemetry spans. Claude Code accepts a parent trace, so its own spans join them. Export is off by default. The setting `traceUrl` turns it on.
 - **Every failure says where it happened:** module, effect, task, and the command that repeats it.
 - **Measures:** tokens and time per merged task, tasks that pass the first time, what reviews find, defects found later and the task they came from, and hours spent waiting for the owner.
 
@@ -516,6 +531,12 @@ Maket also works in the owner's own account. It does not refuse that, and it doe
 
 So the shared folder is a setting, and without it there is no copy. Nothing else in Maket depends on the choice. **[call]**
 
+**The settings** are in one file outside every project, so an agent can't change them by changing the project. **[owner]** `README.md` lists them.
+
+**What an agent may do is fixed. [owner]** Agents that write proposals, plans and reviews can read and search. Building agents can also edit and write files and run shell commands. Everything else is refused without a question, because nobody is there to answer. Maket never uses the mode that skips all permission checks. A reviewer gets the changes in its instructions and has no shell. **[call]**
+
+**The sandbox of Claude Code is on in both accounts. [owner]** A setting turns it off. It limits which folders the shell commands of an agent can change and which internet addresses they can reach. It does not limit what they can read, except for the usual folders of keys, and it does not limit the tests and builds that Maket starts. An agent can also move the branches of the project's repository. To install packages, agents share one folder for packages, and the package files of the account stay out of reach. **[owner]**
+
 **A sandbox does not replace the separate account.** This was tried on 2026-12-25 with the sandbox of macOS. Shell commands could not read the home folder, and Swift tests on the Mac worked. Tests in the simulator did not finish. A program in the simulator could read and write the home folder, although the command that started it could not, because the simulator does not run inside the sandbox of that command. A virtual machine would protect the files without a second account. This was not tried.
 
 The rest of this section describes the separate account.
@@ -555,8 +576,8 @@ flowchart LR
 - The engine keeps running. Apple's documentation says that processes in a switched-out account "continue running as before". The Maket account must stay signed in: signing it out stops the run.
 - Restarting the Mac also stops the run. After a restart, signing in to the Maket account once starts the engine again, and the run continues.
 - The owner reads the status, answers the queue and approves structures in a browser in their own account. No switching is needed.
-- Notifications come from the Build Dashboard, because notifications of a background account may not appear on the owner's screen.
-- When a request is complete, the engine copies the main branch to the shared folder that the owner has set. The owner reads and runs the product from there. Nothing goes from that folder back to Maket.
+- Notifications come from the Build Dashboard, because notifications of a background account may not appear on the owner's screen. The Build Dashboard must be open in a tab.
+- When a request is complete, the engine copies the files of the main branch to the shared folder that the owner has set. They are plain files without the git history. **[owner]** Reading them is safe. When the owner starts the product from there in their own account, code that agents wrote can reach the owner's files, and the README warns about this. A folder there that Maket did not make is never changed. The owner reads and runs the product from there. Nothing goes from that folder back to Maket.
 - Switching is needed only for the first setup, for signing in to Claude Code again, and for looking at the simulator that Maket itself uses.
 
 **Without a network, or with the lid closed**
@@ -567,16 +588,18 @@ flowchart LR
 | The network returns | It resumes each session by its id. If that is not possible, it starts the task again from its last commit |
 | The lid closes, or the Mac sleeps | Everything stops. macOS puts a laptop to sleep when its lid closes, unless it has power and an external display |
 | The Mac wakes up | The engine sees the gap in time, checks its agents, and continues as after a lost network. Time limits count only the time the Mac was awake |
-| The battery is low | No new agent starts below a level that the owner sets. **[call]** |
+| The battery is low | No new agent starts below a level that the owner sets. The default is 20 percent. **[call]** |
 
 While the lid is open, Maket keeps the Mac from sleeping only when it has power. **[call]**
 
 **Rules for what runs in the account**
 
-- New packages come only from the normal registries, their install scripts are off by default, and each new package is logged.
+- New packages come only from the normal registries, their install scripts are off, and each new package is logged. This covers npm and pnpm. Packages are logged only for `package.json`. **[call]**
 - The account holds no remote repository credentials, so it can't publish.
 
-**To confirm in the first week:** iOS builds and the simulator work while another account is in use, the Build Dashboard on `localhost` opens from the owner's account, and how long the Claude Code sign-in lasts. Using Claude Code does not extend its sign-in, so the Build Dashboard shows the end date and warns before it.
+**Confirmed by the owner's tests of the separate account:** programs there continue while another account is in use, also the simulator. A page on `localhost` opens from the owner's account. The owner's files are closed to the Maket account.
+
+**The sign-in of Claude Code ends at a fixed time,** and using it does not extend it. Its documentation does not say how long it lasts, but Claude Code reports the end. The Build Dashboard shows a warning from 7 days before.
 
 ## 15. What comes from HSDD
 

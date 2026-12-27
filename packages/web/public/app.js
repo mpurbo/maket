@@ -320,7 +320,7 @@ const raiseNode = (raise) => {
     h("div", { class: "act" },
       h("label", { class: "field", for: "new-limit" }, "New limit for this request, in dollars"),
       h("div", { class: "row" }, field, save),
-      h("p", { id: "raise-effect", class: "quiet" }, "The agents then continue where they stopped. No attempt of a task is counted.")));
+      h("p", { id: "raise-effect", class: "quiet" }, "The agents then continue where they stopped. This does not count as an attempt of a task.")));
   return { node, update };
 };
 

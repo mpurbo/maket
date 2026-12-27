@@ -68,8 +68,8 @@ test("a refused end can be tried again, and says what the way out is", () => {
 test("what waits to be tried again is shown in the order in which it was queued, without what was answered", () => {
   const items = [retry("review:a:2", 'Review 2 of the task "Build a" failed 3 times.\n- It crashed'), retry("missing:c", "Old", "try again"), retry("missing:b", 'The task "Build b" can\'t continue.\n- The program ffmpeg: It converts sound')];
   assert.deepEqual(view(inPhase("building", { items })).retries, [
-    { item: "review:a:2", title: "A review could not be completed", text: 'Review 2 of the task "Build a" failed 3 times.', reasons: ["It crashed"], effect: "A new agent then reviews the task. No attempt of the task is counted.", wayOut: null },
-    { item: "missing:b", title: "The agent is missing something", text: 'The task "Build b" can\'t continue.', reasons: ["The program ffmpeg: It converts sound"], effect: "The agent then continues where it stopped. No attempt of the task is counted.", wayOut: null },
+    { item: "review:a:2", title: "A review could not be completed", text: 'Review 2 of the task "Build a" failed 3 times.', reasons: ["It crashed"], effect: "A new agent then reviews the task. This does not count as an attempt of the task.", wayOut: null },
+    { item: "missing:b", title: "The agent is missing something", text: 'The task "Build b" can\'t continue. Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.', reasons: ["The program ffmpeg: It converts sound"], effect: "The agent then continues where it stopped. This does not count as an attempt of the task.", wayOut: null },
   ]);
 });
 
@@ -77,7 +77,7 @@ test("an agent that can't be started can be tried again", () => {
   const [harness] = view(inPhase("planning", { items: [retry("harness", "The agent can't be started. Reason: Nobody is signed in")] })).retries;
   assert.deepEqual(harness, {
     item: "harness", title: "The agent can't be started", text: "The agent can't be started. Reason: Nobody is signed in", reasons: [],
-    effect: "Maket then starts the agent again. No attempt of a task is counted.", wayOut: null,
+    effect: "Maket then starts the agent again. This does not count as an attempt of a task.", wayOut: null,
   });
 });
 

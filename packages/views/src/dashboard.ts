@@ -37,10 +37,12 @@ type Retry = Dashboard["retries"][number];
 
 const RETRIES: Record<string, Pick<Retry, "title" | "effect">> = {
   close: { title: "The request could not be finished", effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch." },
-  harness: { title: "The agent can't be started", effect: "Maket then starts the agent again. No attempt of a task is counted." },
-  missing: { title: "The agent is missing something", effect: "The agent then continues where it stopped. No attempt of the task is counted." },
-  review: { title: "A review could not be completed", effect: "A new agent then reviews the task. No attempt of the task is counted." },
+  harness: { title: "The agent can't be started", effect: "Maket then starts the agent again. This does not count as an attempt of a task." },
+  missing: { title: "The agent is missing something", effect: "The agent then continues where it stopped. This does not count as an attempt of the task." },
+  review: { title: "A review could not be completed", effect: "A new agent then reviews the task. This does not count as an attempt of the task." },
 };
+
+const WHAT_TO_DO = "Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.";
 
 /** The first line of an item says what happened, and each other line is a reason. */
 const retryOf = (i: Item): Retry => {
@@ -48,6 +50,7 @@ const retryOf = (i: Item): Retry => {
   const reasons = rest.map((line) => line.replace(/^- /, "")).filter((line) => line.trim() !== "");
   const about = i.id.split(":")[0]!;
   const retry = { item: i.id, ...RETRIES[about]!, text, reasons, wayOut: null };
+  if (about === "missing") return { ...retry, text: `${text} ${WHAT_TO_DO}` };
   if (about !== "close") return retry;
   return reasons.some((r) => r.startsWith("end to end: "))
     ? { ...retry, text: "The tests across all parts failed.", wayOut: "If they fail each time, the only way out in this version is to delete the run data." }
