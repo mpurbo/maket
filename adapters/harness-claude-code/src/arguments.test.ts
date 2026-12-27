@@ -78,6 +78,7 @@ test("an API key is passed on only when the settings ask for it", () => {
 test("the environment holds the sign-in, the proxy and the rules for packages, and the parent trace when there is one", () => {
   const env = environmentFor({ PATH: "/bin", HOME: "/h", CLAUDE_CONFIG_DIR: "/c", HTTPS_PROXY: "http://p", LANG: undefined }, plain, { traceParent: "00-1-2-01" });
   assert.deepEqual([env["PATH"], env["HOME"], env["CLAUDE_CONFIG_DIR"], env["HTTPS_PROXY"], "LANG" in env], ["/bin", "/h", "/c", "http://p", false]);
+  assert.deepEqual([env["pnpm_config_ignore_scripts"], env["pnpm_config_registry"]], ["true", "https://registry.npmjs.org/"]);
   assert.deepEqual([env["npm_config_ignore_scripts"], env["npm_config_registry"], env["DISABLE_AUTOUPDATER"], env["CLAUDE_CODE_MAX_RETRIES"]], ["true", "https://registry.npmjs.org/", "1", "4"]);
   assert.equal(env["TRACEPARENT"], "00-1-2-01");
   assert.ok(!("TRACEPARENT" in environmentFor({}, plain, {})));

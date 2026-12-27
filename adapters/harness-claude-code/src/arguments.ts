@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PACKAGE_RULES } from "@maket/contracts";
 import type { Role, SessionRequest } from "@maket/contracts";
 
 export type ClaudeCodeSettings = {
@@ -85,8 +86,7 @@ export const environmentFor = (env: Record<string, string | undefined>, s: Claud
   // Maket waits for the network and the plan limit itself, so the program gives up early.
   CLAUDE_CODE_MAX_RETRIES: "4",
   DISABLE_AUTOUPDATER: "1",
-  npm_config_ignore_scripts: "true",
-  npm_config_registry: "https://registry.npmjs.org/",
+  ...PACKAGE_RULES,
   npm_config_cache: join(PACKAGES, "npm"),
   pnpm_config_store_dir: join(PACKAGES, "pnpm"),
   ...tracing(s.traceUrl),

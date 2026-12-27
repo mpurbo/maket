@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -308,7 +308,7 @@ test("Ctrl+C ends a check that would run for minutes, and the next start repeats
   assert.equal((await until(running, (pids) => pids.length > 0, "the check")).length, 1);
   // A command of the project follows the same rules for packages as an agent.
   const variables = readFileSync(seen, "utf8").split("\n");
-  for (const rule of ["npm_config_ignore_scripts=true", "npm_config_registry=https://registry.npmjs.org/"]) assert.ok(variables.includes(rule), rule);
+  for (const rule of ["npm_config_ignore_scripts=true", "npm_config_registry=https://registry.npmjs.org/", "pnpm_config_ignore_scripts=true", "pnpm_config_registry=https://registry.npmjs.org/"]) assert.ok(variables.includes(rule), rule);
   const began = Date.now();
   first.child.kill("SIGINT");
   await once(first.child, "exit");
@@ -321,7 +321,11 @@ test("Ctrl+C ends a check that would run for minutes, and the next start repeats
   engines.push(second);
   assert.equal((await until(running, (pids) => pids.length > 0, "the check after a new start")).length, 1);
   assert.deepEqual((await dashboardOf(second)).request?.now.includes("failed"), false);
-  await second.stop();
+  // This is what a terminal window sends when it is closed. Nobody reads the output any more.
+  second.child.stdout!.destroy();
+  second.child.kill("SIGHUP");
+  await once(second.child, "exit");
+  assert.deepEqual([second.child.exitCode, existsSync((await projectData(repo, env(home))).addressFile)], [0, false]);
   assert.deepEqual(await running(), []);
 });
 

@@ -80,6 +80,18 @@ test("a folder that Maket did not make stays as it is", async () => {
   assert.deepEqual([readdirSync(shared), readFileSync(copy, "utf8")], [["notes"], "A file"]);
 });
 
+test("the project itself is never replaced by its copy", async () => {
+  const { repo, shared, workspace } = await make({ "a.ts": "1" });
+  // An agent can write this file, and the id is in the settings of git.
+  write(join(repo, ".maket-copy"), "id-1\n");
+  write(join(repo, "mine.txt"), "Not committed");
+  symlinkSync(dirname(repo), join(shared, "link"));
+  for (const folder of [dirname(repo), join(shared, "link"), repo]) {
+    assert.deepEqual(await workspace.copyMain(folder), { problem: `The shared folder ${folder} holds the project itself, or is inside it. Choose another one.` });
+  }
+  assert.deepEqual([readFileSync(join(repo, "mine.txt"), "utf8"), existsSync(join(repo, ".git")), existsSync(join(repo, "notes"))], ["Not committed", true, false]);
+});
+
 test("a copy that was interrupted is repeated", async () => {
   const { shared, copy, workspace } = await make({ "a.ts": "1" });
   // One process ended while it wrote, and another one between the two renames.

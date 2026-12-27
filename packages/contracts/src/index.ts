@@ -5,3 +5,4 @@ export * from "./events.ts";
 export * from "./ports.ts";
 export * from "./views.ts";
 export * from "./command-line.ts";
+export * from "./packages.ts";

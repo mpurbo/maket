@@ -262,6 +262,37 @@ const until = async (isTrue: () => boolean): Promise<void> => {
   while (!isTrue()) await new Promise((done) => setTimeout(done, 5));
 };
 
+test("a request that began without a spending limit gets one when each use is paid from now on", async () => {
+  const budgets: (number | undefined)[] = [];
+  const m = memory({ answer: (r, message) => { budgets.push(r.budgetUsd); return answers()(r, message); } });
+  let paid: { limitUsd: number | null } | null = null;
+  const runner = runnerFor(m, {}, undefined, { paidByUse: async () => paid });
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  assert.deepEqual([budgets, runner.snapshot().cost.limitUsd], [[undefined], null]);
+  paid = { limitUsd: 20 };
+  await runner.send(answer("approval:structure", "approve"));
+  await runner.idle();
+  assert.deepEqual([runner.snapshot().cost.limitUsd, budgets[1], phase(runner)], [20, 20, "closed"]);
+  assert.ok(budgets.slice(1).every((usd) => usd !== undefined));
+  assert.ok(runner.snapshot().tasks.every((t) => t.attempts === 1));
+});
+
+test("an owner who wants no spending limit gets none, also when each use is paid", async () => {
+  const budgets: (number | undefined)[] = [];
+  const m = memory({ answer: (r, message) => { budgets.push(r.budgetUsd); return answers()(r, message); } });
+  const runner = runnerFor(m, {}, undefined, { paidByUse: async () => ({ limitUsd: 20 }) });
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  assert.equal(runner.snapshot().cost.limitUsd, 20);
+  await runner.send({ kind: "limit-set", usd: null, by: "owner" });
+  await runner.send(answer("approval:structure", "approve"));
+  await runner.idle();
+  assert.deepEqual([runner.snapshot().cost.limitUsd, budgets.slice(1).every((usd) => usd === undefined), phase(runner)], [null, true, "closed"]);
+});
+
 test("a session that runs longer than its limit is stopped", async () => {
   const m = memory({ answer: (r, message) => (r.id === "plan:1" ? "hangs" : answers()(r, message)) });
   const runner = await complete(m, { sessionMs: 50 });
@@ -385,6 +416,28 @@ test("a plan limit without a time has a delay of its own", async () => {
   await upToPlan(runner);
   await runner.idle();
   assert.equal(phase(runner), "closed");
+});
+
+test("the wait for a plan limit ends when each use is paid from now on", async () => {
+  let paid: { limitUsd: number | null } | null = null;
+  const m = waitingFor({ cause: "limit", reason: "The limit is reached", until: inMs(3_600_000) }, []);
+  const runner = createRunner({ ports: m.ports, repo: m.repo, now: () => new Date(), limits: { readyDelaysMs: [10], clockMs: 10 }, paidByUse: async () => paid });
+  await upToPlan(runner);
+  while (waitsIn(runner.events(0)).length === 0) await new Promise((done) => setTimeout(done, 5));
+  paid = { limitUsd: null };
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+});
+
+test("a service that answers but is overloaded is asked less and less often", async () => {
+  let starts = 0;
+  const m = memory({ answer: (r, message) => (r.id.startsWith("plan:1") && (starts += 1) <= 3 ? lostNetwork : answers()(r, message)) });
+  const runner = real(m, { readyDelaysMs: [0, 100, 200] });
+  await upToPlan(runner);
+  const began = Date.now();
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+  assert.ok(Date.now() - began >= 290, `${Date.now() - began} ms`);
 });
 
 test("the log says why Maket waits, once for each reason", async () => {

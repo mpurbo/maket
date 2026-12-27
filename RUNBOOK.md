@@ -747,7 +747,7 @@ The cost of two requests is that you may have to approve the structure twice.
 **10.1 Prepare the Maket account.**
 
 - Update Maket (part 6, step 7).
-- Read the settings in `README.md`. Set `sharedFolder`, so that you can read the product from your own account, and decide on a spending limit. Look in your Claude account whether usage credits are on: then work after the plan limit costs money, and Maket does not wait.
+- Read the settings in `README.md`. Set `sharedFolder`, so that you can read the product from your own account, and decide on a spending limit. Look in your Claude account whether usage credits are on: then work after the plan limit can cost money, and Maket may not wait.
 - Install what the product needs. When an agent is still missing something, Maket tells you, and the task continues after "Try again". For an iOS app: Xcode with a simulator. For an Android app: Android Studio with an emulator. Accept the Xcode licence from your own account, because it needs an administrator.
 - Set the name and email for commits: `git config --global user.name "<your name>"` and `git config --global user.email <your personal address>`.
 - If the product needs Docker, run it inside the Maket account. Don't use the Docker of your own account, because its containers can read your files.

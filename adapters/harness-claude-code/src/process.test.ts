@@ -116,3 +116,21 @@ test("stopLeftOver ends a process that has the id in its arguments, and no other
     theirs!.kill("SIGKILL");
   }
 });
+
+test("stopLeftOver also ends the commands that such a process started", { timeout: 20_000 }, async () => {
+  const id = randomUUID();
+  // The agent ends at once, and its command does not hear about it.
+  const agent = spawn(process.execPath, ["-e", `
+    const child = require("node:child_process").spawn("sleep", ["300"], { stdio: "ignore" });
+    console.log(child.pid);
+    setInterval(() => {}, 1000);
+  `, id], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+  const [first] = await once(agent.stdout!, "data") as [Buffer];
+  const command = Number(String(first));
+  try {
+    await stopLeftOver(id);
+    assert.deepEqual([isAlive(agent.pid!), await isGone(command)], [false, true]);
+  } finally {
+    if (isAlive(command)) process.kill(command, "SIGKILL");
+  }
+});

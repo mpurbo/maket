@@ -54,14 +54,20 @@ export type State = {
   isWaitTold: boolean;
   /** How many sessions in a row ended because the harness failed. */
   harnessFailures: number;
+  /** How many waits for the service or a plan limit came one after the other, without a result in between. */
+  serviceWaits: number;
   /** The id of a pending run-session -> the session that the harness started for it. */
   sessions: Record<string, string>;
   /** The highest number of a repeated step, which its id holds after ":r". */
   repeats: number;
   /** The most that the change may cost, or null. */
   limitUsd: number | null;
-  /** What the sessions of the change have cost, as far as they said it. */
+  /** Whether the owner said that nothing limits the cost. */
+  isUnlimited: boolean;
+  /** What the sessions of the change have cost. With a limit, it also holds an estimate for those that did not say it. */
   costUsd: number;
+  /** The sessions that said what they cost, for this estimate. */
+  priced: { usd: number; tokens: number };
   proven: string[];
   standIns: StandIn[];
   structure: Snapshot["structure"];
@@ -74,7 +80,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, sessions: {}, repeats: 0, limitUsd: null, costUsd: 0,
+  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
   proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -202,7 +208,7 @@ const command = (s: State, c: Command): State => {
       return decisionSent({ ...s, latest: nothing }, c);
     case "limit-set":
       return {
-        ...s, latest: nothing, limitUsd: c.usd,
+        ...s, latest: nothing, limitUsd: c.usd, isUnlimited: c.usd === null,
         items: s.items.map((i) => (i.id === SPENDING && i.answer === null ? { ...i, answer: c.usd === null ? "none" : String(c.usd), answeredBy: c.by } : i)),
       };
   }
@@ -248,8 +254,30 @@ export const needsWait = (f: Ended, request: Session): boolean =>
 const isWaitTold = (s: State, asked: Effect): boolean =>
   asked.kind !== "wait-for-harness" && (s.isWaitTold || (asked.kind === "notify" && s.pending.some((e) => e.kind === "wait-for-harness" && noticeOf(e.id) === asked.id)));
 
-/** What a session has cost. One that reached its budget used all of it, also when the harness does not say so. Otherwise it could start for ever. */
-const costOf = (f: Ended, { budgetUsd = 0 }: Session): number => Math.max(f.costUsd ?? 0, f.cause === "budget" ? budgetUsd : 0);
+/**
+ * What a session has cost. One that reached its budget used all of it, also when the harness does not say so. Otherwise it could start for ever.
+ * A session that was stopped does not say its cost. With a budget it is estimated, because the owner relies on the limit.
+ */
+const costOf = ({ priced }: State, f: Ended, { budgetUsd = 0 }: Session): number => {
+  if (f.cause === "budget") return Math.max(f.costUsd ?? 0, budgetUsd);
+  if (f.costUsd !== undefined || f.outcome === "finished") return f.costUsd ?? 0;
+  // Without tokens, a session that was interrupted had not begun. One that ran until it was stopped had.
+  if (f.tokens === 0) return f.outcome === "stopped" ? budgetUsd : 0;
+  return priced.tokens === 0 ? budgetUsd : Math.min(budgetUsd, (f.tokens * priced.usd) / priced.tokens);
+};
+
+const addPrice = ({ usd, tokens }: State["priced"], f: Ended): State["priced"] =>
+  (f.costUsd === undefined || f.tokens === 0 ? { usd, tokens } : { usd: usd + f.costUsd, tokens: tokens + f.tokens });
+
+/** A session that is lost, or that a restart interrupted, does not show that the harness works. */
+const failuresAfter = (s: State, { cause }: Ended): number =>
+  (cause === "harness" ? s.harnessFailures + 1 : cause === "lost" || cause === "restart" ? s.harnessFailures : 0);
+
+/** Sessions that end while Maket waits already belong to the same wait. */
+const serviceWaitsAfter = (s: State, f: Ended): number => {
+  if (f.outcome !== "interrupted" || f.cause === "budget") return 0;
+  return (f.cause === "network" || f.cause === "limit") && !isWaitPending(s) ? s.serviceWaits + 1 : s.serviceWaits;
+};
 
 /** Of two reasons to wait, the one that lasts longer counts. A plan limit without a time lasts longer than anything else without one. */
 const longer = (known: Wait | null, other: Wait): Wait => {
@@ -330,8 +358,10 @@ const fact = (s: State, f: Fact): State => {
       if (answered.kind !== "run-session") return next;
       const counted = {
         ...addBuild(addTokens(next, answered, f.tokens), f, answered, sessionOf(s, answered)),
-        costUsd: s.costUsd + costOf(f, answered),
-        harnessFailures: f.cause === "harness" ? s.harnessFailures + 1 : 0,
+        costUsd: s.costUsd + costOf(s, f, answered),
+        priced: addPrice(s.priced, f),
+        harnessFailures: failuresAfter(s, f),
+        serviceWaits: serviceWaitsAfter(s, f),
         wait: needsWait(f, answered) ? longer(waitOf(s), { cause: f.cause ?? "harness", reason: f.reason ?? "The agent gave no reason.", until: f.until ?? null }) : s.wait,
       };
       if (f.outcome !== "interrupted" || needsCleanFolder(f, answered)) return counted;

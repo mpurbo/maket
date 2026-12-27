@@ -172,7 +172,7 @@ The Build Dashboard and `status` say why Maket waits, and until when if that is 
 | The computer sleeps | It continues when the computer wakes up. The time asleep does not count for a time limit | Nothing. Maket keeps the Mac awake while a request is worked on and the Mac has power, but not when the lid is closed |
 | The battery is below 20 percent, without a power supply | It starts no new agent. Agents that run already continue | Connect the power |
 | The sign-in has ended, or Claude Code can't be started | It notifies you once and waits. It continues some minutes after the problem is solved | Sign in again, or repair Claude Code. From 7 days before the sign-in ends, the Build Dashboard asks you to sign in again |
-| The check of Claude Code finds nothing wrong, but the agent crashed three times in a row | It stops trying, notifies you and tells you the reason | Solve it, and press **Try again** |
+| The check of Claude Code finds nothing wrong, but the agent could not start or crashed three times in a row, for example because the settings name a model that does not exist | It stops trying, notifies you and tells you the reason | Solve it, and press **Try again** |
 | An agent is missing something, such as a program | The task waits, and other tasks continue. It notifies you and tells you what is missing and why | Install the program in the account where Maket runs, or allow an internet address in the setting `hosts`. Then press **Try again**. See "When an agent is missing something" |
 | The spending limit is reached | It starts no agent and notifies you | Set a higher limit on the Build Dashboard, or leave the request as it is |
 
@@ -194,14 +194,14 @@ The task waits until you press **Try again.** When something is still missing th
 
 ### Stop Maket and start it again
 
-Stop it with Ctrl+C. When you start it again with the same command, it continues where it stopped. After a restart of the Mac, sign in to the account and start it again.
+Stop it with Ctrl+C. Closing the terminal window also stops it. When you start it again with the same command, it continues where it stopped. After a restart of the Mac, sign in to the account and start it again.
 
 ### What it costs
 
 - **With a plan,** the agents use the usage limit of your plan, together with everything else that you do with Claude.
-- **Paid extra usage:** in your Claude account you can turn on usage credits, which are used after the limit of the plan is reached. Maket then does not wait, because the agents can go on, and **you pay for them.** To prevent this, turn usage credits off in the settings of your Claude account, under Usage. A spending limit makes the damage smaller but does not prevent it, because it uses an estimate and counts for one request.
-- **With an API key,** you pay for everything. Maket uses a key only when the settings say `"apiKey": true`. It takes the key from the variable `ANTHROPIC_API_KEY` of the terminal window in which you start it. Without this setting, it ignores the variable.
-- **The cost that Maket shows is an estimate** from list prices, and not your bill. The cost of an agent that was stopped is not known and not counted.
+- **Paid extra usage:** in your Claude account you can turn on usage credits, which are used after the limit of the plan is reached. The agents can then go on working, and **you pay for them.** Maket waits only when Claude Code says that the limit is reached. Nobody has tried yet what it says when usage credits are on. To prevent this, turn usage credits off in the settings of your Claude account, under Usage. A spending limit makes the damage smaller but does not prevent it, because it uses an estimate and counts for one request.
+- **With an API key,** you pay for everything. Maket uses a key only when the settings say `"apiKey": true`. It takes the key from the variable `ANTHROPIC_API_KEY` of the terminal window in which you start it. Without this setting, it ignores the variable. You can change to a key while a request is open, for example when Maket waits for the limit of your plan. The request then gets the spending limit of the settings, if it has none.
+- **The cost that Maket shows is an estimate** from list prices, and not your bill. The cost of an agent that was stopped is not known. With a spending limit, Maket counts an estimate for it. Without one, it is left out.
 
 **To set a spending limit for the request that is open now,** for example 30 dollars. When the limit is reached, you can also raise it on the Build Dashboard:
 
@@ -228,7 +228,7 @@ A change counts from the next start of an agent, and you do not have to start Ma
 | Setting | Default | What it does |
 |---|---|---|
 | `spendingLimitUsd` | `null`, or `20` with `apiKey` | The most that the agents may spend for a new request, in dollars. At the limit no agent starts, and the Build Dashboard asks you for a higher limit |
-| `sharedFolder` | `null` | The full path of a folder that exists. When a request is complete, Maket copies the files of main to a folder there with the name of the project, and replaces the copy of the request before. Use it with a separate account, to read the product from your own. Make the folder in the account in which Maket runs, for example with `mkdir -p /Users/Shared/maket`. **When you start the product in your own account, the code that agents wrote can reach your files.** Maket uses nothing from there |
+| `sharedFolder` | `null` | The full path of a folder that exists. When a request is complete, Maket copies the files of main to a folder there with the name of the project, and replaces the copy of the request before. Use it with a separate account, to read the product from your own. Make the folder in the account in which Maket runs, for example with `mkdir -p /Users/Shared/maket`. **When you start the product in your own account, the code that agents wrote can reach your files.** The folder must not hold the project itself. Maket uses nothing from there |
 | `models` | `{}` | The model for `proposal`, `plan`, `build` and `review`. For example `{ "review": "opus" }`. What is left out uses the default of Claude Code |
 | `sandbox` | `true` | Limits the shell commands of agents, as "Choose where Maket runs" says. With `false`, they can reach everything that the account can reach |
 | `hosts` | `[]` | More internet addresses that the commands of building agents may reach, for example `["api.example.com"]`. The registries of npm, Python and Rust are always allowed |

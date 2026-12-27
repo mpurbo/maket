@@ -2,6 +2,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createLocalChecks } from "@maket/checks-local";
+import { PACKAGE_RULES } from "@maket/contracts";
 import type { Harness } from "@maket/contracts";
 import { apply, initial } from "@maket/engine";
 import { createClaudeCodeHarness } from "@maket/harness-claude-code";
@@ -22,9 +23,6 @@ import { readSettings } from "./settings.ts";
 import { startTraces } from "./traces.ts";
 
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
-
-/** Commands of the project may install packages. These rules are the same as for the agents: no script of a package runs, and only the registry is used. */
-const PACKAGE_RULES = { npm_config_ignore_scripts: "true", npm_config_registry: "https://registry.npmjs.org/" };
 
 /** Without a script, Claude Code is the agent. */
 export type ServeOptions = { project: string; port: number; script: string | null; env: Env; print(text: string): void };
@@ -61,7 +59,8 @@ const claudeCode = async (env: Env): Promise<Agent> => {
 /** Resolves when the person or the system asks the process to end. */
 const untilStopped = (): Promise<void> =>
   new Promise((stopped) => {
-    for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => stopped());
+    // The last one comes when the terminal window is closed. The agents would go on without it.
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => stopped());
   });
 
 /** Runs the engine for one project until it is stopped. It continues from the log of the project. */
@@ -102,6 +101,8 @@ export const serve = async (o: ServeOptions): Promise<void> => {
         ({ batteryPercent } = await readSettings(o.env).catch(() => ({ batteryPercent })));
         return batteryPercent;
       },
+      // Wrong settings are told when the next agent starts.
+      paidByUse: () => readSettings(o.env).then(({ apiKey, spendingLimitUsd }) => (apiKey ? { limitUsd: spendingLimitUsd } : null), () => null),
       sharedFolder: async () => (await readSettings(o.env)).sharedFolder,
       ...(traceUrl === null ? {} : { traceParent: (change: string, seq: number) => traceParent(id, change, seq) }),
     });

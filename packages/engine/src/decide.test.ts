@@ -517,6 +517,36 @@ test("a session that ends in another way begins the count of failures again", ()
   assert.deepEqual([phase(p), openRetries(p)], ["closed", []]);
 });
 
+test("a harness that crashes before its session is saved is paused too, and not started again for ever", () => {
+  // The service of notes crashes at each start, and the harness never knows its session afterwards.
+  let starts = 0;
+  const named = new Set<string>();
+  const p = playOn(play(building), (s, e) => {
+    if (e.kind !== "run-session" || e.task !== "service-notes") return e.kind === "run-session" ? null : happy(s, e);
+    if (e.resume !== undefined) return interrupted(e.id, "lost");
+    if (named.has(e.id)) return interrupted(e.id, "harness");
+    named.add(e.id);
+    starts += 1;
+    return startedAs(e.id, `s-${starts}`);
+  });
+  assert.deepEqual([starts, openRetries(p).map((i) => i.id), taskOf(p, "service-notes").attempts], [3, ["harness"], 1]);
+  assert.equal(notifications(p).length, 1);
+});
+
+test("each wait for the service that follows another one without a result in between begins with a longer delay", () => {
+  const triesOf = (p: Played) => waitsOf(p).map((e) => e.tries);
+  const again = (p: Played, id: string, cause: Cause): Played => step(step(p, { kind: "harness-ready", effect: waitsOf(p)[0]!.id }), interrupted(id, cause));
+  const first = step(twoRun, interrupted("build:service-notes:1", "network"));
+  // The other agent loses the network at the same moment. This is the same wait.
+  const both = step(first, interrupted("build:cli-notes:1", "network"));
+  const second = again(both, "build:service-notes:1:r1", "network");
+  const third = again(second, "build:service-notes:1:r3", "network");
+  assert.deepEqual([first, both, second, third].map(triesOf), [[undefined], [undefined], [1], [2]]);
+  const works = step(step(third, { kind: "harness-ready", effect: waitsOf(third)[0]!.id }), ended("build:cli-notes:1:r2", "failed"));
+  const later = pending(works.state).find((e) => e.kind === "run-session" && e.task === "service-notes")!;
+  assert.deepEqual(triesOf(step(works, interrupted(later.id, "network"))), [undefined]);
+});
+
 test("a harness that can't be waited for is paused at once, and no attempt is counted", () => {
   const p = play((s, e) => (e.id === "build:cli-notes:1" ? interrupted(e.id, "network") : e.kind === "wait-for-harness" ? failed(e.id, "Not installed") : happy(s, e)));
   assert.deepEqual(openRetries(p).map((i) => i.text), ["The agent can't be started. Reason: Not installed"]);
@@ -648,6 +678,26 @@ test("the unused share of an agent opens the way for a session that was held", (
 test("a session that reached its share counts with all of it when the harness gives no cost", () => {
   const p = step(step(step(start, limited), startedAs("shape:1:1", "s-1")), { ...ended("shape:1:1", "interrupted"), cause: "budget" } as EventData);
   assert.deepEqual([snapshot(p.state).cost.usd, spending(p).length], [16, 1]);
+});
+
+test("what a stopped agent cost is estimated from its tokens, and is never more than its share", () => {
+  const end = (e: string, more: object): EventData => ({ ...ended(e, "stopped"), ...more } as EventData);
+  const usd = (p: Played): number => snapshot(p.state).cost.usd;
+  // 100 tokens cost 2 dollars so far.
+  const p = playOn(step(start, limited), but({ "shape:1:1": (e) => ({ ...ended(e, "finished", proposal), costUsd: 2 } as EventData), "plan:1": null }));
+  assert.equal(usd(step(p, end("plan:1", { tokens: 200 }))), 6);
+  assert.equal(usd(step(p, end("plan:1", { tokens: 100_000 }))), 16);
+  assert.equal(usd(step(p, end("plan:1", { tokens: 200, costUsd: 1 }))), 3, "What the harness says counts");
+  // Nobody knows what it used.
+  assert.equal(usd(step(p, end("plan:1", { tokens: 0 }))), 16);
+  // It could not even start, or Maket was stopped.
+  for (const cause of ["harness", "network", "restart"]) assert.equal(usd(step(p, end("plan:1", { tokens: 0, outcome: "interrupted", cause }))), 2, cause);
+  assert.equal(usd(step(p, end("plan:1", { tokens: 200, outcome: "interrupted", cause: "limit" }))), 6);
+});
+
+test("nothing is estimated without a spending limit, and all of the share counts when no price is known", () => {
+  const stopped = (p: Played): number => snapshot(step(p, ended("shape:1:1", "stopped")).state).cost.usd;
+  assert.deepEqual([stopped(step(start, request)), stopped(step(start, limited))], [0, 16]);
 });
 
 test("a limit is refused when no request is active, and the next request begins at zero", () => {

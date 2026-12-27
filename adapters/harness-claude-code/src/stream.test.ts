@@ -107,10 +107,21 @@ test("an error that was overcome does not explain a later end", () => {
 });
 
 test("an error that is the fault of the request is a failed session with its text", () => {
-  const end = lastOf({ type: "assistant", error: "model_not_found", message: { id: "m1" } }, { type: "result", subtype: "success", is_error: true, api_error_status: 404, result: "There is no such model" });
-  assert.deepEqual([end.outcome, end.cause, end.reason], ["failed", undefined, "There is no such model"]);
+  const end = lastOf({ type: "assistant", error: "invalid_request", message: { id: "m1" } }, { type: "result", subtype: "success", is_error: true, api_error_status: 400, result: "The prompt is too long" });
+  assert.deepEqual([end.outcome, end.cause, end.reason], ["failed", undefined, "The prompt is too long"]);
   const turns = lastOf({ type: "result", subtype: "error_max_turns", is_error: true, errors: ["Reached the maximum"] });
   assert.deepEqual([turns.outcome, turns.reason], ["failed", "Reached the maximum"]);
+});
+
+test("a model that does not exist, and an error of the service without a name, are not the fault of the task", () => {
+  const errorOf = (error: string, status: number) => {
+    const end = lastOf({ type: "assistant", error, message: { id: "m1" } }, { type: "result", subtype: "success", is_error: true, api_error_status: status, result: "Why" });
+    return [end.outcome, end.cause, end.reason];
+  };
+  assert.deepEqual(errorOf("model_not_found", 404), ["interrupted", "harness", "Why"]);
+  assert.deepEqual(errorOf("unknown", 403), ["interrupted", "harness", "Why"]);
+  assert.deepEqual(errorOf("unknown", 502), ["interrupted", "network", "Why"]);
+  assert.deepEqual(errorOf("unknown", 422), ["failed", undefined, "Why"]);
 });
 
 test("an allowed request is no limit, whatever is said about extra usage", () => {

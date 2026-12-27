@@ -26,7 +26,7 @@ const MAX_ACTION = 200;
 const MAX_REASON = 2000;
 
 /** Errors that only a person can solve, and errors that end by themselves. */
-const PERSON = ["authentication_failed", "billing_error", "oauth_org_not_allowed", "account_on_hold", "cloud_credential_error"];
+const PERSON = ["model_not_found", "authentication_failed", "billing_error", "oauth_org_not_allowed", "account_on_hold", "cloud_credential_error"];
 const SERVICE = ["overloaded", "server_error"];
 const NO_CONVERSATION = "No conversation found";
 
@@ -81,6 +81,12 @@ const errorEnd = (r: Reading, result: Data): SessionEvent => {
   if (r.lastError === "rate_limit") return interrupted("limit", text);
   if (r.lastError !== null && PERSON.includes(r.lastError)) return interrupted("harness", text);
   if (r.lastError !== null && SERVICE.includes(r.lastError)) return interrupted("network", text);
+  // The service does not name every error. The task is not at fault when access is refused, or when the service itself fails.
+  const status = numberIn(result["api_error_status"]);
+  if (r.lastError === null || r.lastError === "unknown") {
+    if (status === 401 || status === 403) return interrupted("harness", text);
+    if (status >= 500) return interrupted("network", text);
+  }
   // "success" with an error means that the service gave the error. Without a status there was no answer at all.
   const hadNoAnswer = result["subtype"] === "success" && typeof result["api_error_status"] !== "number";
   if (hadNoAnswer && (r.lastError === null || r.lastError === "unknown")) return interrupted("network", text);

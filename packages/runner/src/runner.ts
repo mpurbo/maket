@@ -14,6 +14,8 @@ import { inTurns } from "./turns.ts";
 export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Partial<Limits>;
   /** Without power, no agent starts when the battery is below this level. It is read before each session. */
   batteryPercent?: () => Promise<number>;
+  /** Null when a plan covers the use, otherwise the spending limit for a request that has none. It is read before each session, and during a wait. */
+  paidByUse?: () => Promise<{ limitUsd: number | null } | null>;
   /** Where a copy of main goes when a request is complete, or null. It is read each time. */
   sharedFolder?: () => Promise<string | null>;
   /** The span of the event with the number `seq`, when somebody collects traces. */
@@ -120,13 +122,14 @@ export const createRunner = (o: Options): Runner => {
   };
 
   const shell: Shell = {
-    ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), sharedFolder: o.sharedFolder ?? (async () => null), running: new Set(), signal: stopping.signal,
+    ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), sharedFolder: o.sharedFolder ?? (async () => null), paidByUse: o.paidByUse ?? (async () => null), running: new Set(), signal: stopping.signal,
     state: () => state,
     traceParent: (effect) => {
       const seq = requestOf(effect);
       return o.traceParent === undefined || state.change === null || seq === null ? {} : { traceParent: o.traceParent(state.change.id, seq) };
     },
     tell: async (p) => void await record(p),
+    setLimit: async (usd) => void await record({ kind: "limit-set", usd, by: "settings" }),
     isOpen: () => lastTurn()?.kind === "proposal-committed",
     required: () => {
       const committed = lastTurn();
@@ -211,7 +214,7 @@ export const createRunner = (o: Options): Runner => {
     active.add(followed);
   };
 
-  const record = (fact: Fact | Progress | RunNote): Promise<unknown> => inTurn(async () => (halted === null ? handle(fact) : null));
+  const record = (fact: Fact | Progress | RunNote | Command): Promise<unknown> => inTurn(async () => (halted === null ? handle(fact) : null));
 
   /** Without an open request, nobody asks how long something took. */
   const note = (n: RunNote): void => {

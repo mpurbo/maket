@@ -111,7 +111,7 @@ export const startProgram = (p: Program): Started => {
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** Stops every process of this account whose arguments hold the session id. */
+/** Stops every process of this account whose arguments hold the session id, and what it started. */
 export const stopLeftOver = async (session: string): Promise<void> => {
   if (!UUID.test(session)) return;
   // The number of the account, because a long name is cut. "-ww" gives the whole command line.
@@ -123,10 +123,8 @@ export const stopLeftOver = async (session: string): Promise<void> => {
   await Promise.all(found.map(async (pid) => {
     kill(pid, "SIGTERM");
     for (const end = Date.now() + GRACE_MS; kill(pid, 0) && Date.now() < end;) await sleep(20);
-    // A program that Maket started leads its own group.
-    if (kill(pid, 0)) {
-      kill(-pid, "SIGKILL");
-      kill(pid, "SIGKILL");
-    }
+    // A program that Maket started leads its own group. Its commands can still run after it has ended.
+    await groupIsGone(pid);
+    if (kill(pid, 0)) kill(pid, "SIGKILL");
   }));
 };

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { gitFor } from "./git.ts";
 import { createGitProject, MAIN } from "./project.ts";
 
@@ -41,12 +41,15 @@ const writeMark = async (dir: string, id: string): Promise<void> => {
 
 const copy = async (repo: string, shared: string): Promise<{ folder: string } | { problem: string }> => {
   if (!(await stat(shared).then((s) => s.isDirectory(), () => false))) return { problem: `The shared folder ${shared} does not exist.` };
+  // An agent can make the project look like a copy, and replacing it can't be undone.
+  const [own, target] = [await realpath(repo), await realpath(shared)];
+  if (join(target, basename(own)) === own || `${target}${sep}`.startsWith(`${own}${sep}`)) return { problem: `The shared folder ${shared} holds the project itself, or is inside it. Choose another one.` };
   const project = createGitProject(repo);
   const known = await project.id();
   const id = known ?? randomUUID();
   if (known === null) await project.setId(id);
 
-  const name = basename(await realpath(repo));
+  const name = basename(own);
   const folder = join(shared, name);
   if ((await look(folder, id)) === "other") return { problem: `${folder} was not made by Maket for this project, so it was not changed. Move it, or choose another shared folder.` };
 

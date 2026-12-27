@@ -406,11 +406,11 @@ A new use of an agent needs a reason why code can't do it. The health page shows
 | What fails | What happens |
 |---|---|
 | An agent or its checks | Two more attempts, each with a new agent and with the failure as input. Then the task is split once, or it becomes a failed task. Only the tasks that depend on it wait |
-| The network, or the Mac sleeps | Not counted as a failed attempt. Work continues by itself afterwards (section 14) |
+| The network, or the Mac sleeps | Not counted as a failed attempt. Work continues by itself afterwards (section 14). When the service fails again and again, Maket waits longer each time, up to 5 minutes |
 | A usage limit | No agent starts until the limit is reset. One minute later the same sessions continue. When the time is not known, Maket tries again every 15 minutes |
 | The spending limit of the request is reached | No agent starts until the owner sets a higher limit |
 | The harness can't be started, or nobody is signed in | Maket waits, and notifies the owner once. **[owner]** It continues by itself when the harness is ready. A crash that solves itself causes no notification |
-| The harness itself, three times in a row | It is paused. The owner is told, and presses "Try again" |
+| The harness itself, three times in a row, also when the settings name a model that does not exist | It is paused. The owner is told, and presses "Try again" |
 | A review, for example because its agent crashed | The review is repeated. The task keeps its attempts. **[owner]** After three failed reviews the owner is asked |
 | The engine | After a restart it rebuilds its state from the log and checks which agents are still running |
 | A client | Nothing. The engine is a separate process |
@@ -461,7 +461,7 @@ So the engine relies on none of the optional ones:
 
 **Sign-in.** The adapter uses the sign-in that already exists in the harness. Maket never sees or stores it. A subscription or an API key is a setting. A key is used only when the settings say so, and then the limit is 20 dollars for each request. With a subscription there is no spending limit until the owner sets one. **[owner]** Today `claude -p` counts against plan limits. Anthropic planned to change that in June 2026 and paused the change, so nothing outside the adapter may assume it.
 
-**Spending.** With a spending limit, a building or reviewing agent may use at most half of what is not yet used or reserved, so all agents together stay near the limit. An agent can pass its share by one call of the model, because Claude Code compares the cost only between two calls. The cost is an estimate from list prices. **[call]**
+**Spending.** With a spending limit, a building or reviewing agent may use at most half of what is not yet used or reserved, so all agents together stay near the limit. An agent can pass its share by one call of the model, because Claude Code compares the cost only between two calls. The cost is an estimate from list prices. A session that was stopped does not report its cost. With a limit, its cost is estimated from its tokens, and it is never more than its share. When the owner changes to an API key during a request, the request gets the spending limit of the settings before the next agent starts. **[call]**
 
 **What the experiments showed** on 2026-12-27, with all details in [docs/experiments/claude-code.md](../../experiments/claude-code.md):
 

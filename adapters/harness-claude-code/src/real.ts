@@ -50,10 +50,15 @@ const request = (prompt: string, o: Partial<SessionRequest> = {}): SessionReques
 harnessConformance("claude-code, real", async (scenario) => {
   switch (scenario) {
     case "finishes": return { harness: harnessWith("haiku"), request: request('Do nothing. Return the summary "Nothing to do" and empty lists.') };
-    case "fails": return { harness: harnessWith("no-such-model"), request: request("Do nothing.") };
+    // Longer than every model can read, so it is refused before it costs anything.
+    case "fails": return { harness: harnessWith("haiku"), request: request("word ".repeat(1_500_000)) };
     case "is slow": return { harness: harnessWith("haiku"), request: request("Run the shell command `sleep 60` in the foreground, and then return the summary \"Done\".") };
     case "cannot write": return { harness: harnessWith("haiku"), request: request('Create the file new.txt with the text "hello". When you can\'t, say so in the summary.', { canWrite: false }) };
   }
+});
+
+test("a model that does not exist waits for a person", async () => {
+  for await (const e of harnessWith("no-such-model").run(request("Do nothing."))) if (e.kind === "ended") assert.deepEqual([e.outcome, e.cause], ["interrupted", "harness"], e.reason);
 });
 
 test("a building session installs packages with npm and pnpm inside the sandbox", async () => {

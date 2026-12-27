@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
-import type { BuildResult, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
+import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
@@ -49,6 +49,10 @@ export type Shell = {
   awake: Awake;
   /** Without power, no agent starts when the battery is below this level. */
   batteryPercent(): Promise<number>;
+  /** Null when a plan covers the use. Otherwise each use costs money, and this is the limit for a request that has none. */
+  paidByUse(): Promise<{ limitUsd: number | null } | null>;
+  /** Sets the spending limit of the open request, because the settings ask for one. */
+  setLimit(usd: number): Promise<void>;
   /** Where a copy of main goes when a request is complete, or null. */
   sharedFolder(): Promise<string | null>;
   /** The span of this effect, when somebody collects traces. */
@@ -131,7 +135,17 @@ const lowBattery = async (s: Shell, step = 0): Promise<string | null> => {
     : `The battery is at ${percent} percent, and the computer has no power supply. Maket starts no agent below ${lowest} percent.`;
 };
 
+/** Whether this session was given no budget, but must have one. The owner can have changed the way to pay after the request began. */
+const needsLimit = async (s: Shell, e: EffectOf<"run-session">): Promise<boolean> => {
+  if (e.budgetUsd !== undefined || s.state().isUnlimited) return false;
+  const usd = (await s.paidByUse())?.limitUsd ?? null;
+  if (usd !== null && s.state().limitUsd === null) await s.setLimit(usd);
+  return usd !== null;
+};
+
 const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
+  // The session is held, and starts at once with its share.
+  if (await needsLimit(s, e)) return { effect: e.id, kind: "session-ended", outcome: "interrupted", cause: "budget", result: null, reason: "Each use is paid now, so the request gets a spending limit first.", tokens: 0 };
   const low = await lowBattery(s);
   if (low !== null) return { effect: e.id, kind: "session-ended", outcome: "interrupted", cause: "battery", result: null, reason: low, tokens: 0 };
   const { cwd, prompt } = await prepareSession(s, e);
@@ -286,16 +300,20 @@ const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promis
   /** The time that is left until the next try after a plan limit. */
   const untilReset = (until: string, from = s.now().getTime()): number => Date.parse(until) + afterResetMs - from;
 
-  for (let tries = 0; ; tries += 1) {
+  // An API key has no plan whose limit must be waited for. The owner can have changed to one during the wait.
+  const isPlanLimit = async (cause: Cause): Promise<boolean> => cause === "limit" && (await s.paidByUse()) === null;
+
+  for (let tries = e.tries ?? 0; ; tries += 1) {
     const [began, beganAt] = [performance.now(), s.now().getTime()];
     for (;;) {
       const wait = latest();
       await tell(wait);
       const readyDelay = readyDelaysMs[Math.min(tries, readyDelaysMs.length - 1)]!;
       // It costs nothing to look at the battery, and somebody may have connected the power.
-      const delay = wait.cause === "limit" ? limitDelayMs : wait.cause === "battery" ? Math.min(readyDelay, clockMs) : readyDelay;
+      const isPlan = await isPlanLimit(wait.cause);
+      const delay = isPlan ? limitDelayMs : wait.cause === "battery" ? Math.min(readyDelay, clockMs) : readyDelay;
       const passed = performance.now() - began;
-      const left = wait.until === null ? delay - passed
+      const left = wait.until === null || (wait.cause === "limit" && !isPlan) ? delay - passed
         // The end has passed already, for example while Maket was stopped. A short wait keeps a wrong time from starting one session after the other.
         : !(untilReset(wait.until, beganAt) > 0) ? afterResetMs - passed
           : untilReset(wait.until);
@@ -310,8 +328,8 @@ const waitUntilReady = async (s: Shell, e: EffectOf<"wait-for-harness">): Promis
     }
     const ready = await s.check(e.role);
     // Another session can have reached a limit while the harness was asked.
-    const { until } = latest();
-    if (until !== null && untilReset(until) > 0) continue;
+    const { until, cause } = latest();
+    if (until !== null && untilReset(until) > 0 && (cause !== "limit" || await isPlanLimit(cause))) continue;
     if (ready.ready) return { effect: e.id, kind: "harness-ready" };
     await tell({ cause: ready.cause ?? "harness", reason: ready.reason, until: ready.until }, true);
   }

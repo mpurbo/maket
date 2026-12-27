@@ -30,17 +30,20 @@ These answers on milestone 1 still count for later milestones:
 
 - **An agent can move every branch of the project, also `main`.** The sandbox allows it, because the working folders of all tasks share one git repository. A separate repository for each task would prevent it. (2, 1)
 - **The plan limit was tested only with prepared data,** because it can't be caused on purpose. The first real one comes in part 10 of the runbook. (2, 3)
-- **The cost of an agent that was stopped, or that reached the plan limit, is not known,** so it is not counted. Its tokens are counted. An agent that reached its share of the spending limit counts with the whole share when it reports no cost, so the shown cost can also be a little too high. (2, 1, 9)
+- **The cost of an agent that was stopped, or that reached the plan limit, is not known.** Without a spending limit it is left out. With one, Maket estimates it from the tokens and from what earlier agents of the request cost, or counts the whole share when it knows no price. So the shown cost can be too low or too high. When Maket itself is killed, the cost of the agents that ran is lost. (2, 1, 9, final review)
+- **Nobody has tried what happens at the plan limit when usage credits are on.** Maket stops an agent each time that Claude Code says `rejected`, also when it says that extra usage is in use. So Maket waits, and no money is spent, although the owner wanted to go on. If Claude Code says something else, the agents go on and cost money. (2, final review)
 - **What an agent is missing is known only when the agent says so.** An agent that works around a missing program is not noticed. (2, 6)
 - The owner can't refuse what an agent asks for. The task waits until it is there, or until the run data is deleted. (2, 15)
 - **All roles share one gate.** While one agent waits, no other starts. This is right as long as all roles use the same harness. (2, 7)
 - All agents share one folder for packages, so one agent could change a package that another one uses later. (2, 4)
 - Installing packages in the sandbox was tried with npm and with pnpm 11. pnpm 10 and older, `cargo` and `pip` were not tried. (2, 4)
 - New packages are logged for `package.json` only. Lock files, `overrides`, `pnpm-workspace.yaml` and packages of Python or Rust are not looked at. A version `catalog:` or `workspace:` is not listed as new, because it stands in another file. (2, 11)
-- The rule that no script of a package runs covers npm and pnpm only. (2, 11)
+- The rule that no script of a package runs covers npm and pnpm only. It was tried with npm, pnpm 9 and pnpm 12. (2, 11, final review)
+- A file `.npmrc` in the project can still name another registry for the packages of one organisation, with a line such as `@name:registry=`. The check of new packages does not see it. (2, final review)
 - **The notification about an agent that can't be started believes one answer.** When the check fails by chance, for example while Claude Code is updated, the owner gets one notification too many. When the agent then fails three times in a row, there is a second one, because a button must be pressed. (2)
 - Notifications reach the owner only while the Build Dashboard is open in a tab. (2)
-- Only a sign-in with `claude.ai` counts as a plan. With another way to sign in, the Build Dashboard does not say that a plan covers the cost. (2, 12)
+- Only a sign-in with `claude.ai` counts as a plan. With another way to sign in, the Build Dashboard does not say that a plan covers the cost, and there is no spending limit until the owner sets one, although each use may cost money. (2, 12, final review)
+- After the final review, two real sessions were not repeated, because the plan allows real sessions only in tasks 1 and 4: a model that does not exist, and a prompt that is too long. Both are in `adapters/harness-claude-code/src/real.ts` and should cost nothing. (2, final review)
 
 ### Time, battery and traces
 

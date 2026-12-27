@@ -237,7 +237,11 @@ const sessionInterrupted = (f: Extract<Fact, { kind: "session-ended" }>, session
   if (s.harnessFailures >= MAX_ATTEMPTS) return pauseHarness(f.reason ?? "The agent gave no reason.", session.id)(s);
   // The session only joins the held ones when something is waited for already.
   if (isWaitPending(s) || isPaused(s)) return nothing;
-  return ask({ id: waitId(session), kind: "wait-for-harness", role: session.role, ...(cause === undefined ? {} : { cause }), ...(until === undefined ? {} : { until }) });
+  const tries = cause === "network" || cause === "limit" ? s.serviceWaits - 1 : 0;
+  return ask({
+    id: waitId(session), kind: "wait-for-harness", role: session.role,
+    ...(cause === undefined ? {} : { cause }), ...(until === undefined ? {} : { until }), ...(tries > 0 ? { tries } : {}),
+  });
 };
 
 const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step => (s) => {

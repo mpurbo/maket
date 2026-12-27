@@ -123,7 +123,11 @@ export const EffectSchema = z.discriminatedUnion("kind", [
   z.strictObject({ id, kind: z.enum(["prepare-task", "merge-task"]), task: z.string() }),
   z.strictObject({ id, kind: z.literal("verify-task"), task: z.string(), result: BuildResultSchema }),
   z.strictObject({ id, kind: z.literal("close-change") }),
-  z.strictObject({ id, kind: z.literal("wait-for-harness"), role: RoleSchema, cause: CauseSchema.exactOptional(), until: z.string().exactOptional() }),
+  z.strictObject({
+    id, kind: z.literal("wait-for-harness"), role: RoleSchema, cause: CauseSchema.exactOptional(), until: z.string().exactOptional(),
+    /** How many waits for the service came just before this one, without a result in between. */
+    tries: z.number().exactOptional(),
+  }),
   z.strictObject({ id, kind: z.literal("notify"), text: z.string() }),
 ]);
 export type Effect = z.infer<typeof EffectSchema>;
