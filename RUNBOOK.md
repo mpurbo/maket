@@ -613,18 +613,76 @@ Press **Turn on notifications** at the bottom, and keep the tab open. The addres
 | While a task is being built, turn off Wi-Fi for 10 minutes | Own account | The Build Dashboard says why it waits. It continues by itself, and no attempt is counted as failed |
 | Close the lid for 10 minutes | | The same. Afterwards, the line "Time" of the Build Dashboard says that the request stood still for about 10 minutes |
 | While a task is being built, run `claude auth logout`. Wait some minutes, then start `claude` and sign in again | Maket account, second terminal window | You get one notification that Maket waits, at the latest when the next agent starts. Then it continues by itself, and no attempt is counted as failed |
-| Take a program away from Maket, as the text below this table says, and press **Try again** | Maket account, and the browser of your own account | The task says what is missing. After "Try again" it continues, and no attempt is counted as failed |
+| After the example is complete, send a second request that needs a program which this Mac does not have. The steps are below this table, under "A missing program" | Both accounts | The task says what is missing. After **Try again** it continues, and no attempt is counted as failed |
 | While a task is being built, stop Maket with Ctrl+C and start it again | Maket account, first terminal window | It continues, and no task is merged twice |
-| When the request is complete, open `/Users/Shared/maket/maket-notes` | Own account | It holds the files of the product, without a folder `.git`. You can read them. When you start the product in your own account, code that agents wrote can reach your files, so read it first, or start it in the Maket account |
-| Ask a session to compare the code outside the adapter's folder with milestone 1b | Own account | Nothing there knows about Claude Code. The session proves it. This is test S7. The test `packages/cli/src/harness-names.test.ts` checks the names |
+| When the example is complete, open `/Users/Shared/maket/maket-notes`, and start the product. The steps are below this table, under "Start the product" | Own account | The folder holds the files of the product, without a folder `.git`. You can add, list and remove a note |
+| Nothing. A session compared the interface to agents, the prompts and the session code with milestone 1b, and searched all code for the name, to see if another agent could replace Claude Code. This is test S7 | | Done on 2026-12-28, and it passes. Only the start code and test files name Claude Code there, and the simulated agent takes its place through one line in `packages/cli/src/serve.ts`. The test `packages/cli/src/harness-names.test.ts` checks the names each time |
 
-**To take a program away from Maket,** send a request that needs a program which the Maket account does not have. After the example is complete, write this in a file and send it like the first request:
+#### A missing program
 
-```text
-Add a command `notes picture <file>` that writes all notes as a PNG picture. Use the program `magick` of ImageMagick for it, and no package. The tests must call the real program.
+You take nothing away. You ask for something that needs ImageMagick, so the agent must stop and tell you. Do this after the example is complete, and not during its build. It uses some of your plan.
+
+**Maket account:**
+
+1. Stop Maket with Ctrl+C.
+2. Run `command -v brew`. If it prints nothing, run this, so that this account finds the programs of Homebrew:
+
+   ```bash
+   echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zshrc
+   ```
+
+3. Open a **new** terminal window. There, `command -v brew` must print a path, and `command -v magick` must print nothing.
+4. Start Maket in this window:
+
+   ```bash
+   cd ~/maket
+   node packages/cli/src/main.ts serve ~/tmp/maket-notes
+   ```
+
+5. Send the request from a second window:
+
+   ```bash
+   cat > ~/tmp/picture.md <<'END'
+   Add a command `notes picture <file>` that writes all notes as a PNG picture. Use the program `magick` of ImageMagick for it, and no package. The tests must call the real program.
+   END
+   cd ~/maket
+   node packages/cli/src/main.ts request ~/tmp/maket-notes ~/tmp/picture.md
+   ```
+
+**Own account:**
+
+6. Approve the proposal on the Build Dashboard. The address is the same as before.
+7. Wait for the card "The agent is missing something". It names `magick`.
+8. Run `brew install imagemagick`. Then press **Try again**.
+
+An agent decides itself how it reports a missing program. If the card does not appear, that is not your mistake. Write in your feedback what the agent did.
+
+#### Start the product
+
+Code that agents wrote can reach your files when you start it in your own account. So read it first, or start it in the Maket account. A session read the code of the run of 2026-12-28, except its tests, and found nothing harmful. After another request or another run, the code is different, and this does not count for it.
+
+In the first terminal window, start the service:
+
+```bash
+cd /Users/Shared/maket/maket-notes
+NOTES_PORT=4318 node service/main.mjs
 ```
 
-Check with `command -v magick` that the program is missing. When the task waits, install it so that the Maket account finds it, for example from your own account with `brew install imagemagick`. `README.md` says under "When an agent is missing something" how the Maket account finds programs of Homebrew. Do this before you start Maket for this test. An agent decides itself how it reports a missing program, so write in your feedback what it did.
+In a second window, use it:
+
+```bash
+cd /Users/Shared/maket/maket-notes
+export NOTES_URL=http://127.0.0.1:4318
+node cli/notes.mjs add "Buy milk"
+node cli/notes.mjs list
+node cli/notes.mjs remove 1       # the number that "add" printed
+```
+
+Stop the service with Ctrl+C. It keeps the notes in `~/.notes/notes.jsonl`.
+
+**Do not leave out the port.** The product uses 4747 when you name no other, and Maket uses that port already. Without `NOTES_URL`, the command line tool then talks to Maket and prints an error that does not say so.
+
+These commands are for the run of 2026-12-28. An agent can choose other file names in another run. Then look in `maket/description/parts` in the folder of the product. The product has no guide of its own yet. That is part of milestone 3.
 
 The example is small. If a request is complete before you have tried everything, delete its run data with the command of part 3, but in the Maket account and in `~/maket`. Then send the request again.
 
