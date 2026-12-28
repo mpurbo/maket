@@ -710,7 +710,7 @@ The run data is in /Users/Shared/maket-run/data, and the project in /Users/Share
 Use superpowers:systematic-debugging. Repeat the problem in a failing test with the simulated agent, then fix it on this branch. Do not push.
 ```
 
-Run the checks of part 6, step 3, which also push. Then, in the **Maket account**:
+Run the checks of part 6, step 3, which also push. If only the second request failed, continue with "Repeat only the second request" below. Otherwise, in the **Maket account**:
 
 ```bash
 rm -r /Users/Shared/maket-run
@@ -718,6 +718,63 @@ cd ~/maket && git pull && pnpm install --frozen-lockfile
 ```
 
 Start Maket again and repeat the test.
+
+#### Repeat only the second request
+
+Use this when the example is complete, and the request of "A missing program" failed. The code of the example stays in main, so you do not build it again. **Leave ImageMagick installed.** You test only if the request completes. To see the card for a missing program once more, run `brew uninstall imagemagick` first.
+
+**Maket account:**
+
+1. Stop Maket with Ctrl+C.
+2. Put the copy of the last run aside, and get the fix. You can use the copy for your feedback:
+
+   ```bash
+   mv /Users/Shared/maket-run /Users/Shared/maket-run-1
+   cd ~/maket
+   git switch milestone-2 && git pull
+   pnpm install --frozen-lockfile
+   git log --oneline -5      # the fix must be in this list
+   ```
+
+3. Delete the run data, **without** `--restore-main`. Type `maket-notes` when it asks for the name:
+
+   ```bash
+   node packages/cli/src/main.ts delete-run-data ~/tmp/maket-notes
+   ```
+
+   It says that a branch `maket/...` stays. That is correct. The branch holds the work of the failed request and disturbs nothing.
+4. Start Maket:
+
+   ```bash
+   command -v magick         # must print a path
+   node packages/cli/src/main.ts serve ~/tmp/maket-notes
+   ```
+
+5. The address has a new token, because the old one was part of the run data. **Your bookmark no longer works.** In a second window, write the new address in the file, and send the request:
+
+   ```bash
+   echo '<the new address, with its token>' > /Users/Shared/maket-address.txt
+   cd ~/maket
+   node packages/cli/src/main.ts request ~/tmp/maket-notes ~/tmp/picture.md
+   ```
+
+   If `picture.md` is gone, make it again with step 5 of "A missing program".
+
+**Own account:**
+
+6. Open the new address, and make a new bookmark:
+
+   ```bash
+   open "$(cat /Users/Shared/maket-address.txt)"
+   ```
+
+7. Approve the proposal, and let it build. The run of 2026-12-28 worked for about 20 minutes until it stopped.
+
+**It must be true:** the request is complete, and no task was refused because its tests pass before the change. The features of the example say "No record", because their records are deleted. Their code is still there.
+
+Afterwards, delete `/Users/Shared/maket-address.txt` in the Maket account.
+
+This works only after a request that is not complete. A complete request is in main. Then delete the run data with `--restore-main`, as part 3 shows, and begin again with the example.
 
 ### 7.6 Feedback, merge, update
 
