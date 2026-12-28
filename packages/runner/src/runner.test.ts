@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { itemsBeforeRun, standInItem } from "@maket/attention";
 import type { Command, Event, EventData, Fact, Harness, SessionEvent, ShapeResult } from "@maket/contracts";
+import { parseDescription } from "@maket/description";
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
 import { notesFiles } from "../../description/src/fixture.ts";
 import { createRunner } from "./index.ts";
 import { answers, built, decide, memory, planned, runnerFor, shaped, tasks, waiting } from "./memory.ts";
 import type { Memory } from "./memory.ts";
+import { buildPrompt } from "./prompts.ts";
 import type { Options, Runner } from "./index.ts";
 
 const request: Command = { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" };
@@ -676,7 +678,37 @@ test("the prompt of a build session holds the context of the task and the order 
   const { prompt } = m.requests.find((r) => r.id === "build:service-notes:1")!;
   assert.match(prompt, /Write the failing test first\./);
   for (const text of ["[notes.add/1] If the text is not empty", "Notes API", "never reads the service's data", "service/**"]) assert.ok(prompt.includes(text), text);
-  assert.ok(!prompt.includes("notes.add/3"));
+});
+
+test("the prompt of a build session names the behaviours of all other tasks, and says not to build them", async () => {
+  const m = memory();
+  await complete(m);
+  for (const task of tasks) {
+    const { prompt } = m.requests.find((r) => r.id === `build:${task.id}:1`)!;
+    const [own, others] = prompt.split("## Behaviours of other tasks\n") as [string, string | undefined];
+    assert.ok(others !== undefined, task.id);
+    const section = others.split("\n## ")[0]!;
+    assert.match(section, /Do not build them, and write no tests for them\./);
+    for (const id of tasks.flatMap((t) => t.behaviours)) {
+      const isOwn = task.behaviours.includes(id);
+      assert.deepEqual([own.includes(`- [${id}] `), section.includes(`- [${id}] `)], [isOwn, !isOwn], `${task.id}: ${id}`);
+    }
+  }
+});
+
+test("a task without other tasks gets no list of their behaviours", () => {
+  const parsed = parseDescription(notesFiles);
+  assert.ok(parsed.ok);
+  const prompt = buildPrompt({ task: tasks[0]!, description: parsed.value, notes: [], standIns: [], others: [] });
+  assert.doesNotMatch(prompt, /other tasks/i);
+});
+
+test("the prompt of a build session says what counts when an earlier task has built a behaviour already", async () => {
+  const m = memory();
+  await complete(m);
+  const promptOf = (id: string): string => m.requests.find((r) => r.id === id)!.prompt;
+  assert.match(promptOf("build:cli-notes:1"), /When an earlier task of this request has built one of your behaviours already, do not build it again\./);
+  assert.doesNotMatch(promptOf("build:e2e-notes:1"), /has built one of your behaviours already/);
 });
 
 test("the prompt of a later attempt holds the problems of the one before", async () => {
@@ -929,6 +961,41 @@ test("the build folder holds each prompt, each result and the tasks", async () =
 });
 
 // Merging and closing
+
+test("the code from before the request is asked for only when another task is merged already", async () => {
+  const asked: string[] = [];
+  let isFirst = true;
+  const m = memory({
+    answer: answers({ "plan:1": { tasks: tasks.map((t) => (t.id === "cli-notes" ? { ...t, needs: ["service-notes"] } : t)) } }),
+    ports: ({ ports: { workspace, checks } }) => ({
+      workspace: {
+        ...workspace,
+        earlierBase: async (task, commit, isWanted) => {
+          asked.push(`${task} ${commit} ${["cli/src/a.ts", "cli/test/a.test.ts"].filter(isWanted).join(", ")}`);
+          return workspace.earlierBase(task, commit, isWanted);
+        },
+      },
+      checks: {
+        ...checks,
+        // On the base of the task, the tests of the first attempt of service-notes pass, and those of cli-notes always do.
+        tests: async (i) => {
+          const isEarly = i.dir.endsWith("cli-notes.tests") || (i.dir.endsWith("service-notes.tests") && isFirst);
+          if (i.dir.endsWith("service-notes.tests")) isFirst = false;
+          const ran = await checks.tests(i);
+          return isEarly ? { ...ran, tests: ran.tests.map((t) => ({ ...t, passed: true })) } : ran;
+        },
+      },
+    }),
+  });
+  const runner = await complete(m);
+  const isOk = (effect: string): boolean => {
+    const fact = factOf(runner.events(0), effect);
+    return fact.kind === "task-verified" && fact.report.ok;
+  };
+  assert.deepEqual(["verify:service-notes:1", "verify:service-notes:2", "verify:cli-notes:1"].map(isOk), [false, true, true]);
+  assert.deepEqual(asked, ["cli-notes commit-0 ", "cli-notes commit-0 cli/test/a.test.ts"]);
+  assert.equal(phase(runner), "closed");
+});
 
 /** The task `cli-notes` changes its package.json from the first text to the second. */
 const withPackages = (before: string | null, after: string): Memory => {

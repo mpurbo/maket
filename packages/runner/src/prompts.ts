@@ -64,9 +64,17 @@ export const planPrompt = (i: { description: Description; behaviours: string[]; 
 
 const contextOf = (task: Task, d: Description): string => buildContext(task, d, rulesFor(d, task)).trimEnd();
 
-export const buildPrompt = (i: { task: Task; description: Description; notes: string[]; standIns: StandIn[] }): string => paragraphs(
+const othersSection = (ids: string[], d: Description): string => (ids.length === 0 ? "" : `## Behaviours of other tasks
+
+Other tasks of this request build these behaviours. Do not build them, and write no tests for them. When one of them works already, leave its code and its tests as they are.
+
+${list(d.features.flatMap((f) => f.behaviours).filter((b) => ids.includes(b.id)).map((b) => `[${b.id}] ${b.text}`))}`);
+
+/** `others` holds the ids of the behaviours that belong to the other tasks of the request. */
+export const buildPrompt = (i: { task: Task; description: Description; notes: string[]; standIns: StandIn[]; others: string[] }): string => paragraphs(
   "Build the task below in this folder.",
   contextOf(i.task, i.description),
+  othersSection(i.others, i.description),
   i.standIns.length === 0 ? "" : `## Temporary solutions in use
 
 ${list(i.standIns.map((s) => `[${s.id}] ${s.title ?? `Used instead of ${s.insteadOf}`}. To replace it: ${s.todo}`))}
@@ -75,7 +83,7 @@ When your task makes one of them unnecessary, remove it and put its id in \`repl
   notesSection("Problems of the last attempt", i.notes),
   `## How to work
 
-- ${i.task.part === null ? "Write the tests of the behaviours. The parts exist already, so the tests can pass at once." : "Write the failing test first. Then write the code that makes it pass. Maket runs the tests without your code, and they must fail there."}
+- ${i.task.part === null ? "Write the tests of the behaviours. The parts exist already, so the tests can pass at once." : "Write the failing test first. Then write the code that makes it pass. Maket runs the tests without your code, and they must fail there.\n- When an earlier task of this request has built one of your behaviours already, do not build it again. Make sure that its tests prove it. Maket then runs them on the code from before the request, and they must fail there."}
 - The name of each test holds the id of the behaviour that it proves in brackets, such as [${i.task.behaviours[0] ?? "notes.add/1"}].
 - Do not remove, skip or weaken a test that exists.
 - When something can't be built here, such as an account or a sound, build a temporary solution behind the same interface and list it in \`standIns\`. Give it a title and an effect: one sentence each, for a person who does not read code.

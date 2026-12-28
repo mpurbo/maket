@@ -127,6 +127,26 @@ export const workspaceConformance = (make: () => Promise<{ workspace: Workspace;
     assert.equal(existsSync(join(dir, "a.test.ts")), false);
   });
 
+  test("workspace: an earlier commit gets the asked files of all tasks since then, as this task has them", async () => {
+    const { workspace } = await open();
+    await write(await workspace.changeDir(), { "old.test.ts": "0", "gone.test.ts": "0" });
+    const commit = await workspace.commitDescription({ "system.md": "1" }, "Describe");
+    await build(workspace, "a", { "a.ts": "1", "a.test.ts": "1", "both.test.ts": "a" });
+    await workspace.mergeTask("a", accept);
+    const { dir: work } = await workspace.prepareTask("b");
+    await write(work, { "b.ts": "1", "both.test.ts": "b" });
+    await rm(join(work, "gone.test.ts"));
+    await workspace.commitTask("b", "Build b");
+
+    const { dir: plain } = await workspace.earlierBase("b", commit, () => false);
+    const { dir } = await workspace.earlierBase("b", commit, (path) => path.endsWith(".test.ts"));
+    const files = ["old.test.ts", "gone.test.ts", "a.ts", "a.test.ts", "b.ts", "both.test.ts"];
+    const present = (folder: string): string[] => files.filter((f) => existsSync(join(folder, f)));
+    assert.deepEqual(present(plain), ["old.test.ts", "gone.test.ts"]);
+    assert.deepEqual(present(dir), ["old.test.ts", "a.test.ts", "both.test.ts"]);
+    assert.equal(await readFile(join(dir, "both.test.ts"), "utf8"), "b");
+  });
+
   test("workspace: a merge is checked with the task's files in the folder of the change", async () => {
     const { workspace } = await open();
     await build(workspace, "a", { "a.ts": "1" });

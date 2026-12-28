@@ -98,6 +98,11 @@ export const createRunner = (o: Options): Runner => {
   /** The last event that opened or closed the change, or started a new one. */
   const lastTurn = (): EventData | undefined => events.findLast(({ data: d }) =>
     d.kind === "proposal-committed" || (d.kind === "phase-changed" && (d.phase === "shaping" || d.phase === "closed")))?.data;
+  /** What was committed when the change was opened. Null when no change is open. */
+  const committed = (): Extract<EventData, { kind: "proposal-committed" }> | null => {
+    const last = lastTurn();
+    return last?.kind === "proposal-committed" ? last : null;
+  };
 
   const isOpen = (): boolean => state.change !== null && state.phase !== "closed" && state.phase !== "stopped";
 
@@ -130,11 +135,9 @@ export const createRunner = (o: Options): Runner => {
     },
     tell: async (p) => void await record(p),
     setLimit: async (usd) => void await record({ kind: "limit-set", usd, by: "settings" }),
-    isOpen: () => lastTurn()?.kind === "proposal-committed",
-    required: () => {
-      const committed = lastTurn();
-      return committed?.kind === "proposal-committed" ? committed.behaviours : [];
-    },
+    isOpen: () => committed() !== null,
+    required: () => committed()?.behaviours ?? [],
+    described: () => committed()?.commit ?? null,
   };
 
   /** Runs one job after the other. */

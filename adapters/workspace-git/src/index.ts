@@ -149,6 +149,21 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
     return parts(log).map((line) => line.trim().split(" ")).find(([, ...tasks]) => tasks.includes(task))?.[0] ?? null;
   };
 
+  /** A folder of the task with the files of `from`, and these paths as they are in `to`. A path that `to` does not have is removed. */
+  const mixedFolder = async (c: Current, task: string, name: string, { from, to, paths }: { from: string; to: string; paths: string[] }): Promise<string> => {
+    const id = createHash("sha256").update(JSON.stringify(paths)).digest("hex").slice(0, 12);
+    const dir = join(c.taskFolder(task), paths.length === 0 ? name : `${name}-${id}`);
+    await addWorktree(c, dir, from);
+    if (paths.length === 0) return dir;
+    const kept = parts(await c.git(dir, "ls-tree", "-r", "-z", "--name-only", "--full-tree", to, "--", ...paths));
+    if (kept.length > 0) await c.git(dir, "checkout", "--quiet", to, "--", ...kept);
+    for (const path of paths.filter((p) => !kept.includes(p))) {
+      if (relative(dir, join(dir, path)).startsWith("..")) throw new Error(`The path ${path} is outside the project.`);
+      await rm(join(dir, path), { recursive: true, force: true });
+    }
+    return dir;
+  };
+
   const refuse = (where: string, what: string): { problems: Problem[] } => ({ problems: [{ where, what }] });
 
   const mergeAndCheck = async (c: Current, task: string, check: (dir: string) => Promise<Problem[]>): ReturnType<Workspace["mergeTask"]> => {
@@ -271,19 +286,14 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
 
     baseOf: async (task, withPaths) => {
       const c = await current();
-      const [base, commit] = [await headOf(c, c.base(task)), await taskCommit(c, task)];
-      const name = createHash("sha256").update(JSON.stringify(withPaths)).digest("hex").slice(0, 12);
-      const dir = join(c.taskFolder(task), withPaths.length === 0 ? "base" : `base-${name}`);
-      await addWorktree(c, dir, base);
-      if (withPaths.length > 0) {
-        const kept = parts(await c.git(dir, "ls-tree", "-r", "-z", "--name-only", "--full-tree", commit, "--", ...withPaths));
-        if (kept.length > 0) await c.git(dir, "checkout", "--quiet", commit, "--", ...kept);
-        for (const path of withPaths.filter((p) => !kept.includes(p))) {
-          if (relative(dir, join(dir, path)).startsWith("..")) throw new Error(`The path ${path} is outside the project.`);
-          await rm(join(dir, path), { recursive: true, force: true });
-        }
-      }
-      return { dir };
+      return { dir: await mixedFolder(c, task, "base", { from: await headOf(c, c.base(task)), to: await taskCommit(c, task), paths: withPaths }) };
+    },
+
+    earlierBase: async (task, commit, isWanted) => {
+      const c = await current();
+      const [from, to] = [await headOf(c, commit), await taskCommit(c, task)];
+      const paths = parts(await c.git(c.repo, "diff", "--name-only", "-z", "--no-renames", from, to)).filter(isWanted);
+      return { dir: await mixedFolder(c, task, "earlier", { from, to, paths }) };
     },
 
     mergeTask: async (task, check) => {

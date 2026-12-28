@@ -88,6 +88,8 @@ These answers on milestone 1 still count for later milestones:
 
 - The tests of an end-to-end task need not fail before the task, because the parts that they test are merged already. An end-to-end test that proves nothing is accepted. A review, or a broken copy of a part, could check this later. (9)
 - When a behaviour had tests before the task, one failing test is enough. (9)
+- When the tests of a behaviour pass before the task, they must fail on the code from before the request. Only the files that the page of the part names as tests are copied there. So a test can also fail there because a helper file of an earlier task is missing. (2, first real run)
+- A reviewer is not told which behaviours belong to other tasks. It could refuse a task because of something that a later task builds. (2, first real run)
 
 ### Running commands
 

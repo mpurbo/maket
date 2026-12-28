@@ -113,7 +113,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
         // The folder of a task has its name. Its behaviours work there, fail on the base with its tests, and are not tested on the base.
         tests: async ({ dir }) => {
           const name = basename(dir);
-          return testRun(!name.endsWith(".tests"), tasks.find((t) => t.id === name.replace(".tests", ""))?.behaviours ?? []);
+          return testRun(!name.endsWith(".tests"), tasks.find((t) => t.id === name.replace(/(\.earlier)?\.tests$/, ""))?.behaviours ?? []);
         },
       },
       workspace: {
@@ -128,6 +128,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
         commitTask: async (id) => called(`commitTask ${id}`, { changed: ["src/a.ts", "test/a.test.ts"].map((f) => `${tasks.find((t) => t.id === id)?.part ?? "e2e"}/${f}`) }),
         taskDiff: async (id) => `diff --git a/${id}.ts b/${id}.ts\n+// The code of ${id}\n`,
         baseOf: async (id, paths) => ({ dir: folder("tasks", `${id}.${paths.length === 0 ? "base" : "tests"}`) }),
+        earlierBase: async (id, _commit, isWanted) => ({ dir: folder("tasks", `${id}.earlier${isWanted(`${tasks.find((t) => t.id === id)?.part ?? "e2e"}/test/a.test.ts`) ? ".tests" : ""}`) }),
         mergeTask: async (id, check): Promise<{ commit: string } | { problems: Problem[] }> => {
           calls.push(`mergeTask ${id}`);
           const problems = await check(m.changeDir);

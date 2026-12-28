@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import type { Checks, Task, TestRun } from "@maket/contracts";
 import { behavioursIn, verifyTask } from "./verify.ts";
+import type { VerifyInput } from "./verify.ts";
 
 const task: Task = { id: "service-notes", title: "Notes", part: "service", behaviours: ["notes.add/1"], paths: ["service/**"], needs: [], steps: 1 };
 const target = { tests: ["service/test/**"], commands: { test: "run-tests", check: "run-check" } };
@@ -13,22 +14,27 @@ const target = { tests: ["service/test/**"], commands: { test: "run-tests", chec
 const run = (tests: Record<string, boolean>, o: Partial<TestRun> = {}): TestRun =>
   ({ finished: true, tests: Object.entries(tests).map(([name, passed]) => ({ name, passed })), output: "The output", ...o });
 
-/** The prepared test runs: `head`, `base`, and `tests` for the base with the tests of the task. */
-type Runs = { head: TestRun; base: TestRun; tests: TestRun; check?: boolean };
+/** The prepared test runs: `head`, `base`, and `tests` for the base with the tests of the task. The last two are the same for the code from before the request. */
+type Runs = { head: TestRun; base: TestRun; tests: TestRun; earlier?: TestRun; earlierTests?: TestRun; check?: boolean };
 const good: Runs = {
   head: run({ "[notes.add/1] saves": true, "old": true }),
   base: run({ "old": true }),
   tests: run({ "[notes.add/1] saves": false, "old": true }),
 };
-const verify = (runs: Partial<Runs> = {}, o: { task?: Task; changed?: string[] } = {}) => {
+const verify = (runs: Partial<Runs> = {}, o: Partial<Pick<VerifyInput, "task" | "changed" | "earlierBase">> = {}) => {
   const all = { ...good, ...runs };
   const checks: Checks = {
     run: async () => ({ ok: all.check ?? true, output: "The check output" }),
-    tests: async ({ dir }) => all[dir as "head" | "base" | "tests"],
+    tests: async ({ dir }) => {
+      const prepared = all[dir as "head" | "base" | "tests" | "earlier" | "earlierTests"];
+      assert.ok(prepared !== undefined, `No run is prepared for ${dir}`);
+      return prepared;
+    },
     stopAll: async () => {},
   };
   return verifyTask({
-    task, target, changed: ["service/src/store.ts"], headDir: "head", baseDir: "base", baseWithTestsDir: "tests", checks, timeLimitMs: 1000, ...o,
+    task, target, changed: ["service/src/store.ts"], headDir: "head", baseDir: "base", baseWithTestsDir: "tests", checks, timeLimitMs: 1000,
+    earlierBase: all.earlier === undefined ? null : async () => ({ dir: "earlier", withTestsDir: "earlierTests" }), ...o,
   });
 };
 const problems = async (...args: Parameters<typeof verify>): Promise<string[]> => {
@@ -65,6 +71,44 @@ test("a changed behaviour may keep a test that passes before the change, when an
   const base = run({ "[notes.add/1] saves": true });
   assert.deepEqual(await problems({ head, base, tests: run({ "[notes.add/1] saves": true, "[notes.add/1] trims": false }) }), []);
   assertOne(await problems({ head, base, tests: run({ "[notes.add/1] saves": true, "[notes.add/1] trims": true }) }), /pass before the change/);
+});
+
+// An earlier task of the request has built the behaviour already.
+const builtAlready = { base: run({ "[notes.add/1] saves": true, "old": true }), tests: run({ "[notes.add/1] saves": true, "old": true }), earlier: run({ "old": true }) };
+
+test("a behaviour whose tests pass before the task is proven when they fail on the code from before the request", async () => {
+  assert.deepEqual(await verify({ ...builtAlready, earlierTests: run({ "[notes.add/1] saves": false, "old": true }) }), { ok: true, problems: [], proven: ["notes.add/1"] });
+});
+
+test("tests that can't start on the code from before the request count as failing there", async () => {
+  assert.deepEqual(await problems({ ...builtAlready, earlierTests: run({}, { finished: false }) }), []);
+  assert.deepEqual(await problems({ ...builtAlready, earlierTests: run({ "service/test/store.test.ts": false, "old": true }) }), []);
+});
+
+test("a test that also passes on the code from before the request is a problem, and only this test is named", async () => {
+  const both = run({ "[notes.add/1] saves": true, "[notes.add/1] trims": true });
+  const report = await verify({ head: both, base: both, tests: both, earlier: run({}), earlierTests: run({ "[notes.add/1] saves": false, "[notes.add/1] trims": true }) });
+  assertOne(report.problems.map((p) => p.what), /passes before the change, so it proves nothing: \[notes\.add\/1\] trims$/);
+  assert.deepEqual(report.proven, []);
+});
+
+test("a behaviour that the request changes may keep a test that passes on the code from before it, when another one fails there", async () => {
+  const both = run({ "[notes.add/1] saves": true, "[notes.add/1] trims": true });
+  const runs = { head: both, base: both, tests: both, earlier: run({ "[notes.add/1] saves": true }) };
+  assert.deepEqual(await problems({ ...runs, earlierTests: run({ "[notes.add/1] saves": true, "[notes.add/1] trims": false }) }), []);
+  assertOne(await problems({ ...runs, earlierTests: both }), /pass before the change/);
+});
+
+test("a behaviour without a test on the code from before the request is not proven when nothing fails there", async () => {
+  const report = await verify({ ...builtAlready, earlierTests: run({ "old": true }) });
+  assertOne(report.problems.map((p) => p.what), /No test of notes\.add\/1 fails on the code from before the request[^]*service\/test\/\*\*/);
+  assert.deepEqual(report.proven, []);
+});
+
+test("the code from before the request is not tested when the tests fail before the task, or for an end-to-end task", async () => {
+  const earlierBase = async (): Promise<never> => { throw new Error("Nobody needs this folder"); };
+  assert.deepEqual(await problems({}, { earlierBase }), []);
+  assert.deepEqual(await problems({ tests: run({ "[notes.add/1] saves": true }) }, { task: { ...task, part: null }, earlierBase }), []);
 });
 
 test("the tests of an end-to-end task may pass at once, because the parts are built already", async () => {
@@ -121,7 +165,7 @@ test("the command that repeats a failure runs in a shell and fails in the same w
     return [status, stdout];
   };
   const checks: Checks = { run: async () => ({ ok: false, output: "It's broken" }), tests: async () => run({ "old": false }), stopAll: async () => {} };
-  const report = await verifyTask({ task, target: { ...target, commands: { test: command, check: command } }, changed: [], headDir: dir, baseDir: dir, baseWithTestsDir: dir, checks, timeLimitMs: 1000 });
+  const report = await verifyTask({ task, target: { ...target, commands: { test: command, check: command } }, changed: [], headDir: dir, baseDir: dir, baseWithTestsDir: dir, earlierBase: null, checks, timeLimitMs: 1000 });
   const failures = report.problems.map((p) => p.what).filter((w) => /^(The check command failed|These tests fail)/.test(w));
   assert.deepEqual(failures.map(repeated), [[3, "It's brokento maket-report.xml\n"], [3, "It's brokento maket-report.xml\n"]]);
 });

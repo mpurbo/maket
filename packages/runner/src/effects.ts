@@ -64,6 +64,8 @@ export type Shell = {
   state(): State;
   /** The behaviours that the current change must build. */
   required(): string[];
+  /** The commit with the description of the current change, from before its first task. Null when no change is open. */
+  described(): string | null;
   /** Records what is known about an effect before it has ended. */
   tell(p: Progress): Promise<void>;
   /** Whether the current change has a branch. */
@@ -120,7 +122,9 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   const input = { task: taskOf(s, e.task), description, notes };
   // A review needs the code of the task, which is not in the change yet.
   const cwd = await workspace.taskDir(e.task);
-  return { cwd, prompt: e.role === "build" ? buildPrompt({ ...input, standIns: s.state().standIns }) : reviewPrompt({ ...input, diff: await workspace.taskDiff(e.task) }) };
+  if (e.role === "review") return { cwd, prompt: reviewPrompt({ ...input, diff: await workspace.taskDiff(e.task) }) };
+  const others = s.state().tasks.filter((t) => t.id !== e.task).flatMap((t) => t.behaviours);
+  return { cwd, prompt: buildPrompt({ ...input, standIns: s.state().standIns, others }) };
 };
 
 /** After a wait for the battery, the level must be this much higher. Otherwise the next agent would make it low again soon. */
@@ -220,14 +224,22 @@ const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
   const description = await descriptionOfChange(s);
   const target = targetOf(task, description);
   const { changed } = await workspace.commitTask(task.id, firstLine(task.title));
-  const tests = changed.filter((file) => target.tests.some((pattern) => matches(file, pattern)));
+  const isTest = (file: string): boolean => target.tests.some((pattern) => matches(file, pattern));
   const { dir: baseDir } = await workspace.baseOf(task.id, []);
-  const { dir: baseWithTestsDir } = await workspace.baseOf(task.id, tests);
+  const { dir: baseWithTestsDir } = await workspace.baseOf(task.id, changed.filter(isTest));
   const headDir = await workspace.taskDir(task.id);
   // The tests can change these files, so they are read before.
   const { packages, problems: elsewhere } = await packagesOf(changed, baseDir, headDir);
+  const described = s.described();
+  const isAnyMerged = s.state().tasks.some((t) => t.status === "merged");
   const report = await verifyTask({
     task, target, changed, headDir, baseDir, baseWithTestsDir, checks, timeLimitMs: s.limits.commandMs,
+    // Before the first merge, the base of a task is the code from before the request.
+    earlierBase: described === null || !isAnyMerged ? null : async () => ({
+      dir: (await workspace.earlierBase(task.id, described, () => false)).dir,
+      // Also the tests that earlier tasks wrote. This task can have left them as they are.
+      withTestsDir: (await workspace.earlierBase(task.id, described, isTest)).dir,
+    }),
   });
   const problems = [...checkStandIns(e.result, s.state().standIns, description), ...elsewhere, ...report.problems];
   return {

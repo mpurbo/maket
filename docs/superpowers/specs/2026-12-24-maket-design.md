@@ -202,7 +202,7 @@ flowchart LR
 - tasks do not depend on each other in a circle;
 - no task is larger than the size limit. The starting limit is HSDD's: 8 steps and about 400 changed lines.
 
-**Build.** Each task gets its own git worktree and a new agent. A script assembles its context: the behaviours, the rules above them, the part's page, the contracts it uses and the decisions they name.
+**Build.** Each task gets its own git worktree and a new agent. A script assembles its context: the behaviours, the rules above them, the part's page, the contracts it uses and the decisions they name. It also names the behaviours of the other tasks, which the agent must not build.
 
 **Test first. [owner]** asked whether TDD applies throughout. It does, for the products and for Maket's own code **[call]**: every task that adds or changes behaviour starts with a failing test. Code proves it, because an agent's word is not evidence. Three kinds of task can't start with a failing test, so each has another proof:
 
@@ -214,7 +214,7 @@ flowchart LR
 
 **Verify.** The engine runs the checks itself:
 
-1. The new tests fail on the commit before the task and pass after it.
+1. The new tests fail on the commit before the task and pass after it. When they pass before it, because an earlier task of the request has built the behaviour already, they must fail on the commit before the first task of the request.
 2. All tests, type checks and lint checks of the part pass.
 3. The contract examples replay.
 4. Only allowed paths changed.

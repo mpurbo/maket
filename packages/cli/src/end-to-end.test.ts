@@ -10,9 +10,11 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { DashboardSchema, EventSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
-import type { Dashboard, Effect, Event } from "@maket/contracts";
+import type { Dashboard, Effect, Event, Task } from "@maket/contracts";
+import type { FakeStep } from "@maket/harness-fake";
+import { notesFiles } from "../../description/src/fixture.ts";
 import { projectData } from "./config.ts";
-import { emptyProject, env, EXAMPLE, folder, git, maket, serve, serveAgent, useAgent } from "./project.ts";
+import { completeProject, emptyProject, env, EXAMPLE, folder, git, maket, serve, serveAgent, useAgent } from "./project.ts";
 import type { Engine } from "./project.ts";
 import * as terminal from "./text.ts";
 
@@ -233,6 +235,57 @@ test("the example is built through the adapter of the real agent, also when its 
   assert.ok(end.request!.now.includes(copy), end.request!.now);
   assert.equal(await useNotes(copy), "1 Water the plants\n2 Call Ana\n");
   assert.equal(git(repo, "status", "--porcelain"), "");
+});
+
+/** A second request on the finished example. The agent of its first task also builds and tests the behaviour of the second task. */
+const builtTooMuch = (): FakeStep[] => {
+  const page = "features/notes/add.md";
+  const more = [5, 6].map((id) => `  - { id: ${id}, part: service, text: "If the text ${id === 5 ? "has more than 200 characters" : "holds a line break"}, the service answers 400 and saves nothing." }\n`).join("");
+  const task = (id: string, behaviour: string, needs: string[]): Task => ({ id, title: `Build ${id}`, part: "service", behaviours: [behaviour], paths: ["service/**"], needs, steps: 2 });
+  const api = readFileSync(join(EXAMPLE, "files/service/src/api.ts"), "utf8");
+  const saves = "  return { status: 201,";
+  const text = notesFiles[page];
+  assert.ok(text !== undefined && text.endsWith("---\n") && api.includes(saves));
+  const refuses = (behaviour: string, name: string, text: string): string => `
+test("[${behaviour}] ${name} is refused, and nothing is saved", () => {
+  const store = createMemoryStore();
+  assert.equal(answer(store, { method: "POST", path: "/notes", body: { text: ${text} } }).status, 400);
+  assert.deepEqual(store.all(), []);
+});
+`;
+  const built = { summary: "Done", decisions: [], standIns: [] };
+  return [
+    { role: "shape", task: null, attempt: 1, result: { files: [{ path: page, text: text.replace(/---\n$/, `${more}---\n`) }], questions: [] } },
+    { role: "plan", task: null, attempt: 1, result: { tasks: [task("long-text", "notes.add/5", []), task("line-breaks", "notes.add/6", ["long-text"])] } },
+    {
+      role: "build", task: "long-text", attempt: 1, result: built,
+      files: {
+        "service/src/api.ts": api.replace(saves, `  if (text.length > 200 || text.includes("\\n")) return { status: 400, body: { error: "The text is too long or has a line break." } };\n${saves}`),
+        "service/test/refused.test.ts": `import assert from "node:assert/strict";
+import { test } from "node:test";
+import { answer } from "../src/api.ts";
+import { createMemoryStore } from "../src/store.ts";
+${refuses("notes.add/5", "a long text", '"a".repeat(201)')}${refuses("notes.add/6", "a text with a line break", '"Buy\\nmilk"')}`,
+      },
+    },
+    // Nothing is left to do, so this agent changes no file.
+    { role: "build", task: "line-breaks", attempt: 1, result: built },
+  ];
+};
+
+test("a behaviour that an earlier task of the request has built already is accepted, because its tests fail on the code from before the request", async () => {
+  const { repo, home, data } = await completeProject();
+  const script = join(folder("script"), "script.ts");
+  writeFileSync(script, `export const script = ${JSON.stringify(builtTooMuch())};\n`);
+  const engine = await serve(repo, home, "--simulated-agent", script);
+  engines.push(engine);
+  await api(engine)("POST", "/api/requests", { text: "Refuse long texts and line breaks." });
+
+  const reportOf = async (task: string) => readLog(data.log).flatMap((e) => (e.data.kind === "task-verified" && e.data.effect === `verify:${task}:1` ? [e.data.report] : []))[0];
+  const report = await until(() => reportOf("line-breaks"), (r) => r !== undefined, "the checks of the second task");
+  assert.deepEqual(report, { ok: true, problems: [], proven: ["notes.add/6"] });
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
 });
 
 /** Kills the engine as soon as the log holds a new request that `isWanted` accepts. Gives the id of that request. */

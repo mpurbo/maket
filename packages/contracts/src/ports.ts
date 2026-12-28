@@ -74,6 +74,8 @@ export interface Workspace {
   taskDiff(task: string): Promise<string>;
   /** Gives the base commit plus these files of the task. */
   baseOf(task: string, withPaths: string[]): Promise<{ dir: string }>;
+  /** Gives `commit`, which is older than the task, plus the files that changed between it and the committed task, where `isWanted` accepts the path. */
+  earlierBase(task: string, commit: string, isWanted: (path: string) => boolean): Promise<{ dir: string }>;
   /** Runs `check` on the merged files. Its problems leave the change as it was. A task that is merged already is not merged again. */
   mergeTask(task: string, check: (dir: string) => Promise<Problem[]>): Promise<{ commit: string } | { problems: Problem[] }>;
   /** Fast-forwards main to the head of the change. */
