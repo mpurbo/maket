@@ -78,7 +78,7 @@ test("the shape session finished: its proposal is checked", () => {
   assert.deepEqual(effect(p.events, "check-proposal:1:1"), { id: "check-proposal:1:1", kind: "check-proposal", result: proposal });
 });
 
-test("proposal-checked with problems: shape again with the problems as notes, then stop after 3 attempts", () => {
+test("[request.propose/1] proposal-checked with problems: shape again with the problems as notes, then stop after 3 attempts", () => {
   const p = play((s, e) => (e.kind === "check-proposal" ? checked(e.id, { problems: [{ where: "system.md", what: "The page is missing" }] }) : happy(s, e)));
   assert.deepEqual(requested(p.events).filter((id) => id.startsWith("shape")), ["shape:1:1", "shape:1:2", "shape:1:3"]);
   assert.deepEqual(notesOf(p, "shape:1:2"), ["system.md: The page is missing"]);
@@ -94,7 +94,7 @@ test("proposal-checked, no problems, no items: the structural changes are record
   assert.equal(count(play(happy), "structure-changed"), 0);
 });
 
-test("proposal-checked, no problems, with items: the run waits for the owner and says so once", () => {
+test("[request.decide/1] proposal-checked, no problems, with items: the run waits for the owner and says so once", () => {
   const p = play(asks);
   assert.equal(phase(p), "waiting-for-owner");
   assert.deepEqual(snapshot(p.state).items, [question, approval].map((i) => ({ ...i, answer: null, answeredBy: null })));
@@ -111,7 +111,7 @@ const text = "An agent read only the changed pages, and could not answer: What h
 const shaping = (p: Played) => requested(p.events).filter((id) => /^(shape|check-proposal|read|commit-proposal):/.test(id));
 const invalid = (e: string) => checked(e, { problems: [{ where: "system.md", what: "The page is missing" }] });
 
-test("what is unclear is rewritten once, and read again", () => {
+test("[request.propose/3] what is unclear is rewritten once, and read again", () => {
   const p = play(but({ "read:1:1": reads(hard) }));
   assert.deepEqual(shaping(p), ["shape:1:1", "check-proposal:1:1", "read:1:1", "shape:1:2", "check-proposal:1:2", "read:1:2", "commit-proposal:1:1"]);
   assert.deepEqual(notesOf(p, "shape:1:2"), [`features/notes/add.md: ${text}`]);
@@ -123,14 +123,14 @@ test("a sentence that the reader did not understand is unclear, and an answer th
   assert.deepEqual(notesOf(p, "shape:1:2"), ['system.md: An agent read only the changed pages, and did not understand this sentence: "It seals the note." The page does not say what sealing is.']);
 });
 
-test("what is still unclear after the rewrite is shown, and does not stop the request", () => {
+test("[request.propose/4] what is still unclear after the rewrite is shown, and does not stop the request", () => {
   const p = play(but({ "check-proposal:1:2": (e) => checked(e, { items: [question] }), "read:1:1": reads(hard), "read:1:2": reads(hard) }));
   assert.equal(phase(p), "waiting-for-owner");
   assert.deepEqual(snapshot(p.state).proposal?.unclear, [{ page: "features/notes/add.md", text }]);
   assert.equal(notifications(p).length, 1);
 });
 
-test("a reader that fails, or returns something else, is left out", () => {
+test("[request.propose/5] a reader that fails, or returns something else, is left out", () => {
   for (const fact of [(e: string) => ended(e, "failed", null, "It crashed."), reads({ wrong: true }), (e: string) => failed(e, "No folder.")]) {
     const p = play(but({ "read:1:1": fact }));
     assert.deepEqual([phase(p), shaping(p).at(-1)], ["closed", "commit-proposal:1:1"]);
@@ -274,7 +274,7 @@ test("the build session finished: the task is verified", () => {
 
 const risky: Facts = but({ "verify:cli-notes:1": (e) => verified(e, { risks: ["personal data"] }) });
 
-test("task-verified, ok, with risks: two reviews run, and the task is merged after both approve", () => {
+test("[request.build/3] task-verified, ok, with risks: two reviews run, and the task is merged after both approve", () => {
   const waits = play((s, e) => (e.id === "review:cli-notes:1:2" ? null : risky(s, e)));
   assert.equal(taskOf(waits, "cli-notes").status, "reviewing");
   assert.ok(!requested(waits.events).includes("merge:cli-notes:1"));
@@ -282,7 +282,7 @@ test("task-verified, ok, with risks: two reviews run, and the task is merged aft
   assert.equal(taskOf(playOn(waits, happy), "cli-notes").status, "merged");
 });
 
-test("a review does not approve: the task is prepared again with the findings of both reviews", () => {
+test("[request.build/4] a review does not approve: the task is prepared again with the findings of both reviews", () => {
   const rejects = (what: string) => (e: string) => ended(e, "finished", { approved: false, findings: [{ where: "cli/a.ts", what }] });
   const p = play((s, e) => (e.id === "review:cli-notes:1:1" ? rejects("No test")(e.id) : e.id === "review:cli-notes:1:2" ? rejects("Bad name")(e.id) : risky(s, e)));
   assert.deepEqual(notesOf(p, "build:cli-notes:2"), ["cli/a.ts: No test", "cli/a.ts: Bad name"]);
@@ -295,7 +295,7 @@ test("one review approves and the other does not: the task is built again", () =
   assert.equal(taskOf(p, "cli-notes").attempts, 2);
 });
 
-test("verification is not ok, or the merge is refused: a new attempt starts with the problems as notes", () => {
+test("[request.build/4] verification is not ok, or the merge is refused: a new attempt starts with the problems as notes", () => {
   for (const other of [
     { "verify:cli-notes:1": (e: string) => verified(e, { problems: badly }) },
     { "merge:cli-notes:1": (e: string): EventData => ({ kind: "merge-refused", effect: e, problems: badly }) },
@@ -308,7 +308,7 @@ test("verification is not ok, or the merge is refused: a new attempt starts with
   }
 });
 
-test("a task that fails three times is set aside, and the independent task is still merged", () => {
+test("[request.build/5] a task that fails three times is set aside, and the independent task is still merged", () => {
   const p = play(alwaysFail("cli-notes"));
   assert.deepEqual(statusOf(p), [["service-notes", "merged"], ["cli-notes", "set-aside"], ["e2e-notes", "waiting"]]);
   assert.equal(taskOf(p, "cli-notes").attempts, 3);
@@ -389,7 +389,7 @@ test("close-refused: the owner sees the reasons and can try again", () => {
   assert.equal(phase(playOn(again, happy)), "closed");
 });
 
-test("an interrupted session does not use an attempt", () => {
+test("[request.wait/2] an interrupted session does not use an attempt", () => {
   const { events, state } = play(interruptOnce("build:cli-notes:1"));
   assert.ok(requested(events).includes("build:cli-notes:1:r1"));
   assert.ok(!requested(events).includes("prepare:cli-notes:2"));
@@ -479,7 +479,7 @@ test("a review that fails three times waits for the owner, and continues after '
 const missing = { ...built, missing: [{ what: "The program ffmpeg", why: "The task converts sound" }] };
 const blocked = (): Played => playOn(step(play(building), startedAs("build:service-notes:1", "s-1")), but({ "build:service-notes:1": (e) => ended(e, "finished", missing) }));
 
-test("a missing program blocks only its task, and the task continues its session afterwards", () => {
+test("[request.wait/5] a missing program blocks only its task, and the task continues its session afterwards", () => {
   const p = blocked();
   assert.deepEqual(statusOf(p), [["service-notes", "blocked"], ["cli-notes", "merged"], ["e2e-notes", "waiting"]]);
   assert.match(snapshot(p.state).items.find((i) => i.id === "missing:service-notes")!.text, /\n- The program ffmpeg: The task converts sound$/);
@@ -566,7 +566,7 @@ const until = "2026-12-27T15:00:00.000Z";
 const twoRun = step(step(play(building), startedAs("build:service-notes:1", "s-1")), startedAs("build:cli-notes:1", "s-2"));
 const waitsOf = (p: Played) => pending(p.state).flatMap((e) => (e.kind === "wait-for-harness" ? [e] : []));
 
-test("two agents reach the plan limit: one wait, and both continue their own session afterwards", () => {
+test("[request.wait/1] two agents reach the plan limit: one wait, and both continue their own session afterwards", () => {
   const p = step(step(twoRun, interrupted("build:service-notes:1", "limit", until)), interrupted("build:cli-notes:1", "limit", until));
   assert.deepEqual(waitsOf(p).map((e) => [e.cause, e.until]), [["limit", until]]);
   assert.deepEqual(snapshot(p.state).wait, { cause: "limit", reason: "Why", until });
@@ -576,7 +576,7 @@ test("two agents reach the plan limit: one wait, and both continue their own ses
   assert.equal(snapshot(q.state).wait, null);
 });
 
-test("no agent starts while Maket waits, and local work continues", () => {
+test("[request.wait/3] no agent starts while Maket waits, and local work continues", () => {
   const p = step(step(twoRun, interrupted("build:service-notes:1", "network")), ended("build:cli-notes:1", "finished", built));
   assert.ok(pending(p.state).some((e) => e.id === "verify:cli-notes:1"));
   const q = step(p, verified("verify:cli-notes:1", { risks: ["money"] }));
@@ -730,7 +730,7 @@ test("a proposal and a plan may use everything that is left", () => {
   assert.deepEqual(budgets(q), [13]);
 });
 
-test("at the limit nothing starts, no attempt is counted, and a higher limit continues the session", () => {
+test("[request.wait/6] at the limit nothing starts, no attempt is counted, and a higher limit continues the session", () => {
   const p = usedUp();
   assert.deepEqual(spending(p).map((i) => i.answer), [null]);
   assert.deepEqual(snapshot(p.state).cost, { usd: 16, limitUsd: 16 });
@@ -848,7 +848,7 @@ test("the snapshot remembers when somebody last looked", () => {
 
 const decided = (o: Parameters<typeof decision>[1], n = 1): Played => step(play(asks), decision(n, o));
 
-test("a decision that approves with the recommended answer commits the proposal, and is kept", () => {
+test("[request.decide/3] a decision that approves with the recommended answer commits the proposal, and is kept", () => {
   const p = decided({ answers: { storage: "In memory" }, verdict: "approved" });
   assert.deepEqual(pending(p.state).map((e) => e.id), ["commit-proposal:1:1"]);
   assert.deepEqual(snapshot(p.state).decisions, [{
@@ -856,14 +856,14 @@ test("a decision that approves with the recommended answer commits the proposal,
     answers: [{ question: "storage", text: "Where should notes be stored?", choice: "In memory", isRecommended: true }],
   }]);
 });
-test("another answer starts the next proposal and tells the agent", () => {
+test("[request.decide/4] another answer starts the next proposal and tells the agent", () => {
   const p = decided({ answers: { storage: "In a file" } });
   assert.deepEqual(pending(p.state).map((e) => e.id), ["shape:2:1"]);
   assert.deepEqual(notesOf(p, "shape:2:1"), ["Proposal 1, question: Where should notes be stored?\nAnswer: In a file"]);
   assert.equal(snapshot(p.state).round, 2);
   assert.deepEqual(snapshot(p.state).items, []);
 });
-test("requested changes start the next proposal, also with an open question", () => {
+test("[request.decide/5] requested changes start the next proposal, also with an open question", () => {
   const p = decided({ verdict: "changes-requested", text: "Use one part." });
   assert.deepEqual(notesOf(p, "shape:2:1"), ["Proposal 1, requested changes: Use one part."]);
   assert.deepEqual(snapshot(p.state).decisions[0]!.open, ["storage"]);

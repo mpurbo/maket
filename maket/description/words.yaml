@@ -1,0 +1,13 @@
+own:
+  - { word: request, means: "What you ask Maket to build or change." }
+  - { word: proposal, means: "New and changed pages of the description, and questions for you. An agent writes it for a request." }
+  - { word: part, means: "A piece of the system that runs or ships separately, such as an app or a service." }
+  - { word: contract, means: "What one part offers to other parts, for example an API." }
+  - { word: temporary solution, means: "Something simple that works now and must be replaced later, such as notes that are kept only in memory." }
+preferred:
+  - { write: Build Dashboard, instead_of: [web page, first page] }
+  - { write: proposal, instead_of: [shape, shaping] }
+  - { write: action required, instead_of: [what needs you] }
+  - { write: temporary solution, instead_of: [stand-in] }
+  - { write: failed task, instead_of: [set aside] }
+  - { write: simulated agent, instead_of: [fake, scripted fake] }

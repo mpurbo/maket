@@ -483,7 +483,7 @@ const startedIn = (runner: Runner): string[] => runner.events(0).flatMap((e) => 
 const NOT_SIGNED_IN = { ready: false, reason: "Nobody is signed in.", until: null, cause: "harness" } as const;
 const aboutTheAgent = (m: Memory): string[] => m.notifications.filter((n) => n.includes("can't be started"));
 
-test("the owner is told once when the sign-in has ended, also when the session gave the same reason, and the run then continues", async () => {
+test("[request.wait/4] the owner is told once when the sign-in has ended, also when the session gave the same reason, and the run then continues", async () => {
   for (const reason of ["The program ended with code 1.", NOT_SIGNED_IN.reason]) {
     const m = waitingFor({ cause: "harness", reason }, [NOT_SIGNED_IN, NOT_SIGNED_IN, NOT_SIGNED_IN]);
     const runner = await complete(m);
@@ -793,7 +793,7 @@ test("the text of the owner stands under a line that says that it adds to the re
   assert.match(m.requests.find((r) => r.id === "shape:2:1")!.prompt, /Requested changes add to the request\. They replace a part of it only when their text says so\.\n\n- Proposal 1, requested changes: Use one part\./);
 });
 
-test("a proposal that was sent back is not built without an approval, also when the structure stays the same", async () => {
+test("[request.decide/6] a proposal that was sent back is not built without an approval, also when the structure stays the same", async () => {
   const [page, title] = ["parts/service/part.md", "Notes service"];
   const text = notesFiles[page]!;
   const onlyWords: ShapeResult = { files: [{ path: "features/notes/add.md", text: notesFiles["features/notes/add.md"]!.replace("saves nothing", "keeps nothing") }], questions: [] };
@@ -935,7 +935,7 @@ test("a form problem that a proposal makes on another page goes back to the agen
   assert.equal(phase(runner), "closed");
 });
 
-test("the reader gets the changed pages and nothing else", async () => {
+test("[request.propose/2] the reader gets the changed pages and nothing else", async () => {
   const add = notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note");
   const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": shapedFrom({ "features/notes/add.md": add, "features/notes/list.md": notesFiles["features/notes/list.md"]! }), ...onlyOneTask }) });
   await complete(m);
@@ -1176,7 +1176,7 @@ test("the views name the pages of a proposal that are too long, and nothing with
   await runner.stop();
 });
 
-test("a merge is refused when the tests of any part fail", async () => {
+test("[request.build/6] a merge is refused when the tests of any part fail", async () => {
   const m = memory();
   const run = m.ports.checks.tests;
   let failed = false;
@@ -1200,7 +1200,7 @@ test("a merge is refused when the tests of any part fail", async () => {
   assert.equal(phase(runner), "closed");
 });
 
-test("the change is not closed when the end-to-end tests fail", async () => {
+test("[request.build/7] the change is not closed when the end-to-end tests fail", async () => {
   const m = memory();
   const run = m.ports.checks.tests;
   m.ports = {
@@ -1347,7 +1347,7 @@ test("after a restart a pending merge is carried out again", async () => {
   assert.equal(phase(runner), "closed");
 });
 
-test("a run continues to its end, whichever event was the last one stored", async () => {
+test("[request.wait/7] a run continues to its end, whichever event was the last one stored", async () => {
   const events = (await complete(memory())).events(0);
   const approval = events.findIndex((e) => e.data.kind === "item-answered");
   for (let length = approval + 1; length <= events.length; length += 1) {

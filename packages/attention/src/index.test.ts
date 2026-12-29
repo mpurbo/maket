@@ -25,7 +25,7 @@ test("the approval says which change breaks something", () => {
   assert.match(text.split("\n").find((line) => /break/.test(line))!, /notes-api/);
 });
 
-test("no question and no structural change needs nobody", () => assert.deepEqual(itemsBeforeRun([], []), []));
+test("[request.decide/2] no question and no structural change needs nobody", () => assert.deepEqual(itemsBeforeRun([], []), []));
 
 test("a changed file in the paths of a risk names its area once", () => {
   const risks = [{ area: "personal data", paths: ["service/src/store.ts"] }, { area: "secrets", paths: ["**/.env", "config/**"] }];

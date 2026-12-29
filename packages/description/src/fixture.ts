@@ -65,6 +65,13 @@ behaviours:
   - { id: 3, part: cli, text: "\`notes add <text>\` sends the text to the service and prints the new id." }
   - { id: 4, part: null, text: "A note added from the terminal appears in the list." }
 ---
+
+A person saves a short note from the terminal.
+
+1. A person runs \`notes add "Buy milk"\`.
+2. The command line tool sends the text to the notes service.
+3. The notes service saves the note, and answers with its id.
+4. The command line tool prints the id.
 `,
 
   "features/notes/list.md": `---
@@ -75,6 +82,13 @@ behaviours:
   - { id: 1, part: service, text: "The service answers 200 with all notes, oldest first." }
   - { id: 2, part: cli, text: "\`notes list\` prints one note per line." }
 ---
+
+A person sees all saved notes in the terminal.
+
+1. A person runs \`notes list\`.
+2. The command line tool asks the notes service for all notes.
+3. The notes service answers with all notes, oldest first.
+4. The command line tool prints one note per line.
 `,
 
   "parts/service/part.md": part("service", "Notes service", "Keeps the notes and answers requests over HTTP."),

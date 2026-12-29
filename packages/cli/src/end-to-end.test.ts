@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { DashboardSchema, EventSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
+import { DashboardSchema, EventSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, Effect, Event, Task } from "@maket/contracts";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../description/src/fixture.ts";
@@ -164,6 +164,54 @@ test('the answer "In a file" gives a second proposal, and notes that survive a r
   assert.equal(git(repo, "status", "--porcelain"), "");
 });
 
+test("the notice of the reader is in proposal 2, and the request is still completed", async () => {
+  const { repo, home } = emptyProject();
+  const engine = await started(repo, home);
+  await sendRequest(engine);
+  const first = (await proposal(engine, 1)).decision!;
+  // The reader understood the first proposal.
+  assert.deepEqual([first.pages.flatMap((p) => p.notes), first.unclear], [[], []]);
+  await api(engine)("POST", "/api/decisions", { request: first.request, proposal: 1, answers: { storage: "In a file" }, verdict: null, text: null });
+
+  const second = await proposal(engine, 2);
+  // The page was not clear before the rewrite and after it, and the owner reads it once.
+  const notes = second.decision!.pages.flatMap((p) => p.notes.map((note) => [p.to, note]));
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0]![0], "#/feature/notes.list");
+  assert.match(notes[0]![1]!, /^Not clear: .* could not answer: What happens when something goes wrong\?$/);
+  assert.deepEqual(second.decision!.unclear, []);
+  const agents = readLog((await projectData(repo, env(home))).log).flatMap(({ data: d }) =>
+    (d.kind === "effect-requested" && d.request.kind === "run-session" ? [d.request.role] : []));
+  assert.deepEqual(agents, ["shape", "read", "shape", "read", "shape", "read"]);
+
+  await decideAll(engine, second);
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
+  assert.ok(HealthSchema.parse(await api(engine)("GET", "/api/health")).tokensByRole.read > 0);
+});
+
+test("each address that status prints leads to a page", async () => {
+  const { repo, home } = emptyProject();
+  const engine = await started(repo, home);
+  await sendRequest(engine);
+  await proposal(engine, 1);
+  const { out } = await maket(home, "status", repo);
+  const found = [...out.matchAll(/http:\/\/\S+/g)].map((m) => new URL(m[0]));
+  // The overview, three features, a contract and two parts.
+  assert.equal(found.length, 7);
+
+  // The browser finds the page of an address with this file.
+  const file = await fetch(`${engine.url}/route.js`, { headers: { authorization: `Bearer ${engine.token}` } });
+  const { routeOf } = await import(`data:text/javascript,${encodeURIComponent(await file.text())}`) as { routeOf: (hash: string) => { view: string; id?: string } };
+  for (const address of found) {
+    assert.deepEqual([address.origin, address.searchParams.get("token")], [engine.url, engine.token]);
+    const { view, id } = routeOf(address.hash);
+    assert.equal(view, "page", address.hash);
+    const page = PageViewSchema.parse(await api(engine)("GET", `/api/page/${encodeURIComponent(id!)}`));
+    assert.equal(page.mark, "New", address.hash);
+  }
+});
+
 test('after "Request changes" the example proposes the same again, and can still be approved', async () => {
   const { repo, home } = emptyProject();
   const engine = await started(repo, home);
@@ -245,7 +293,7 @@ const builtTooMuch = (): FakeStep[] => {
   const api = readFileSync(join(EXAMPLE, "files/service/src/api.ts"), "utf8");
   const saves = "  return { status: 201,";
   const text = notesFiles[page];
-  assert.ok(text !== undefined && text.endsWith("---\n") && api.includes(saves));
+  assert.ok(text !== undefined && api.includes(saves));
   const refuses = (behaviour: string, name: string, text: string): string => `
 test("[${behaviour}] ${name} is refused, and nothing is saved", () => {
   const store = createMemoryStore();
@@ -255,7 +303,7 @@ test("[${behaviour}] ${name} is refused, and nothing is saved", () => {
 `;
   const built = { summary: "Done", decisions: [], standIns: [] };
   return [
-    { role: "shape", task: null, attempt: 1, result: { files: [{ path: page, text: text.replace(/---\n$/, `${more}---\n`) }], questions: [] } },
+    { role: "shape", task: null, attempt: 1, result: { files: [{ path: page, text: text.replace(/\n---\n/, `\n${more}---\n`) }], questions: [] } },
     { role: "plan", task: null, attempt: 1, result: { tasks: [task("long-text", "notes.add/5", []), task("line-breaks", "notes.add/6", ["long-text"])] } },
     {
       role: "build", task: "long-text", attempt: 1, result: built,

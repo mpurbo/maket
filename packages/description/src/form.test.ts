@@ -56,7 +56,8 @@ test("a sentence of the instructions for the agent is reported", () => {
 
 test("a page that is too long gets a warning", () => {
   assert.equal(MAX_WORDS, 400);
-  const long = (n: number): Files => add(Array.from({ length: n }, (_, i) => `w${i}`).join(" "));
+  // The header stays, and does not count.
+  const long = (n: number): Files => ({ [ADD]: notesFiles[ADD]!.replace(/\n---\n[^]*$/, `\n---\n\n${Array.from({ length: n }, (_, i) => `w${i}`).join(" ")}\n`) });
   assert.deepEqual(formOf(long(400)), { problems: [], warnings: [] });
   assert.deepEqual(formOf(long(512)), { problems: [], warnings: at(ADD, "The page has 512 words. With more than 400, it probably needs a detail page") });
 });

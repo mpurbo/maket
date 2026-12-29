@@ -243,7 +243,7 @@ const refusesOnce = (): ((m: Memory) => Partial<Ports>) => {
   return ({ ports }) => ({ workspace: { ...ports.workspace, closeChange: async () => (++times === 1 ? { problems: [{ where: "README.md", what: "It has changes" }] } : ports.workspace.closeChange()) } });
 };
 
-test("a decision is accepted once, and a second one is refused with a reason", async () => {
+test("[request.decide/7] a decision is accepted once, and a second one is refused with a reason", async () => {
   const s = await start();
   await requestChange(s);
   const body = await approval(s);

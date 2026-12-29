@@ -19,6 +19,13 @@ test("a feature is shown with its title, and with its behaviours as sentences th
   assert.equal(page.kind, "Feature");
   assert.equal(page.text, `# Add a note
 
+A person saves a short note from the terminal.
+
+1. A person runs \`notes add "Buy milk"\`.
+2. The command line tool sends the text to the notes service.
+3. The notes service saves the note, and answers with its id.
+4. The command line tool prints the id.
+
 Behaviours:
 
 - If the text is not empty, the service saves the note and answers 201 with its id. (Notes service)

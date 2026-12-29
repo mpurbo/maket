@@ -217,7 +217,8 @@ code.in { padding: .05rem .3rem; border-radius: .25rem; background: var(--sunk);
 .bullets { padding-left: 1.3rem; list-style: disc; }
 ol.bullets { list-style: decimal; }
 .reading table { border-collapse: collapse; font-size: .93rem; }
-.reading th, .reading td { padding: .35rem .7rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+/* A word in a table is not divided. A table that is too wide scrolls. */
+.reading th, .reading td { padding: .35rem .7rem; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .explain { max-width: 56rem; margin-top: .5rem; color: var(--quiet); font-size: .92rem; }
 .source { margin-top: 2.5rem; color: var(--quiet); font-size: .875rem; }
 .to-page { margin-top: .6rem; }

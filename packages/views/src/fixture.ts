@@ -45,7 +45,7 @@ export const example: Description = {
   features: [
     { id: "notes", title: "Notes", parent: null, contracts: [], rules: [], behaviours: [], body: "A person adds notes from the terminal and lists them later." },
     {
-      id: "notes.add", title: "Add a note", parent: "notes", contracts: ["notes-api"], rules: [], body: "",
+      id: "notes.add", title: "Add a note", parent: "notes", contracts: ["notes-api"], rules: [], body: "A person saves a short note from the terminal.\n\n1. A person runs `notes add \"Buy milk\"`.\n2. The command line tool sends the text to the notes service.\n3. The notes service saves the note, and answers with its id.\n4. The command line tool prints the id.",
       behaviours: [
         { id: "notes.add/1", part: "service", text: "If the text is not empty, the service saves the note and answers 201 with its id." },
         { id: "notes.add/2", part: "service", text: "If the text is empty, the service answers 400 and saves nothing." },
@@ -54,7 +54,7 @@ export const example: Description = {
       ],
     },
     {
-      id: "notes.list", title: "List all notes", parent: "notes", contracts: ["notes-api"], rules: [], body: "",
+      id: "notes.list", title: "List all notes", parent: "notes", contracts: ["notes-api"], rules: [], body: "A person sees all saved notes in the terminal.\n\n1. A person runs `notes list`.\n2. The command line tool asks the notes service for all notes.\n3. The notes service answers with all notes, oldest first.\n4. The command line tool prints one note per line.",
       behaviours: [
         { id: "notes.list/1", part: "service", text: "The service answers 200 with all notes, oldest first." },
         { id: "notes.list/2", part: "cli", text: "`notes list` prints one note per line." },

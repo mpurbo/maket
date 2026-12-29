@@ -44,7 +44,8 @@ test("`check` names the page whose header can't be read", async () => {
 test("`check` prints form problems as notes, and ends with exit code 0", async () => {
   const project = finishedProject();
   const page = "maket/description/features/notes/add.md";
-  appendFileSync(join(project, page), `\nSee [this](nowhere.md).\n\n${"word ".repeat(401)}\n`);
+  const text = readFileSync(join(project, page), "utf8");
+  writeFileSync(join(project, page), text.replace(/\n---\n[^]*$/, `\n---\n\nSee [this](nowhere.md).\n\n${"word ".repeat(401)}\n`));
   const { code, out } = await maket(root, "check", project);
   assert.equal(code, 0, out);
   assert.match(out, /^Note: features\/notes\/add\.md: The link to nowhere\.md leads nowhere$/m);

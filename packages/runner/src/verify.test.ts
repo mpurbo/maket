@@ -76,7 +76,7 @@ test("a changed behaviour may keep a test that passes before the change, when an
 // An earlier task of the request has built the behaviour already.
 const builtAlready = { base: run({ "[notes.add/1] saves": true, "old": true }), tests: run({ "[notes.add/1] saves": true, "old": true }), earlier: run({ "old": true }) };
 
-test("a behaviour whose tests pass before the task is proven when they fail on the code from before the request", async () => {
+test("[request.build/2] a behaviour whose tests pass before the task is proven when they fail on the code from before the request", async () => {
   assert.deepEqual(await verify({ ...builtAlready, earlierTests: run({ "[notes.add/1] saves": false, "old": true }) }), { ok: true, problems: [], proven: ["notes.add/1"] });
 });
 
@@ -85,7 +85,7 @@ test("tests that can't start on the code from before the request count as failin
   assert.deepEqual(await problems({ ...builtAlready, earlierTests: run({ "service/test/store.test.ts": false, "old": true }) }), []);
 });
 
-test("a test that also passes on the code from before the request is a problem, and only this test is named", async () => {
+test("[request.build/1] a test that also passes on the code from before the request is a problem, and only this test is named", async () => {
   const both = run({ "[notes.add/1] saves": true, "[notes.add/1] trims": true });
   const report = await verify({ head: both, base: both, tests: both, earlier: run({}), earlierTests: run({ "[notes.add/1] saves": false, "[notes.add/1] trims": true }) });
   assertOne(report.problems.map((p) => p.what), /passes before the change, so it proves nothing: \[notes\.add\/1\] trims$/);

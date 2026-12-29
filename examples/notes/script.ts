@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BuildResult, PlanResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
+import type { BuildResult, PlanResult, ReadResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../packages/description/src/fixture.ts";
 
@@ -34,13 +34,18 @@ const shaped: ShapeResult = {
 };
 
 const LIST_PAGE = "features/notes/list.md";
-const KEPT = `  - { id: 3, part: service, text: "After a restart, the service still lists the notes that it saved before." }\n`;
-/** The proposal for the answer "In a file". It has one behaviour more. */
+const RESTART = "After a restart, the service still lists the notes that it saved before.";
+const KEPT = `  - { id: 3, part: service, text: "${RESTART}" }\n`;
+/** The proposal for the answer "In a file". It has one behaviour more, at the end of the header. */
 const shapedInAFile: ShapeResult = {
   ...shaped,
-  files: shaped.files.map((f) => (f.path === LIST_PAGE ? { ...f, text: f.text.replace(/---\n$/, `${KEPT}---\n`) } : f)),
+  files: shaped.files.map((f) => (f.path === LIST_PAGE ? { ...f, text: f.text.replace(/\n---\n/, `\n${KEPT}---\n`) } : f)),
 };
 if (!shapedInAFile.files.some((f) => f.text.includes(KEPT))) throw new Error(`The script can't find the place for a behaviour in ${LIST_PAGE}.`);
+
+const understood: ReadResult = { answers: [], unclear: [] };
+/** The page says what the list shows, and not what happens when the service can't be reached. */
+const notUnderstood: ReadResult = { answers: [{ page: LIST_PAGE, question: "What happens when something goes wrong?", answer: null }], unclear: [] };
 
 const task = (id: string, title: string, part: string | null, behaviours: string[], needs: string[] = []): Task =>
   ({ id, title, part, behaviours, paths: [`${part ?? "e2e"}/**`], needs, steps: 3 });
@@ -86,6 +91,10 @@ const cliWithMistake = { ...cli, "cli/src/notes.ts": cli["cli/src/notes.ts"].rep
 export const script: FakeStep[] = [
   // The first step that fits is played, so the steps for the answer "In a file" come first.
   { role: "shape", task: null, attempt: 1, when: "Answer: In a file", result: shapedInAFile, tokens: 5400 },
+  // The agent writes the proposal once more, and the page stays as it is. So the owner sees what the reader could not answer.
+  { role: "read", task: null, attempt: 1, when: RESTART, result: notUnderstood, tokens: 1500 },
+  { role: "shape", task: null, attempt: 2, when: "Answer: In a file", result: shapedInAFile, tokens: 4100 },
+  { role: "read", task: null, attempt: 2, when: RESTART, result: notUnderstood, tokens: 1500 },
   { role: "plan", task: null, attempt: 1, when: "[notes.list/3]", result: plannedInAFile, tokens: 1900 },
   {
     role: "build", task: "service-notes", attempt: 1, when: "[notes.list/3]",
@@ -93,6 +102,7 @@ export const script: FakeStep[] = [
   },
 
   { role: "shape", task: null, attempt: 1, result: shaped, tokens: 5200 },
+  { role: "read", task: null, attempt: 1, result: understood, tokens: 1400 },
   { role: "plan", task: null, attempt: 1, result: planned, tokens: 1800 },
   { role: "build", task: "service-notes", attempt: 1, files: filesOf("service"), result: service, tokens: 9400, delayMs },
   // Both reviews of the task get this step.
