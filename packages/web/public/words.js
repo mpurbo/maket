@@ -20,6 +20,34 @@ const duration = (ms) => {
 export const timeText = ({ workedMs, stoodStillMs }) =>
   `Time: worked for ${duration(workedMs)}${stoodStillMs < 60_000 ? "" : `, stood still for ${duration(stoodStillMs)}`}`;
 
+const NOT_KNOWN = "Not known yet";
+const number = (n) => Math.round(n).toLocaleString("en-GB");
+const time = (ms) => (ms === 0 ? "0 minutes" : ms < 60_000 ? "Less than a minute" : duration(ms));
+
+/** The run health as rows: a name, a value, and a sentence that explains it. */
+export const healthRows = (health) => {
+  const row = (name, value, text) => ({ name, value, text });
+  const tokens = (name, n, text) => row(`Tokens: ${name}`, number(n), text);
+  const { mergedTasks, firstTime, tokensPerMergedTask, workedMsPerMergedTask, reviews } = health;
+  return [
+    row("Requests", number(health.requests), "The requests that Maket accepted, also one that is not complete."),
+    row("Merged tasks", number(mergedTasks), "The tasks whose code was tested and merged."),
+    row("Merged at the first attempt", mergedTasks === 0 ? NOT_KNOWN : `${number(firstTime)} of ${number(mergedTasks)}`, "The other merged tasks needed two or three attempts."),
+    row("Tokens for each merged task", tokensPerMergedTask === null ? NOT_KNOWN : number(tokensPerMergedTask), "All tokens, also those for proposals, plans and reviews, divided by the merged tasks."),
+    row("Time for each merged task", workedMsPerMergedTask === null ? NOT_KNOWN : time(workedMsPerMergedTask), "The time that Maket worked, divided by the merged tasks."),
+    row("Maket worked", time(health.workedMs), "The time in which agents, tests or merges were running."),
+    row("Maket stood still", time(health.stoodStillMs), "The time in which a request was open and nothing was running, for example while the computer was asleep."),
+    row("Maket waited for you", time(health.waitingForOwnerMs), "The part of the time above in which only you could help."),
+    tokens("Proposal", health.tokensByRole.shape, "The agents that write a proposal, also when they write it again."),
+    tokens("Reader check", health.tokensByRole.read, "The agents that read the changed pages before you do."),
+    tokens("Plan", health.tokensByRole.plan, "The agents that divide a request into tasks."),
+    tokens("Build", health.tokensByRole.build, "The agents that write tests and code."),
+    tokens("Review", health.tokensByRole.review, "The agents that review a task that another agent built."),
+    row("Reviews", number(reviews.all), "The reviews that gave a result. A task that touches a risk area gets two."),
+    row("Reviews that refused a task", number(reviews.refused), "The task is then built again, with the findings of the review."),
+  ];
+};
+
 /** The wait, and when its end is expected. An end that has passed is left out, because the next try comes soon. */
 export const waitText = ({ text, until }, now = new Date()) => {
   if (until === null) return text;

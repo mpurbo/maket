@@ -7,12 +7,12 @@ type Moment = { pending: Map<string, "wait" | "work">; open: Set<string>; isWait
 
 const isOver = (d: EventData): boolean => d.kind === "phase-changed" && (d.phase === "closed" || d.phase === "stopped");
 
-/** The events of the last request, without the commands that Maket refused. A request that was refused never began. */
-const lastRequest = (events: Event[]): Event[] => {
+/** The events of each request, without the commands that Maket refused. A request that was refused never began. */
+const byRequest = (events: Event[]): Event[][] => {
   const refused = new Set(events.flatMap((e) => (e.data.kind === "command-refused" && e.cause !== null ? [e.cause] : [])));
   const accepted = events.filter((e) => !refused.has(e.seq));
-  const from = accepted.findLastIndex((e) => e.data.kind === "change-requested");
-  return from < 0 ? [] : accepted.slice(from);
+  const starts = accepted.flatMap((e, i) => (e.data.kind === "change-requested" ? [i] : []));
+  return starts.map((from, i) => accepted.slice(from, starts[i + 1]));
 };
 
 const without = <T>(set: Set<T>, value: T): Set<T> => new Set([...set].filter((v) => v !== value));
@@ -36,18 +36,25 @@ const after = (m: Moment, d: EventData): Moment => {
 const standsStill = ({ pending, open, isWaiting }: Moment): boolean =>
   isWaiting || (![...pending.values()].includes("work") && (pending.size > 0 || open.size > 0));
 
-/** The spans in which nothing went on: a wait, sleep, or a Maket that did not run. */
-const stillSpans = (events: Event[], end: number): Span[] => {
+/** Whether only the owner can help: a decision waits, or nothing is carried out and something waits for "Try again" or a higher limit. */
+const needsOwner = ({ pending, open, isWaiting }: Moment): boolean => isWaiting || (pending.size === 0 && open.size > 0);
+
+/** `still`: nothing went on, because of a wait, sleep, or a Maket that did not run. `owner`: only the owner could help. */
+const spansOf = (events: Event[], end: number): { still: Span[]; owner: Span[] } => {
   let moment: Moment = { pending: new Map(), open: new Set(), isWaiting: false };
-  return events.flatMap(({ at, data }, i): Span[] => {
+  const all = events.map(({ at, data }, i): { still: Span[]; owner: Span[] } => {
     moment = after(moment, data);
     const [here, next] = [Date.parse(at), i + 1 < events.length ? Date.parse(events[i + 1]!.at) : end];
-    return [
-      ...(standsStill(moment) ? [[here, next] satisfies Span] : []),
-      ...(data.kind === "slept" ? [[Date.parse(data.from), Date.parse(data.until)] satisfies Span] : []),
-      ...(data.kind === "maket-started" && i > 0 ? [[Date.parse(events[i - 1]!.at), here] satisfies Span] : []),
-    ];
+    return {
+      still: [
+        ...(standsStill(moment) ? [[here, next] satisfies Span] : []),
+        ...(data.kind === "slept" ? [[Date.parse(data.from), Date.parse(data.until)] satisfies Span] : []),
+        ...(data.kind === "maket-started" && i > 0 ? [[Date.parse(events[i - 1]!.at), here] satisfies Span] : []),
+      ],
+      owner: needsOwner(moment) ? [[here, next]] : [],
+    };
   });
+  return { still: all.flatMap((s) => s.still), owner: all.flatMap((s) => s.owner) };
 };
 
 /** How long the spans are together, between two times. What overlaps counts once. */
@@ -57,15 +64,25 @@ const lengthOf = (spans: Span[], start: number, end: number): number =>
     return last > first ? { total: total + last - first, reached: last } : { total, reached };
   }, { total: 0, reached: start }).total;
 
-/** How long Maket worked on the last request, and how long the request stood still. The time ends when the request is over. */
-export const timeOf = (events: Event[], now: string): { workedMs: number; stoodStillMs: number } | null => {
-  const all = lastRequest(events);
-  const first = all[0];
-  if (first === undefined) return null;
+export type Times = { workedMs: number; stoodStillMs: number; waitedForOwnerMs: number };
+
+const timesOfOne = (all: Event[], now: string): Times => {
   const last = all.findIndex((e) => isOver(e.data));
   const own = last < 0 ? all : all.slice(0, last + 1);
-  const start = Date.parse(first.at);
+  const start = Date.parse(all[0]!.at);
   const end = Math.max(start, Date.parse(last < 0 ? now : all[last]!.at));
-  const stoodStillMs = lengthOf(stillSpans(own, end), start, end);
-  return { workedMs: end - start - stoodStillMs, stoodStillMs };
+  const { still, owner } = spansOf(own, end);
+  const stoodStillMs = lengthOf(still, start, end);
+  return { workedMs: end - start - stoodStillMs, stoodStillMs, waitedForOwnerMs: lengthOf(owner, start, end) };
+};
+
+/** One entry for each request that was accepted, the oldest first. The time of a request ends when the request is over. */
+export const timesOf = (events: Event[], now: string): Times[] => byRequest(events).map((own) => timesOfOne(own, now));
+
+/** How long Maket worked on the last request, and how long the request stood still. */
+export const timeOf = (events: Event[], now: string): Pick<Times, "workedMs" | "stoodStillMs"> | null => {
+  const last = byRequest(events).at(-1);
+  if (last === undefined) return null;
+  const { workedMs, stoodStillMs } = timesOfOne(last, now);
+  return { workedMs, stoodStillMs };
 };

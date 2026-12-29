@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Effect, Event, EventData, NewItem } from "@maket/contracts";
-import { timeOf } from "./time.ts";
+import { timeOf, timesOf } from "./time.ts";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 27, 10, minute)).toISOString();
 /** Each entry is [minute, data], or [minute, data, cause]. */
@@ -12,8 +12,10 @@ const minutes = (events: Event[], now: number): [number, number] | null => {
 };
 
 const request: EventData = { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" };
-const phase = (name: "shaping" | "waiting-for-owner" | "building" | "closed" | "stopped"): EventData => ({ kind: "phase-changed", phase: name });
+const phase = (name: "shaping" | "waiting-for-owner" | "building" | "closing" | "closed" | "stopped"): EventData => ({ kind: "phase-changed", phase: name });
 const closed = phase("closed");
+/** For each request, the minutes in which Maket waited for the owner. */
+const waited = (events: Event[], now: number): number[] => timesOf(events, at(now)).map((t) => t.waitedForOwnerMs / 60_000);
 const asks = (request: Effect): EventData => ({ kind: "effect-requested", request });
 const waitRequested = asks({ id: "wait:1", kind: "wait-for-harness", role: "build", cause: "limit" });
 const ready: EventData = { kind: "harness-ready", effect: "wait:1" };
@@ -59,4 +61,31 @@ test("the time in which only the owner can go on stands still, also during the b
 
 test("the time in which Maket did not run stands still", () => {
   assert.deepEqual(minutes(numbered([[0, request], [5, verify], [45, { kind: "maket-started" }]]), 50), [10, 40]);
+});
+
+test("each accepted request has its own times, the oldest first", () => {
+  const events = numbered([[0, request], [5, closed], [20, request], [22, request], [22, { kind: "command-refused", reason: "Another request is active." }, 4]]);
+  assert.deepEqual(timesOf(events, at(30)).map((t) => t.workedMs / 60_000), [5, 10]);
+  assert.deepEqual(timesOf([], at(30)), []);
+});
+
+test("a wait for the owner that is not over counts until now", () => {
+  assert.deepEqual(waited(numbered([[0, request], [3, phase("waiting-for-owner")]]), 30), [27]);
+  // Neither a notification nor somebody who looks ends the wait.
+  const looked = numbered([[0, request], [3, phase("waiting-for-owner")], [3, asks({ id: "notify:1", kind: "notify", text: "x" })], [9, { kind: "viewer-looked", by: "owner" }]]);
+  assert.deepEqual(waited(looked, 30), [27]);
+});
+
+test("a wait for the owner ends when the owner decides, and a second one is added", () => {
+  const events = numbered([[0, request], [3, phase("waiting-for-owner")], [23, phase("building")], [40, phase("waiting-for-owner")], [45, phase("closing")], [50, closed]]);
+  assert.deepEqual(waited(events, 90), [25]);
+});
+
+test("a wait for Try again and for a higher limit counts, and a wait for the plan limit does not", () => {
+  const again: EventData = { kind: "item-answered", item: "missing:a", answer: "try again", by: "owner" };
+  assert.deepEqual(waited(numbered([[0, request], [2, verify], [2, item("missing:a", "retry")], [5, failed], [15, again]]), 20), [10]);
+  assert.deepEqual(waited(numbered([[0, request], [5, item("spending", "spending")], [15, { kind: "limit-set", usd: 40, by: "owner" }]]), 20), [10]);
+  assert.deepEqual(waited(numbered([[0, request], [4, waitRequested], [18, ready]]), 20), [0]);
+  // While the plan limit holds the agents, the owner alone can't help.
+  assert.deepEqual(waited(numbered([[0, request], [2, item("missing:a", "retry")], [4, waitRequested], [18, ready], [19, again]]), 20), [3]);
 });

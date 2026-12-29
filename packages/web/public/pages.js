@@ -1,7 +1,7 @@
 // Draws one page of the description, and what a proposal changes on a page.
 import { beforeNode, classOf, diagram, isMarked, markNode, modules, stillStructure } from "./diagrams.js";
 import { blocks, button, h, heading, link, links, onDemand, rich } from "./nodes.js";
-import { CONTRACT } from "./words.js";
+import { CONTRACT, healthRows } from "./words.js";
 
 const statusNode = (status) => h("span", { class: `st ${classOf(status)}` }, status);
 const sub = (text) => h("p", { class: "sub" }, text);
@@ -101,14 +101,17 @@ export const pageNodes = (view) => [
 /** The page for an address that leads to nothing. */
 export const nothingNodes = () => [top({ kind: "Page", title: "Nothing here", back: "the Build Dashboard" }), h("main", {}, h("p", { class: "after" }, "This page does not exist, or it was removed."))];
 
-/** The numbers of the run. */
+/** The numbers of the run, and what the reviews found. */
 export const healthNodes = (health) => {
-  const line = (name, value) => h("li", {}, h("span", {}, name), h("span", {}, String(value)));
+  const { findings } = health.reviews;
+  const rows = healthRows(health).map((r) => h("tr", {}, h("th", { scope: "row" }, r.name), h("td", { class: "value" }, r.value), h("td", { class: "quiet" }, r.text)));
   return [
-    top({ kind: "Build Dashboard", title: "Run health", back: "the Build Dashboard" }),
-    h("main", {}, h("ul", { class: "card rows numbers after" },
-      line("Tasks that were merged", health.mergedTasks), line("Tasks that were merged at the first attempt", health.firstTime),
-      line("Tokens for each merged task", health.tokensPerMergedTask === null ? "Not known yet" : Math.round(health.tokensPerMergedTask).toLocaleString("en-GB")))),
+    top({ kind: "Build Dashboard", title: "Run health", back: "the Build Dashboard", explain: "These numbers count everything since the run data of this project began." }),
+    h("main", {},
+      h("div", { class: "card after" }, h("table", { class: "health" }, h("tbody", {}, rows))),
+      heading("What reviews found"),
+      sub(findings.length === 0 ? "No review has found anything." : "The latest findings, the newest first."),
+      findings.length === 0 ? null : h("ul", { class: "card rows single" }, findings.map((f) => h("li", {}, h("span", {}, f))))),
   ];
 };
 

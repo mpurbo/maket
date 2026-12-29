@@ -14,13 +14,13 @@ const prose = (page: string): string => page.replace(/^---\n.*?\n---\n/s, "").re
 
 test("the texts for people use the terms", () => {
   const pages = ["README.md", "docs/terms.md", ...filesIn("maket/description").filter((file) => file.endsWith(".md"))];
-  // In these files, text between backticks is shown too.
+  // In these files, text between backticks is shown too. One field of the API has a name of the log, which nobody sees.
   const dashboard = filesIn("packages/web/public").filter((file) => /\.(html|js|css|svg)$/.test(file));
   assert.ok(pages.length > 20 && dashboard.length >= 4);
 
   const read = (file: string): string => readFileSync(join(ROOT, file), "utf8");
   // The column "Replaces" of the table of terms names the old words.
-  const texts = [...pages.map((file) => [file, prose(read(file)).replace(/^(\|.*\|)[^|\n]*\|$/gm, file === "docs/terms.md" ? "$1" : "$&")]), ...dashboard.map((file) => [file, read(file)])];
+  const texts = [...pages.map((file) => [file, prose(read(file)).replace(/^(\|.*\|)[^|\n]*\|$/gm, file === "docs/terms.md" ? "$1" : "$&")]), ...dashboard.map((file) => [file, read(file).replaceAll("tokensByRole.shape", "")])];
   const found = texts.flatMap(([file, text]) => text!.split("\n").flatMap((line) => {
     const old = OLD_WORDS.exec(line);
     return old === null ? [] : [`${file}: "${old[0]}" in: ${line.trim()}`];

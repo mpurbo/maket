@@ -193,7 +193,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
     if (arg === null) {
       switch (name) {
         case "dashboard": return expects("GET") ?? json(200, dashboard(await currentInput()));
-        case "health": return expects("GET") ?? json(200, health(runner.events(0)));
+        case "health": return expects("GET") ?? json(200, health(runner.events(0), new Date().toISOString()));
         case "stream": {
           const refused = expects("GET");
           if (refused === null) stream(req, res);

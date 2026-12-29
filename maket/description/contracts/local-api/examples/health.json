@@ -1,7 +1,9 @@
 {
+  "requests": 1,
   "mergedTasks": 3,
   "firstTime": 1,
   "tokensPerMergedTask": 84000,
+  "workedMsPerMergedTask": 1500000,
   "tokensByRole": {
     "shape": 31000,
     "read": 9000,
@@ -9,5 +11,14 @@
     "build": 172000,
     "review": 26000
   },
-  "waitingForOwnerMs": 180000
+  "workedMs": 4500000,
+  "stoodStillMs": 600000,
+  "waitingForOwnerMs": 180000,
+  "reviews": {
+    "all": 2,
+    "refused": 1,
+    "findings": [
+      "service/src/store.ts: The notes are written without a lock, so two requests at the same time can lose one."
+    ]
+  }
 }

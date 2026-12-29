@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { costText, signInText, timeText, waitText } from "../public/words.js";
+import { costText, healthRows, signInText, timeText, waitText } from "../public/words.js";
 
 const NOW = new Date(2026, 11, 27, 10, 0);
 const local = (...parts) => new Date(...parts).toISOString();
@@ -32,4 +32,30 @@ test("the end of the sign-in is shown only when it is soon", () => {
   const endsAt = local(2027, 0, 2, 9, 0);
   assert.equal(signInText({ endsAt, isSoon: true }), "The sign-in of the agent ends on 2 January 2027. Sign in again in the account where Maket runs.");
   assert.deepEqual([signInText({ endsAt, isSoon: false }), signInText(null)], [null, null]);
+});
+
+const MINUTE = 60_000;
+const health = (o = {}) => ({
+  requests: 2, mergedTasks: 3, firstTime: 2, tokensPerMergedTask: 84_000.4, workedMsPerMergedTask: 25 * MINUTE,
+  tokensByRole: { shape: 31_000, read: 9_000, plan: 14_000, build: 172_000, review: 26_000 },
+  workedMs: 75 * MINUTE, stoodStillMs: 20 * MINUTE, waitingForOwnerMs: 5 * MINUTE, reviews: { all: 4, refused: 1, findings: [] }, ...o,
+});
+const valuesOf = (rows) => Object.fromEntries(rows.map((r) => [r.name, r.value]));
+
+test("each number of the run health has a name, a value and a sentence", () => {
+  const rows = healthRows(health());
+  assert.deepEqual(valuesOf(rows), {
+    "Requests": "2", "Merged tasks": "3", "Merged at the first attempt": "2 of 3", "Tokens for each merged task": "84,000", "Time for each merged task": "25 minutes",
+    "Maket worked": "1 hour 15 minutes", "Maket stood still": "20 minutes", "Maket waited for you": "5 minutes",
+    "Tokens: Proposal": "31,000", "Tokens: Reader check": "9,000", "Tokens: Plan": "14,000", "Tokens: Build": "172,000", "Tokens: Review": "26,000",
+    "Reviews": "4", "Reviews that refused a task": "1",
+  });
+  for (const { name, text } of rows) assert.match(text, /^[A-Z].*\.$/, name);
+});
+
+test("a number that needs a merged task is not known before the first one", () => {
+  const values = valuesOf(healthRows(health({ mergedTasks: 0, firstTime: 0, tokensPerMergedTask: null, workedMsPerMergedTask: null, stoodStillMs: 0 })));
+  assert.deepEqual([values["Merged at the first attempt"], values["Tokens for each merged task"], values["Time for each merged task"], values["Maket stood still"]],
+    ["Not known yet", "Not known yet", "Not known yet", "0 minutes"]);
+  assert.equal(valuesOf(healthRows(health({ workedMs: 5000 })))["Maket worked"], "Less than a minute");
 });

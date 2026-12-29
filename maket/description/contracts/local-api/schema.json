@@ -1238,6 +1238,11 @@
     {
       "type": "object",
       "properties": {
+        "requests": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
         "mergedTasks": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -1249,6 +1254,12 @@
           "maximum": 9007199254740991
         },
         "tokensPerMergedTask": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "workedMsPerMergedTask": {
           "type": [
             "number",
             "null"
@@ -1277,16 +1288,54 @@
             "review"
           ]
         },
+        "workedMs": {
+          "type": "number"
+        },
+        "stoodStillMs": {
+          "type": "number"
+        },
         "waitingForOwnerMs": {
           "type": "number"
+        },
+        "reviews": {
+          "type": "object",
+          "properties": {
+            "all": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "refused": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "all",
+            "refused",
+            "findings"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
+        "requests",
         "mergedTasks",
         "firstTime",
         "tokensPerMergedTask",
+        "workedMsPerMergedTask",
         "tokensByRole",
-        "waitingForOwnerMs"
+        "workedMs",
+        "stoodStillMs",
+        "waitingForOwnerMs",
+        "reviews"
       ],
       "additionalProperties": false
     }

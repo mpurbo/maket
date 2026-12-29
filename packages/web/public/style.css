@@ -229,7 +229,11 @@ ol.bullets { list-style: decimal; }
 .rows li > * { min-width: 0; overflow-wrap: anywhere; }
 .rows.wide li { grid-template-columns: minmax(0, 1fr) 19rem 17rem; }
 .rows.single li { grid-template-columns: minmax(0, 1fr); }
-.rows.numbers li { grid-template-columns: minmax(0, 1fr) 13rem; }
+.health { width: 100%; border-collapse: collapse; }
+.health th, .health td { padding: .6rem 1.5rem .6rem 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.health tr:first-child > * { border-top: 0; }
+.health th { width: 17rem; font-weight: 500; }
+.health .value { width: 11rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .old { display: block; color: var(--quiet); font-size: .92rem; }
 .mark { margin-right: .5rem; color: var(--new); font-size: .82rem; font-style: normal; font-weight: 650; }
 .mark.removed { color: var(--bad); }
@@ -296,7 +300,11 @@ ol.bullets { list-style: decimal; }
 @media (max-width: 48rem) {
   /* The text of a step can be read without scrolling, and the arrows follow on the right. */
   .sequence { --say: 17rem; }
-  .rows li, .rows.wide li, .rows.numbers li, .exchange, .marked li { grid-template-columns: minmax(0, 1fr); }
+  .rows li, .rows.wide li, .exchange, .marked li { grid-template-columns: minmax(0, 1fr); }
+  .health tr, .health th, .health td { display: block; width: auto; }
+  .health tr { padding: .6rem 0; border-top: 1px solid var(--line); }
+  .health tr:first-child { padding-top: 0; border-top: 0; }
+  .health th, .health td { padding: 0; border-top: 0; }
 }
 
 @media (max-width: 40rem) {

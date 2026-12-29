@@ -256,12 +256,22 @@ export type PageView = z.infer<typeof PageViewSchema>;
 export const TraceLineSchema = z.strictObject({ seq: z.int(), at: z.iso.datetime(), depth: z.int(), text: z.string() });
 export type TraceLine = z.infer<typeof TraceLineSchema>;
 
+/** The numbers since the run data of the project began. */
 export const HealthSchema = z.strictObject({
+  requests: z.int(),
   mergedTasks: z.int(),
+  /** The tasks that were merged at the first attempt. */
   firstTime: z.int(),
+  /** Null before the first task was merged, as is the time. */
   tokensPerMergedTask: z.number().nullable(),
+  workedMsPerMergedTask: z.number().nullable(),
   tokensByRole: z.record(RoleSchema, z.number()),
+  workedMs: z.number(),
+  stoodStillMs: z.number(),
+  /** The part of the time that stood still in which only the owner could help. */
   waitingForOwnerMs: z.number(),
+  /** The reviews that gave a result, and their latest findings, the newest first. */
+  reviews: z.strictObject({ all: z.int(), refused: z.int(), findings: z.array(z.string()) }),
 });
 export type Health = z.infer<typeof HealthSchema>;
 

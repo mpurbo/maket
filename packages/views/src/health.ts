@@ -1,5 +1,10 @@
+import { ReviewResultSchema } from "@maket/contracts";
 import type { Event, Health, Role } from "@maket/contracts";
+import { timesOf } from "./time.ts";
 import { isRepeated } from "./trace.ts";
+
+/** So many findings of reviews are listed. */
+const MAX_FINDINGS = 10;
 
 const roleOf = (events: Event[]): Map<string, Role> => new Map(events.flatMap(({ data }): [string, Role][] =>
   (data.kind === "effect-requested" && data.request.kind === "run-session" ? [[data.request.id, data.request.role]] : [])));
@@ -26,29 +31,39 @@ const attemptsOfMerged = (events: Event[]): number[] => {
   }, start).merged;
 };
 
-/** The wait starts with the phase and ends when anything else than a notification starts. */
-const waitingForOwner = (events: Event[]): number => {
-  type Seen = { since: number | null; total: number };
-  const end = ({ since, total }: Seen, at: string): number => (since === null ? total : total + Date.parse(at) - since);
-  const seen = events.reduce<Seen>((s, { at, data }) => {
-    if (data.kind === "phase-changed" && data.phase === "waiting-for-owner") return { since: s.since ?? Date.parse(at), total: s.total };
-    const works = data.kind === "phase-changed" || (data.kind === "effect-requested" && data.request.kind !== "notify");
-    return works ? { since: null, total: end(s, at) } : s;
-  }, { since: null, total: 0 });
-  const last = events.at(-1);
-  return last === undefined ? 0 : end(seen, last.at);
+/** What the reviews said that gave a result. */
+const reviewsOf = (events: Event[]): Health["reviews"] => {
+  const roles = roleOf(events);
+  const results = events.flatMap(({ data }) => {
+    if (data.kind !== "session-ended" || data.outcome !== "finished" || roles.get(data.effect) !== "review") return [];
+    const parsed = ReviewResultSchema.safeParse(data.result);
+    return parsed.success ? [parsed.data] : [];
+  });
+  return {
+    all: results.length,
+    refused: results.filter((r) => !r.approved).length,
+    findings: results.toReversed().flatMap((r) => r.findings).slice(0, MAX_FINDINGS).map((f) => `${f.where}: ${f.what}`),
+  };
 };
 
-/** Measures over the whole log. `tokensPerMergedTask` counts all sessions, also those for shaping and planning. */
-export const health = (events: Event[]): Health => {
+/** Measures over the whole log. The numbers for each merged task count everything, also the proposals, the plans and the reviews. */
+export const health = (events: Event[], now: string): Health => {
   const attempts = attemptsOfMerged(events);
   const byRole = tokensByRole(events);
-  const total = Object.values(byRole).reduce((a, b) => a + b, 0);
+  const times = timesOf(events, now);
+  const sum = (numbers: number[]): number => numbers.reduce((a, b) => a + b, 0);
+  const perMergedTask = (total: number): number | null => (attempts.length === 0 ? null : Math.round(total / attempts.length));
+  const workedMs = sum(times.map((t) => t.workedMs));
   return {
+    requests: times.length,
     mergedTasks: attempts.length,
     firstTime: attempts.filter((n) => n === 1).length,
-    tokensPerMergedTask: attempts.length === 0 ? null : Math.round(total / attempts.length),
+    tokensPerMergedTask: perMergedTask(sum(Object.values(byRole))),
+    workedMsPerMergedTask: perMergedTask(workedMs),
     tokensByRole: byRole,
-    waitingForOwnerMs: waitingForOwner(events),
+    workedMs,
+    stoodStillMs: sum(times.map((t) => t.stoodStillMs)),
+    waitingForOwnerMs: sum(times.map((t) => t.waitedForOwnerMs)),
+    reviews: reviewsOf(events),
   };
 };
