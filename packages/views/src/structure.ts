@@ -1,6 +1,6 @@
 import type { Box, ContractPage, Dashboard, Description, Mark, PartPage, Snapshot, StructuralChange } from "@maket/contracts";
 import { layout } from "./layout.ts";
-import { isApprovalOpen } from "./request.ts";
+import { isApprovalOpen, versionOf } from "./request.ts";
 import { cellsOf, features, partStatus, topOf } from "./status.ts";
 import type { Cell } from "./status.ts";
 
@@ -93,9 +93,9 @@ export const structure = (i: StructureInput): Dashboard["structure"] => {
     arrows: lines.map(({ user, contract: c }) => ({ user, provider: c.provider, row: c.page.producer === null ? null : c.page.id })),
   });
 
-  const isReplaced = snapshot.change?.phase === "shaping" && snapshot.proposal !== null && snapshot.proposal.number < snapshot.round;
+  const version = versionOf(snapshot);
   return {
-    title: isReplaced ? `Structure of proposal ${snapshot.proposal!.number}, which will be replaced` : "Structure",
+    title: version?.isOpen === true ? `Structure of ${version.name}` : "Structure",
     shows: showsChanges ? "changes" : "status",
     width: placed.width,
     height: placed.height,

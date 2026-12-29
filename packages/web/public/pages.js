@@ -1,5 +1,5 @@
 // Draws one page of the description, and what a proposal changes on a page.
-import { beforeNode, classOf, diagram, isMarked, markNode, modules, stillStructure } from "./diagrams.js";
+import { beforeNode, classOf, diagram, markNode, modules, stillStructure } from "./diagrams.js";
 import { blocks, button, h, heading, link, links, onDemand, rich } from "./nodes.js";
 import { CONTRACT, healthRows } from "./words.js";
 
@@ -34,18 +34,12 @@ const stepNodes = (view) => (view === null ? null : [heading("What happens"), h(
 
 const codes = (texts) => texts.map((t, i) => [i === 0 ? null : ", ", h("code", { class: "in" }, t)]);
 
-const MARKS = {
-  New: "This page is new in the proposal that waits for your decision.",
-  Changed: "The proposal that waits for your decision changes this page. You see the new version.",
-  Removed: "The proposal that waits for your decision removes this page. You see the version of the main branch.",
-};
-
 /** The top of every page. `chip` is a status: its words, and the name of its look. */
-const top = ({ kind, title, back, above = null, chip = null, mark = null, text = [], explain = null }) => h("header", {},
+const top = ({ kind, title, back, above = null, chip = null, notice = null, text = [], explain = null }) => h("header", {},
   h("p", {}, h("a", { class: "back", href: "#/" }, `Back to ${back}`)),
   h("p", { class: "kind" }, kind, above === null ? null : [", part of ", link(above)]),
   h("div", { class: "titled" }, h("h1", { id: "page-title", tabindex: "-1" }, title), chip === null ? null : h("span", { class: `chip ${classOf(chip.kind)}` }, chip.words)),
-  isMarked(mark) ? h("p", { class: "notice" }, MARKS[mark]) : null,
+  notice === null ? null : h("p", { class: "notice" }, notice),
   text.length === 0 ? null : h("div", { class: "reading" }, blocks(text)),
   explain === null ? null : h("p", { class: "explain" }, explain));
 
@@ -93,7 +87,7 @@ const chipOf = (v) => (v.kind === "Part" ? { words: v.words, kind: v.status } : 
 
 /** One page of the description, as `GET /api/page/<id>` gives it. */
 export const pageNodes = (view) => [
-  top({ kind: view.kind, title: view.title, back: view.project, above: view.parent ?? null, chip: chipOf(view), mark: view.mark, text: view.text, explain: view.kind === "Contract" ? CONTRACT : null }),
+  top({ kind: view.kind, title: view.title, back: view.project, above: view.parent ?? null, chip: chipOf(view), notice: view.notice, text: view.text, explain: view.kind === "Contract" ? CONTRACT : null }),
   h("main", {}, CONTENT[view.kind](view)),
   h("p", { class: "source" }, "This page is the file ", h("code", { class: "in" }, view.file), " in your project."),
 ];

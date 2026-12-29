@@ -105,6 +105,27 @@ test("behaviours, rules and paragraphs are compared one by one, in the order of 
   assert.equal(page.counts, "1 new behaviour, 2 changed behaviours, 1 removed behaviour, 1 removed rule, 2 new paragraphs, 2 removed paragraphs");
 });
 
+test("when two rules have the same id, one that goes away or changes is shown as it is", () => {
+  const withRules = (...texts: string[]): Description => ({ ...full, system: { ...full.system, rules: texts.map((text) => ({ id: "privacy", text })) } });
+  const rulesOf = (before: string[], after: string[]) => groupsOf(only(pagesOf(withRules(...before), withRules(...after))))["Rules"];
+  assert.deepEqual(rulesOf(["No text in the log.", "No names in the log."], ["No names in the log."]), [["Removed", "No text in the log.", null]]);
+  assert.deepEqual(rulesOf(["No text in the log.", "No names in the log."], ["No text in the log."]), [["Removed", "No names in the log.", null]]);
+  assert.deepEqual(rulesOf(["One.", "Two."], ["Better.", "Two."]), [["Changed", "Better.", "One."]]);
+  assert.deepEqual(rulesOf(["One."], ["One.", "Two."]), [["New", "Two.", null]]);
+  assert.deepEqual(rulesOf(["One.", "Two."], ["Two.", "One."]), [["Changed", "Only their order changes.", null]]);
+});
+
+test("when two risk areas have the same name, the paths of one that goes away are shown", () => {
+  const withRisks = (...paths: string[]): Description => ({ ...full, system: { ...full.system, risks: paths.map((path) => ({ area: "sign-in", paths: [path] })) } });
+  assert.deepEqual(groupsOf(only(pagesOf(withRisks("a/**", "b/**"), withRisks("b/**")))), { "Other fields": [["Removed", "Risk area “sign-in”: a/**", null]] });
+});
+
+test("another address of a link that can't be opened is shown", () => {
+  const withText = (body: string): Description => ({ ...full, system: { ...full.system, body } });
+  assert.deepEqual(groupsOf(only(pagesOf(withText("See [the server](http://a.example)."), withText("See [the server](http://b.example)."))))["Text"],
+    [["New", "See the server (http://b.example).", null], ["Removed", "See the server (http://a.example).", null]]);
+});
+
 test("only the order of behaviours or paragraphs changes", () => {
   const [f] = full.features;
   const page = only(pagesOf({ ...full, features: [{ ...f!, body: "One.\n\nTwo." }] }, { ...full, features: [{ ...f!, behaviours: f!.behaviours.toReversed(), body: "Two.\n\nOne." }] }));

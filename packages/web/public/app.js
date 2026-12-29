@@ -283,7 +283,9 @@ const render = (d) => {
     heading(s.structure.title),
     h("div", { class: "card" }, structureNode(s.structure), s.notChecked.length === 0 ? null : h("p", { class: "quiet more" }, `Imports not checked: ${s.notChecked.join(", ")}.`)),
   ]);
-  draw("features", d.features.length === 0 ? null : d.features, (features) => [heading("Features", features.length), featureRows(features)]);
+  draw("features", d.features.length === 0 ? null : { features: d.features, version: d.version }, (s) => [
+    heading("Features", s.features.length), s.version === null ? null : h("p", { class: "sub" }, s.version), featureRows(s.features),
+  ]);
   draw("contracts", d.contracts.length === 0 ? null : d.contracts, contractNodes);
   draw("temporary", d.temporary.length === 0 ? null : d.temporary, temporaryNodes);
 };

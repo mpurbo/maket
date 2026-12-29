@@ -80,11 +80,16 @@ test("each page has an address, and other files have none", () => {
 test("a link to a page leads to its address, and a link to another file is only text", () => {
   assert.deepEqual(inline("See the [Notes API](../../contracts/notes-api/contract.md).", "features/notes/add.md"),
     [plain("See the "), { text: "Notes API", look: "plain", to: "#/contract/notes-api" }, plain(".")]);
-  assert.deepEqual(inline("[schema](schema.json)", "contracts/notes-api/contract.md"), [plain("schema")]);
+  assert.deepEqual(inline("[schema](schema.json)", "contracts/notes-api/contract.md"), [plain("schema (schema.json)")]);
   assert.deepEqual(inline("[Add](add.md#top \"A title\") and [`all`](<list.md>)", "features/notes/feature.md"),
     [{ text: "Add", look: "plain", to: "#/feature/notes.add" }, plain(" and "), { text: "all", look: "code", to: "#/feature/notes.list" }]);
   assert.deepEqual(inline("**[Node](https://nodejs.org/a_(b))**", "system.md"), [{ text: "Node", look: "strong", to: "https://nodejs.org/a_(b)" }]);
-  for (const to of ["#top", "../../../README.md", "/system.md", "%zz/part.md"]) assert.deepEqual(inline(`[a](${to})`, "system.md"), [plain("a")], to);
+  for (const to of ["#top", "../../../README.md", "/system.md", "%zz/part.md"]) assert.deepEqual(inline(`[a](${to})`, "system.md"), [plain(`a (${to})`)], to);
+});
+
+test("a link that can't be opened shows where it leads, once", () => {
+  assert.deepEqual(inline("**[press](javascript:alert(1))** it", "system.md"), [{ text: "press (javascript:alert(1))", look: "strong", to: null }, plain(" it")]);
+  assert.deepEqual(inline("[http://a.example](http://a.example)", "system.md"), [plain("http://a.example")]);
 });
 
 test("HTML and dangerous links stay text", () => {
@@ -102,7 +107,7 @@ test("bold, code and emphasis follow the usual rules, and what is not closed sta
     ["**bold with `**` inside**", [strong("bold with "), code("**"), strong(" inside")]],
     ["`` a ` b `` and \\*stars\\*", [code("a ` b"), plain(" and *stars*")]],
     ["[no link] (here) and [open](", [plain("[no link] (here) and [open](")]],
-    ["![A picture](a.png)", [plain("A picture")]],
+    ["![A picture](a.png)", [plain("A picture (a.png)")]],
     ["packages/**/*.ts and 2*3*4", [plain("packages/**/*.ts and 2*3*4")]],
     ["", []],
   ];

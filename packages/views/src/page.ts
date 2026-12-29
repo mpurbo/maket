@@ -4,7 +4,7 @@ import { temporaryOf } from "./dashboard.ts";
 import type { DashboardInput } from "./dashboard.ts";
 import { modules } from "./modules.ts";
 import { contractFile, contractRow, featureFile, featureRef, featureRows, partFile, partRef, SYSTEM, withDetails } from "./refs.ts";
-import { isWaiting } from "./request.ts";
+import { versionOf } from "./request.ts";
 import { isInside, partStatus, statusOf } from "./status.ts";
 import { structure } from "./structure.ts";
 import { inline, readText } from "./text.ts";
@@ -18,9 +18,17 @@ type Around = {
   before: Description | null;
   mark: PageView["mark"];
 };
-type Common = Pick<PageView, "project" | "mark" | "text" | "file">;
+type Common = Pick<PageView, "project" | "mark" | "notice" | "text" | "file">;
 
-const commonOf = ({ i, d, mark }: Around, file: string, body: string): Common => ({ project: i.shown.system.title, mark, text: readText(body, file), file: `maket/description/${file}` });
+/** Which version a page shows, when the proposal and the main branch differ. */
+const noticeOf = ({ i, mark }: Around): string | null => {
+  const version = versionOf(i.snapshot);
+  if (version === null || mark === null) return null;
+  if (mark === "New") return `This page is new in ${version.name}.`;
+  return mark === "Removed" ? `This page shows the version of the main branch. It is removed in ${version.name}.` : `This page shows ${version.name}. The version of the main branch is different.`;
+};
+
+const commonOf = (a: Around, file: string, body: string): Common => ({ project: a.i.shown.system.title, mark: a.mark, notice: noticeOf(a), text: readText(body, file), file: `maket/description/${file}` });
 const lines = (rules: Rule[], file: string): Inline[][] => rules.map((r) => inline(r.text, file));
 
 type Built = { b: Behaviour; f: FeaturePage };
@@ -148,12 +156,12 @@ const pageIn = (a: Around, id: string): PageView | null => {
 
 /**
  * The content of one page, or null when there is none with this id. An id is `overview`, or a kind and a name, such as `feature:notes.add`.
- * While a proposal waits for the owner, the page shows the version of the proposal, with marks. A page that it removes is shown as it is in main.
+ * While there is a proposal that is not saved, the page shows the version of the proposal, with marks, and says so. A page that it removes is shown as it is in main.
  */
 export const pageView = (i: DashboardInput, id: string): PageView | null => {
   if (i.problems.length > 0) return null;
   const mark = changesOf(i).find((c) => c.id === id)?.page.mark ?? null;
   if (mark === "Removed") return pageIn({ i: { ...i, required: [] }, d: i.main!, before: null, mark }, id);
   // A page that is new as a whole has no marks inside.
-  return pageIn({ i, d: i.shown, before: isWaiting(i.snapshot) && mark !== "New" ? i.main : null, mark }, id);
+  return pageIn({ i, d: i.shown, before: i.snapshot.proposal !== null && mark !== "New" ? i.main : null, mark }, id);
 };

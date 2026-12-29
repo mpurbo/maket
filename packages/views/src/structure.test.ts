@@ -71,6 +71,13 @@ test("while a later proposal is written, the title says that the structure will 
   assert.equal(s.title, "Structure of proposal 1, which will be replaced");
 });
 
+test("while a proposal is read or rewritten, the title says that it is not ready", () => {
+  for (const step of ["reading", "rewriting"] as const) {
+    const s = structure({ main: null, shown: notes, required: all, snapshot: inPhase("shaping", { proposal: proposalOf({ step }) }) });
+    assert.equal(s.title, "Structure of proposal 1, which is not ready yet");
+  }
+});
+
 test("a contract without a producer and one without users each have an external box and one line", () => {
   const d: Description = { ...notes, contracts: [contract({ id: "clock", title: "Clock", producer: null }), contract({ id: "public", title: "Public API", consumers: [] })] };
   const s = now(d);

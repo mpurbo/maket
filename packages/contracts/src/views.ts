@@ -209,6 +209,8 @@ export const DashboardSchema = z.strictObject({
   failed: z.array(z.strictObject({ id: z.string(), title: z.string(), reasons: z.array(z.string()), waiting: z.array(z.string()) })),
   structure: StructureSchema,
   temporary: z.array(TemporarySchema),
+  /** The version of the features and contracts, as a sentence, when it is that of a proposal that is not ready or will be replaced. */
+  version: z.string().nullable(),
   /** Every feature page that has no detail pages, or that has steps. */
   features: z.array(FeatureRowSchema),
   contracts: z.array(ContractRowSchema),
@@ -221,8 +223,8 @@ export const DashboardSchema = z.strictObject({
 });
 export type Dashboard = z.infer<typeof DashboardSchema>;
 
-/** What every page has. While a proposal waits, `mark` says what it does to the page. `file` is its path in the project. */
-const common = { title: z.string(), project: z.string(), mark: MarkSchema.nullable(), text: z.array(TextBlockSchema), file: z.string() };
+/** What every page has. While a proposal is not saved, `mark` says what it does to the page, and `notice` which version is shown. `file` is its path in the project. */
+const common = { title: z.string(), project: z.string(), mark: MarkSchema.nullable(), notice: z.string().nullable(), text: z.array(TextBlockSchema), file: z.string() };
 
 /** The content of one page of the description. */
 export const PageViewSchema = z.discriminatedUnion("kind", [

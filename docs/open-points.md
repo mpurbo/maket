@@ -83,6 +83,7 @@ These answers on milestone 1 still count for later milestones:
 - **GitHub shows the text of a page, but no diagram.** The steps are in the header, and only the Build Dashboard draws them. (3a, plan)
 - A task does not get the steps of its feature or contract, only the text, the behaviours and the rules. (3a, 2)
 - The form check does not find a repeated sentence whose code between backticks is different. A word to avoid is found only in the form that the list has, so a plural must be in the list too. (3a, 3)
+- When three or more old pages share a sentence and a proposal changes one of them, the form check can report the sentence on the others, which the proposal does not touch. The agent then needs one more attempt. (3a, final review)
 - A project with a file `words.yaml` that can't be read stops at a request, also when the file is older than this meaning. The message names the file and the field. (3a, 2)
 - Maket's own `words.yaml` leaves out "change", "link", "item" and "session", although `docs/terms.md` replaces them. They also have an ordinary meaning, and the check can't tell the difference. (3a, 11)
 - Maket's own features say "No record", because no request has built them. Their tests exist, and a test compares the ids. (3a, 11)
@@ -94,6 +95,7 @@ These answers on milestone 1 still count for later milestones:
 - It does not see the rules in a header, and it does not start when only a schema, an example or `words.yaml` changed. (3a, 5)
 - A feature with detail pages gets only the question who uses it. A page of a decision gets no question, and only its sentences are read. (3a, 5)
 - The questions for contracts and parts were not tried with the real agent, and no model stronger than `sonnet` was tried. (3a, 1)
+- When a rewrite fails, the owner sees the earlier proposal with its remark, but not that a rewrite was tried. (3a, 5)
 - Without the setting `models.reader`, it uses the default model of the agent, which can cost more than needed. (3a, 5)
 - A reader that is interrupted waits like every other agent. So a spending limit, or a crash that repeats three times, also asks the owner while the pages are read. (3a, 5)
 
@@ -120,6 +122,7 @@ These answers on milestone 1 still count for later milestones:
 
 - **Drawing in the browser has no automatic test.** The content, the positions in the diagram and the rules of the buttons are tested. The drawing was checked by hand in Chrome, in a light and a dark version. (1b, 9)
 - A browser keeps at most six connections to one address, and each open tab of the Build Dashboard uses one. A seventh tab waits until another one is closed. (1b, 9)
+- While the description can't be read, for example after an edit by hand, every page says that it does not exist or was removed. The Build Dashboard shows the real problem. (3a, final review)
 - **A flow has one column beside the main one.** A flow with many side ways has long lines. (3a, 7)
 - A long text in a sequence is not reported. The limit of 90 characters counts only for the boxes of a flow. (3a, 2)
 - Features and detail pages are listed in the order of their file names, and not in the order in which a person needs them. (3a, 11)

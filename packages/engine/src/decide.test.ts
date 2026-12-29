@@ -137,7 +137,7 @@ test("[request.propose/5] a reader that fails, or returns something else, is lef
   }
 });
 
-test("when the rewrite fails until no attempt is left, the request goes on with the earlier proposal", () => {
+test("[request.propose/6] when the rewrite fails until no attempt is left, the request goes on with the earlier proposal", () => {
   const crash = (e: string) => ended(e, "failed", null, "It crashed.");
   for (const last of [{ "check-proposal:1:3": invalid }, { "shape:1:3": crash }, { "check-proposal:1:3": (e: string) => failed(e, "No folder.") }]) {
     const p = play(but({ "check-proposal:1:1": (e) => checked(e, { items: [question] }), "read:1:1": reads(hard), "check-proposal:1:2": invalid, ...last }));

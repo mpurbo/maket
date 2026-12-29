@@ -705,6 +705,12 @@
             "$ref": "#/$defs/__schema6"
           }
         },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "features": {
           "type": "array",
           "items": {
@@ -759,6 +765,7 @@
         "failed",
         "structure",
         "temporary",
+        "version",
         "features",
         "contracts",
         "problems",
@@ -785,11 +792,14 @@
             "mark": {
               "$ref": "#/$defs/__schema15"
             },
-            "text": {
+            "notice": {
               "$ref": "#/$defs/__schema16"
             },
+            "text": {
+              "$ref": "#/$defs/__schema17"
+            },
             "file": {
-              "$ref": "#/$defs/__schema18"
+              "$ref": "#/$defs/__schema19"
             },
             "rules": {
               "type": "array",
@@ -826,7 +836,7 @@
                   "text": {
                     "type": "array",
                     "items": {
-                      "$ref": "#/$defs/__schema17"
+                      "$ref": "#/$defs/__schema18"
                     }
                   }
                 },
@@ -843,6 +853,7 @@
             "title",
             "project",
             "mark",
+            "notice",
             "text",
             "file",
             "rules",
@@ -869,11 +880,14 @@
             "mark": {
               "$ref": "#/$defs/__schema15"
             },
-            "text": {
+            "notice": {
               "$ref": "#/$defs/__schema16"
             },
+            "text": {
+              "$ref": "#/$defs/__schema17"
+            },
             "file": {
-              "$ref": "#/$defs/__schema18"
+              "$ref": "#/$defs/__schema19"
             },
             "status": {
               "anyOf": [
@@ -920,7 +934,7 @@
             "behaviours": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema19"
+                "$ref": "#/$defs/__schema20"
               }
             },
             "temporary": {
@@ -941,6 +955,7 @@
             "title",
             "project",
             "mark",
+            "notice",
             "text",
             "file",
             "status",
@@ -970,11 +985,14 @@
             "mark": {
               "$ref": "#/$defs/__schema15"
             },
-            "text": {
+            "notice": {
               "$ref": "#/$defs/__schema16"
             },
+            "text": {
+              "$ref": "#/$defs/__schema17"
+            },
             "file": {
-              "$ref": "#/$defs/__schema18"
+              "$ref": "#/$defs/__schema19"
             },
             "provider": {
               "anyOf": [
@@ -1046,6 +1064,7 @@
             "title",
             "project",
             "mark",
+            "notice",
             "text",
             "file",
             "provider",
@@ -1074,11 +1093,14 @@
             "mark": {
               "$ref": "#/$defs/__schema15"
             },
-            "text": {
+            "notice": {
               "$ref": "#/$defs/__schema16"
             },
+            "text": {
+              "$ref": "#/$defs/__schema17"
+            },
             "file": {
-              "$ref": "#/$defs/__schema18"
+              "$ref": "#/$defs/__schema19"
             },
             "status": {
               "$ref": "#/$defs/__schema5"
@@ -1105,7 +1127,7 @@
             "behaviours": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema19"
+                "$ref": "#/$defs/__schema20"
               }
             },
             "contracts": {
@@ -1218,6 +1240,7 @@
             "title",
             "project",
             "mark",
+            "notice",
             "text",
             "file",
             "status",
@@ -2078,12 +2101,18 @@
       ]
     },
     "__schema16": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/__schema17"
-      }
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "__schema17": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema18"
+      }
+    },
+    "__schema18": {
       "oneOf": [
         {
           "type": "object",
@@ -2178,10 +2207,10 @@
         }
       ]
     },
-    "__schema18": {
+    "__schema19": {
       "type": "string"
     },
-    "__schema19": {
+    "__schema20": {
       "type": "object",
       "properties": {
         "text": {

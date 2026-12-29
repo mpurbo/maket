@@ -87,7 +87,11 @@ const read = (text: string, style: Style, page: string): Inline[] => {
       add([{ ...style, look: "code", text: code[2]!.replace(/^ ([^]*\S[^]*) $/, "$1") }]);
       i += code[0].length;
     } else if (link !== null) {
-      add(read(link[1]!, { ...style, to: targetOf(link[2] ?? link[3]!, page) }, page));
+      const address = link[2] ?? link[3]!;
+      const to = targetOf(address, page);
+      add(read(link[1]!, { ...style, to }, page));
+      // Nobody can open it, so the page says where it leads. Otherwise a proposal could change the address unseen.
+      if (to === null && address !== link[1]) add([{ ...style, text: ` (${address})` }]);
       i += link[0].length;
     } else if (mark !== undefined && end >= 0) {
       add(read(text.slice(i + mark.length, end), mark.length === 2 ? { ...style, look: "strong" } : style, page));

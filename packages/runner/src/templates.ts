@@ -115,7 +115,7 @@ export const INSTRUCTIONS = `1. Write for an engineer who reads English as a sec
    - About 5 steps or fewer, each short, with 2 or 3 parts: write a numbered list in the text, and no \`steps\` in the header.
    - More steps, longer steps, or more parts: write \`steps\` in the header with \`diagram: flow\`.
    - Many parts, and the order in time matters: write \`steps\` in the header with \`diagram: sequence\`.
-6. When the header has \`steps\`, the text says in one or two sentences what happens. It does not repeat the steps, and it does not say that they are in the header. Maket draws them as a diagram above the text. Never write a diagram in the text, in any notation.
+6. When the header has \`steps\`, the text says in one or two sentences what happens. It does not repeat the steps, and it does not say that they are in the header. Maket draws them as a diagram below the text. Never write a diagram in the text, in any notation.
 7. Each step has a short \`id\` that no other step of the page has, and that stays the same when the text changes.
    In a sequence, \`from\` acts and \`to\` receives. Both are the id of a part, or a name that is listed under \`outside\`, such as a person or another system. When somebody acts alone, both are the same. A step with \`back\` has no \`from\` and no \`to\`. It says that the sequence goes on again at an earlier step:
 

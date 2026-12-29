@@ -2,7 +2,7 @@ import type { Event, EventData } from "@maket/contracts";
 
 type Span = [from: number, until: number];
 
-/** What is carried out, what only the owner can solve, and the phase, at one moment of a request. */
+/** What is carried out, what only the owner can solve, and the phase, at one moment of a request. A failed task stays open, because its request can't go on without the owner. */
 type Moment = { pending: Map<string, "wait" | "work">; open: Set<string>; isWaiting: boolean };
 
 const isOver = (d: EventData): boolean => d.kind === "phase-changed" && (d.phase === "closed" || d.phase === "stopped");
@@ -23,7 +23,7 @@ const after = (m: Moment, d: EventData): Moment => {
     case "effect-requested":
       if (d.request.kind === "notify") return m;
       return { ...m, pending: new Map([...m.pending, [d.request.id, d.request.kind === "wait-for-harness" ? "wait" : "work"]]) };
-    case "item-queued": return d.item.kind === "retry" || d.item.kind === "spending" ? { ...m, open: new Set([...m.open, d.item.id]) } : m;
+    case "item-queued": return ["retry", "spending", "set-aside"].includes(d.item.kind) ? { ...m, open: new Set([...m.open, d.item.id]) } : m;
     case "item-answered": return { ...m, open: without(m.open, d.item) };
     case "limit-set": return { ...m, open: without(m.open, "spending") };
     // These say something about an effect that goes on.
@@ -36,7 +36,7 @@ const after = (m: Moment, d: EventData): Moment => {
 const standsStill = ({ pending, open, isWaiting }: Moment): boolean =>
   isWaiting || (![...pending.values()].includes("work") && (pending.size > 0 || open.size > 0));
 
-/** Whether only the owner can help: a decision waits, or nothing is carried out and something waits for "Try again" or a higher limit. */
+/** Whether only the owner can help: a decision waits, or nothing is carried out and something waits for "Try again" or a higher limit, or a task has failed. */
 const needsOwner = ({ pending, open, isWaiting }: Moment): boolean => isWaiting || (pending.size === 0 && open.size > 0);
 
 /** `still`: nothing went on, because of a wait, sleep, or a Maket that did not run. `owner`: only the owner could help. */

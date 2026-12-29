@@ -81,6 +81,17 @@ test("a wait for the owner ends when the owner decides, and a second one is adde
   assert.deepEqual(waited(events, 90), [25]);
 });
 
+test("after a task has failed, the time in which nothing is carried out waits for the owner", () => {
+  const events = numbered([[0, request], [2, verify], [5, failed], [5, item("set-aside:a", "set-aside")]]);
+  assert.deepEqual([minutes(events, 65), waited(events, 65)], [[5, 60], [60]]);
+  // Another task goes on.
+  const other = numbered([[0, request], [2, item("set-aside:a", "set-aside")], [2, verify], [12, failed]]);
+  assert.deepEqual([minutes(other, 20), waited(other, 20)], [[12, 8], [8]]);
+  // An agent of another task waits for the plan limit.
+  const limited = numbered([[0, request], [2, item("set-aside:a", "set-aside")], [2, waitRequested]]);
+  assert.deepEqual([minutes(limited, 20), waited(limited, 20)], [[2, 18], [0]]);
+});
+
 test("a wait for Try again and for a higher limit counts, and a wait for the plan limit does not", () => {
   const again: EventData = { kind: "item-answered", item: "missing:a", answer: "try again", by: "owner" };
   assert.deepEqual(waited(numbered([[0, request], [2, verify], [2, item("missing:a", "retry")], [5, failed], [15, again]]), 20), [10]);

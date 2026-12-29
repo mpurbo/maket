@@ -17,6 +17,16 @@ export const isWaiting = (s: Snapshot): boolean => asked(s).some((i) => i.answer
 /** An approval that milestone 1 stored alone still belongs to the decision, so it waits as long as the proposal does. */
 export const isApprovalOpen = (s: Snapshot): boolean => isWaiting(s) && asked(s).some((i) => i.kind === "approval");
 
+/** The proposal whose version is shown, and what happens with it now, or null when there is none. */
+export const versionOf = (s: Snapshot): { name: string; isOpen: boolean } | null => {
+  if (s.proposal === null) return null;
+  const { number, step } = s.proposal;
+  const name = (what: string): string => `proposal ${number}, which ${what}`;
+  if (isWaiting(s)) return { name: name("waits for your decision"), isOpen: false };
+  if (number < s.round) return { name: name("will be replaced"), isOpen: true };
+  return step === "ready" ? { name: name("Maket saves now"), isOpen: false } : { name: name("is not ready yet"), isOpen: true };
+};
+
 /** The question whether Maket tries again to finish the request. */
 export const refusedEnd = (s: Snapshot): Item | null => s.items.find((i) => i.id.startsWith("close:") && i.answer === null) ?? null;
 

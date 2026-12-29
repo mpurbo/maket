@@ -82,22 +82,40 @@ const countsOf = (marks: Mark[], one: string, many = `${one}s`): string[] => MAR
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** Compares two lists by id. `write` gives the text of an item, and `old` what stands as its earlier text, or null when nothing changed. */
+/**
+ * Compares two lists by id. `write` gives the text of an item, and `old` what stands as its earlier text, or null when nothing changed.
+ * Nothing prevents that an id stands twice, for example of a rule. Then equal items belong together first, so that the others are shown.
+ */
 const compareLists = <T>(
   title: string, one: string, now: T[], before: T[], idOf: (item: T) => string, write: (item: T) => Inline[], old: (item: T, earlier: T) => { text: Inline[]; before: Inline[] } | null,
 ): Group => {
-  const earlier = new Map(before.map((b) => [idOf(b), b]));
-  const ids = new Set(now.map(idOf));
+  /** For each item of now, the place of its earlier version. */
+  const places = new Map<number, number>();
+  const pair = (isPair: (n: T, b: T) => boolean): void => {
+    const taken = new Set(places.values());
+    for (const [i, n] of now.entries()) {
+      if (places.has(i)) continue;
+      const place = before.findIndex((b, at) => !taken.has(at) && idOf(b) === idOf(n) && isPair(n, b));
+      if (place < 0) continue;
+      places.set(i, place);
+      taken.add(place);
+    }
+  };
+  pair((n, b) => old(n, b) === null);
+  pair(() => true);
+
+  const left = new Set(places.values());
   const items = [
-    ...now.flatMap((n): Item[] => {
-      const known = earlier.get(idOf(n));
-      if (known === undefined) return [{ mark: "New", text: write(n), before: null }];
-      const change = old(n, known);
+    ...now.flatMap((n, i): Item[] => {
+      const place = places.get(i);
+      if (place === undefined) return [{ mark: "New", text: write(n), before: null }];
+      const change = old(n, before[place]!);
       return change === null ? [] : [{ mark: "Changed", ...change }];
     }),
-    ...before.filter((b) => !ids.has(idOf(b))).map((b): Item => ({ mark: "Removed", text: write(b), before: null })),
+    ...before.filter((_, at) => !left.has(at)).map((b): Item => ({ mark: "Removed", text: write(b), before: null })),
   ];
-  const isMoved = !same(now.map(idOf).filter((id) => earlier.has(id)), before.map(idOf).filter((id) => ids.has(id)));
+  const order = now.flatMap((_, i) => places.get(i) ?? []);
+  const isMoved = order.some((place, i) => i > 0 && place < order[i - 1]!);
   return { title, items: [...items, ...(isMoved ? [ORDER] : [])], counts: [...countsOf(items.map((i) => i.mark), one), ...(isMoved ? [`another order of the ${one}s`] : [])] };
 };
 
@@ -130,18 +148,8 @@ const paragraphsOf = ({ body, file }: Content): Inline[][] => readText(body, fil
   return b.kind === "list" ? b.items : b.kind === "table" ? [row(b.head), ...b.rows.map(row)] : b.kind === "code" ? [[{ ...plain(b.text), look: "code" as const }]] : [b.text];
 });
 
-const textGroup = (now: Content, before: Content): Group => {
-  /** The number of an equal paragraph makes its id, so that one that stands twice is found twice. */
-  const withIds = (list: Inline[][]): { id: string; text: Inline[] }[] => {
-    const seen = new Map<string, number>();
-    return list.map((text) => {
-      const key = JSON.stringify(text);
-      seen.set(key, (seen.get(key) ?? 0) + 1);
-      return { id: `${seen.get(key)} ${key}`, text };
-    });
-  };
-  return compareLists("Text", "paragraph", withIds(paragraphsOf(now)), withIds(paragraphsOf(before)), (p) => p.id, (p) => p.text, () => null);
-};
+const textGroup = (now: Content, before: Content): Group =>
+  compareLists("Text", "paragraph", paragraphsOf(now), paragraphsOf(before), (p) => JSON.stringify(p), (p) => p, () => null);
 
 const wordGroups = (now: Content, before: Content): Group[] => {
   const own = (w: { word: string; means: string }): Inline[] => [plain(`${w.word}: ${w.means}`)];
@@ -259,12 +267,13 @@ const sizeOf = ({ steps, behaviours, rules, examples }: Content): string[] =>
 export type Change = { id: string; file: string; page: ChangedPage };
 type Input = Pick<DashboardInput, "main" | "shown" | "snapshot" | "warnings">;
 
-/** What the proposal that waits changes on each page. Without such a proposal, the list is empty. */
+/** What the latest proposal changes on each page, also while it is not ready. Without a proposal, the list is empty. */
 export const changesOf = ({ main, shown, snapshot, warnings }: Input): Change[] => {
-  if (!isWaiting(snapshot)) return [];
+  const { proposal } = snapshot;
+  if (proposal === null) return [];
   const [now, before] = [contentsOf(shown), main === null ? [] : contentsOf(main)];
   const notesOf = (file: string): string[] => [
-    ...snapshot.proposal!.unclear.filter((u) => u.page === file).map((u) => `Not clear: ${u.text}`),
+    ...proposal.unclear.filter((u) => u.page === file).map((u) => `Not clear: ${u.text}`),
     ...warnings.filter((w) => w.where === file).map((w) => `${w.what}.`),
   ];
   const change = ({ id, file, kind, title }: Content, rest: Pick<ChangedPage, "mark" | "diagram"> & { counts: string[]; groups: Group[] }): Change => ({
@@ -296,4 +305,5 @@ export const changesOf = ({ main, shown, snapshot, warnings }: Input): Change[] 
   return [...changed, ...removed].sort((a, b) => ORDERED.indexOf(a.page.kind) - ORDERED.indexOf(b.page.kind));
 };
 
-export const changedPages = (i: Input): ChangedPage[] => changesOf(i).map((c) => c.page);
+/** The pages for the decision, so only of a proposal that waits. */
+export const changedPages = (i: Input): ChangedPage[] => (isWaiting(i.snapshot) ? changesOf(i).map((c) => c.page) : []);

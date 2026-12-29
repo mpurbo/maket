@@ -2,7 +2,7 @@ import { commandLine } from "@maket/contracts";
 import type { Dashboard, Description, Item, Problem, Snapshot } from "@maket/contracts";
 import { decisionView } from "./decision.ts";
 import { contractRow, featureRows } from "./refs.ts";
-import { isLimitReached, openRetries, requestView, titleOf } from "./request.ts";
+import { isLimitReached, openRetries, requestView, titleOf, versionOf } from "./request.ts";
 import type { Around } from "./request.ts";
 import { topOf } from "./status.ts";
 import { structure } from "./structure.ts";
@@ -91,6 +91,7 @@ export const temporaryOf = (d: Description, s: Snapshot): Dashboard["temporary"]
 /** Everything that the Build Dashboard shows. The browser and the terminal only draw it. */
 export const dashboard = (i: DashboardInput): Dashboard => {
   const { shown, snapshot } = i;
+  const version = versionOf(snapshot);
   const command = (name: string, ...more: string[]): string => commandLine("node", i.program, name, i.project, ...more);
   return {
     title: shown.system.title,
@@ -105,6 +106,7 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     failed: failedOf(snapshot),
     structure: structure(i),
     temporary: temporaryOf(shown, snapshot),
+    version: version?.isOpen === true ? `The features and contracts are those of ${version.name}.` : null,
     features: featureRows(i, shown, shown.features.filter((f) => f.steps !== undefined || !shown.features.some((other) => other.parent === f.id))),
     contracts: shown.contracts.map((c) => contractRow(shown, c)),
     problems: i.problems,

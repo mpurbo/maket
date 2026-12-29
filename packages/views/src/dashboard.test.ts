@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DashboardSchema, PhaseSchema } from "@maket/contracts";
 import type { Description, Snapshot } from "@maket/contracts";
-import { approval, buildTask, example, inPhase, inputOf, notes, question, refusedEnd, retry, snapshot, spending, standIn, task, waitsFor } from "./fixture.ts";
+import { approval, buildTask, example, inPhase, inputOf, notes, proposalOf, question, refusedEnd, retry, snapshot, spending, standIn, task, waitsFor } from "./fixture.ts";
 import { dashboard } from "./index.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof dashboard>[0]> = {}) =>
@@ -118,6 +118,13 @@ test("the features and contracts are listed, without the features that only lead
   assert.deepEqual(d.contracts, [{ title: "Notes API", to: "#/contract/notes-api", provider: service, users: [cli] }]);
   const withSteps = { ...example, features: example.features.map((f) => (f.id === "notes" ? { ...f, steps: buildTask } : f)) };
   assert.deepEqual(view(snapshot(), { shown: withSteps }).features.map((f) => f.title), ["Notes", "Add a note", "List all notes"]);
+});
+
+test("the features say of which proposal they are, while it is not ready or will be replaced", () => {
+  const versionIn = (o: Parameters<typeof inPhase>[1]) => view(inPhase("shaping", o)).version;
+  assert.equal(versionIn({ proposal: proposalOf({ step: "reading" }) }), "The features and contracts are those of proposal 1, which is not ready yet.");
+  assert.equal(versionIn({ round: 2, proposal: proposalOf() }), "The features and contracts are those of proposal 1, which will be replaced.");
+  assert.deepEqual([versionIn({ proposal: proposalOf() }), versionIn({}), view(waitsFor([approval])).version], [null, null, null]);
 });
 
 test("a description that can't be read gives problems, and not a purpose with problems in it", () => {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PageViewSchema } from "@maket/contracts";
 import type { Description, PageView } from "@maket/contracts";
-import { approval, buildTask, contract, example, getProposal, inputOf, part, snapshot, standIn, waitsFor } from "./fixture.ts";
+import { approval, buildTask, contract, example, getProposal, inPhase, inputOf, part, proposalOf, snapshot, standIn, waitsFor } from "./fixture.ts";
 import type { DashboardInput } from "./dashboard.ts";
 import { pageView } from "./index.ts";
 
@@ -123,6 +123,25 @@ test("a page that the proposal removes is shown as it is in main", () => {
   assert.deepEqual([removed.mark, removed.provider, removed.structure.boxes.length], ["Removed", service, 2]);
   // Without a proposal that waits, only what is shown has a page.
   assert.equal(pageView({ ...waiting, snapshot: snapshot() }, "feature:notes.list"), null);
+});
+
+test("a proposal that does not wait has its marks too, and each page says what it shows", () => {
+  const noticesOf = (s: DashboardInput["snapshot"]) => ["feature:notes.add", "part:docs", "feature:notes.list", "feature:notes"].map((id) => {
+    const view = pageView({ ...waiting, snapshot: s }, id);
+    return [view?.mark, view?.notice];
+  });
+  const expected = (version: string) => [
+    ["Changed", `This page shows ${version}. The version of the main branch is different.`],
+    ["New", `This page is new in ${version}.`],
+    ["Removed", `This page shows the version of the main branch. It is removed in ${version}.`],
+    [null, null],
+  ];
+  const during = (step: "reading" | "rewriting" | "ready", round = 1) => noticesOf(inPhase("shaping", { round, proposal: proposalOf({ step }) }));
+  assert.deepEqual(during("reading"), expected("proposal 1, which is not ready yet"));
+  assert.deepEqual(during("rewriting"), expected("proposal 1, which is not ready yet"));
+  assert.deepEqual(during("ready", 2), expected("proposal 1, which will be replaced"));
+  assert.deepEqual(during("ready"), expected("proposal 1, which Maket saves now"));
+  assert.deepEqual(noticesOf(waiting.snapshot), expected("proposal 1, which waits for your decision"));
 });
 
 test("the overview shows its text, its rules and the decisions", () => {

@@ -160,6 +160,7 @@
       "todo": "Send a request to store the notes in a file."
     }
   ],
+  "version": null,
   "features": [
     {
       "title": "Add a note",

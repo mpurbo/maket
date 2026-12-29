@@ -3,6 +3,7 @@
   "title": "Add a note",
   "project": "Notes",
   "mark": null,
+  "notice": null,
   "text": [],
   "file": "maket/description/features/notes/add.md",
   "status": "Temporary solution",
