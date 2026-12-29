@@ -25,6 +25,66 @@ export const notes: Description = {
   words: { own: [], preferred: [] },
 };
 
+const runTests = (paths: string): string => `node --test --test-reporter=junit --test-reporter-destination="$MAKET_REPORT" "${paths}"`;
+const examplePart = (id: string, title: string, body: string): PartPage => ({
+  id, title, parent: null, stack: "TypeScript on Node 22", paths: [`${id}/**`], tests: [`${id}/test/**`], uses: [], commands: { test: runTests(`${id}/test/**/*.test.ts`), check: null }, rules: [], body,
+});
+const object = (properties: Record<string, unknown>): object => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+
+/** The description of the example project. A test of the command line checks that it is the same as the pages of the example. */
+export const example: Description = {
+  system: {
+    title: "Notes", purpose: "Save short notes and list them from the terminal.",
+    rules: [{ id: "no-direct-access", text: "The command line tool never reads the service's data except through the notes API." }],
+    risks: [{ area: "personal data", paths: ["service/src/store.ts"] }],
+    endToEnd: { paths: ["e2e/**"], tests: ["e2e/**"], commands: { test: runTests("e2e/**/*.test.ts"), check: null } },
+    body: "A service keeps the notes. A command line tool sends requests to it.",
+  },
+  features: [
+    { id: "notes", title: "Notes", parent: null, contracts: [], rules: [], behaviours: [], body: "A person adds notes from the terminal and lists them later." },
+    {
+      id: "notes.add", title: "Add a note", parent: "notes", contracts: ["notes-api"], rules: [], body: "",
+      behaviours: [
+        { id: "notes.add/1", part: "service", text: "If the text is not empty, the service saves the note and answers 201 with its id." },
+        { id: "notes.add/2", part: "service", text: "If the text is empty, the service answers 400 and saves nothing." },
+        { id: "notes.add/3", part: "cli", text: "`notes add <text>` sends the text to the service and prints the new id." },
+        { id: "notes.add/4", part: null, text: "A note added from the terminal appears in the list." },
+      ],
+    },
+    {
+      id: "notes.list", title: "List all notes", parent: "notes", contracts: ["notes-api"], rules: [], body: "",
+      behaviours: [
+        { id: "notes.list/1", part: "service", text: "The service answers 200 with all notes, oldest first." },
+        { id: "notes.list/2", part: "cli", text: "`notes list` prints one note per line." },
+      ],
+    },
+  ],
+  parts: [
+    examplePart("cli", "Command line tool", "Reads the arguments, sends a request to the service and prints the answer."),
+    examplePart("service", "Notes service", "Keeps the notes and answers requests over HTTP."),
+  ],
+  contracts: [{
+    id: "notes-api", title: "Notes API", producer: "service", consumers: ["cli"], stability: "internal", body: "HTTP with JSON bodies. Each example is one request and its response.",
+    schema: {
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      ...object({
+        request: object({ method: { enum: ["GET", "POST"] }, path: { const: "/notes" }, body: { anyOf: [{ type: "null" }, object({ text: { type: "string" } })] } }),
+        response: object({
+          status: { enum: [200, 201, 400] },
+          body: { anyOf: [object({ id: { type: "string" } }), object({ error: { type: "string" } }), { type: "array", items: object({ id: { type: "string" }, text: { type: "string" } }) }] },
+        }),
+      }),
+    },
+    examples: [
+      { name: "add", value: { request: { method: "POST", path: "/notes", body: { text: "Buy milk" } }, response: { status: 201, body: { id: "1" } } } },
+      { name: "add-empty", value: { request: { method: "POST", path: "/notes", body: { text: "" } }, response: { status: 400, body: { error: "The text is empty." } } } },
+      { name: "list", value: { request: { method: "GET", path: "/notes", body: null }, response: { status: 200, body: [{ id: "1", text: "Buy milk" }, { id: "2", text: "Call Ana" }] } } },
+    ],
+  }],
+  decisions: [],
+  words: { own: [], preferred: [] },
+};
+
 export const task = (id: string, behaviours: string[], status: TaskStatus): Snapshot["tasks"][number] =>
   ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [] });
 

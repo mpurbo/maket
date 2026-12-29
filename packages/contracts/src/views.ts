@@ -8,6 +8,21 @@ export type PartStatus = z.infer<typeof PartStatusSchema>;
 export const MarkSchema = z.enum(["New", "Changed", "Removed", "No change"]);
 export type Mark = z.infer<typeof MarkSchema>;
 
+/** A piece of a text. `to` makes it a link: "#/..." is a page in the Build Dashboard, "https://..." is an address on the internet. */
+export const InlineSchema = z.strictObject({ text: z.string(), look: z.enum(["plain", "code", "strong"]), to: z.string().nullable() });
+export type Inline = z.infer<typeof InlineSchema>;
+
+const LineSchema = z.array(InlineSchema);
+
+/** The text of a page as plain data, so that no client has to read Markdown. */
+export const TextBlockSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.enum(["paragraph", "heading"]), text: LineSchema }),
+  z.strictObject({ kind: z.literal("list"), isNumbered: z.boolean(), items: z.array(LineSchema) }),
+  z.strictObject({ kind: z.literal("code"), text: z.string() }),
+  z.strictObject({ kind: z.literal("table"), head: z.array(LineSchema), rows: z.array(z.array(LineSchema)) }),
+]);
+export type TextBlock = z.infer<typeof TextBlockSchema>;
+
 /** A part, or an external system, in the diagram. */
 export const BoxSchema = z.strictObject({
   id: z.string(),
