@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
@@ -41,8 +43,18 @@ test("the computer is kept awake for this process, until the end is asked for", 
   await until(async () => isAlive(), (alive) => !alive, "the end of caffeinate");
 });
 
-test("a computer that can't be kept awake does no harm", async () => {
-  createComputer({ platform: "darwin", env: { PATH: "/nowhere" } }).keepAwake()();
+test("without caffeinate, the end of keeping awake stops nothing else", async () => {
+  // In a process group of its own, because the mistake that this test looks for stops the whole group.
+  const code = `
+    const { createComputer } = await import(${JSON.stringify(new URL("./computer.ts", import.meta.url).href)});
+    createComputer({ platform: "darwin", env: { PATH: "/nowhere" } }).keepAwake()();
+    setTimeout(() => {}, 100);
+  `;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", code], { detached: true, stdio: "ignore" });
+  assert.deepEqual(await once(child, "exit"), [0, null]);
+});
+
+test("on another system, nothing keeps the computer awake", async () => {
   const { dir, computer } = computerWith({ caffeinate: `touch "$(dirname "$0")/called"` }, "linux");
   computer.keepAwake()();
   await new Promise((done) => setTimeout(done, 100));

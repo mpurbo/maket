@@ -27,6 +27,7 @@ export const createComputer = ({ env, platform = process.platform }: { env: Env;
     const child = spawn("caffeinate", ["-s", "-w", String(process.pid)], { env, stdio: "ignore" });
     child.on("error", () => {});
     child.unref();
-    return () => void child.kill();
+    // Without a process id it never started. On macOS, `kill` of Node.js 22 then stops the process group of Maket itself.
+    return () => { if (child.pid !== undefined) child.kill(); };
   },
 });
