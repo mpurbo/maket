@@ -32,3 +32,6 @@ export const waitText = ({ text, until }, now = new Date()) => {
 
 export const signInText = (signIn) => (signIn === null || !signIn.isSoon ? null
   : `The sign-in of the agent ends on ${new Date(signIn.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Sign in again in the account where Maket runs.`);
+
+/** What a contract is, for a person who sees the word for the first time. */
+export const CONTRACT = "A contract is what one part offers to other parts, for example an API. The parts use each other only in this way.";

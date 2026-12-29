@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { draftKeys, readDraft, routeOf, writeText } from "../public/route.js";
+
+test("an address leads to the Build Dashboard, a page, the run health or nothing", () => {
+  for (const hash of ["", "#", "#/"]) assert.deepEqual(routeOf(hash), { view: "dashboard" }, hash);
+  assert.deepEqual(routeOf("#/feature/notes.add"), { view: "page", id: "feature:notes.add" });
+  assert.deepEqual(routeOf("#/contract/notes-api"), { view: "page", id: "contract:notes-api" });
+  assert.deepEqual(routeOf("#/part/a%20b"), { view: "page", id: "part:a b" });
+  assert.deepEqual(routeOf("#/overview"), { view: "page", id: "overview" });
+  assert.deepEqual(routeOf("#/health"), { view: "health" });
+  for (const hash of ["#/feature/", "#/feature", "#/x/y", "#/feature/a/b", "#/feature/%zz", "#/overview/x", "#/health/", "#title", "#/__proto__/x"]) assert.deepEqual(routeOf(hash), { view: "nothing" }, hash);
+});
+
+test("the answers belong to a proposal, and the text to the request", () => {
+  const [one, two, other] = [draftKeys("r1", 1), draftKeys("r1", 2), draftKeys("r2", 1)];
+  assert.equal(one.text, two.text);
+  assert.notEqual(one.answers, two.answers);
+  assert.equal(new Set([one.text, one.answers, two.answers, other.text, other.answers]).size, 5);
+});
+
+test("a half-typed text is there at the next proposal, with the number of the first one", () => {
+  const typed = writeText(readDraft(null, null, 1, {}), "Use one part", 1);
+  const later = readDraft(null, JSON.stringify({ text: typed.text, writtenFor: typed.writtenFor, isAsking: true }), 2, { storage: "In memory" });
+  assert.deepEqual(later, { answers: { storage: "In memory" }, text: "Use one part", writtenFor: 1, isAsking: true });
+  // More words for proposal 2 do not change where the text began. An empty field does.
+  assert.equal(writeText(later, "Use one part.", 2).writtenFor, 1);
+  assert.equal(writeText(writeText(later, "", 2), "Another text", 2).writtenFor, 2);
+});
+
+test("an empty text field does not stay open at the next proposal, and stored values that can't be read are left out", () => {
+  const open = JSON.stringify({ text: "", writtenFor: 1, isAsking: true });
+  assert.deepEqual([readDraft(null, open, 1, {}).isAsking, readDraft(null, open, 2, {}).isAsking], [true, false]);
+  for (const broken of ["{", "null", "1", "[]"]) assert.deepEqual(readDraft(broken, broken, 2, { a: "b" }), { answers: { a: "b" }, text: "", writtenFor: 2, isAsking: false }, broken);
+  assert.deepEqual(readDraft('{"a":"c"}', null, 1, { a: "b" }).answers, { a: "c" });
+});

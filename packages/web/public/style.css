@@ -66,7 +66,8 @@ pre { margin: .5rem 0 0; padding: .75rem; border-radius: .35rem; background: var
 pre.output { font: .8rem/1.5 ui-monospace, Menlo, monospace; }
 
 /* Request */
-#request { margin-top: 1.25rem; }
+#request, #problems { margin-top: 1.25rem; }
+#problems h2 { margin: 0; }
 #request h2 { margin: .1rem 0 0; }
 .steps { display: grid; grid-template-columns: repeat(5, 1fr); margin: 1.1rem 0 .9rem; }
 .steps li { position: relative; padding-top: 1.55rem; color: var(--quiet); font-size: .9rem; text-align: center; }
@@ -194,6 +195,109 @@ textarea { width: 100%; min-height: 5.5rem; padding: .6rem .7rem; border: 1px so
 .after { margin-top: .75rem; }
 .temp dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin-top: .4rem; }
 .temp dt { color: var(--quiet); }
+
+/* Pages of the description */
+a { color: var(--accent); text-underline-offset: .15em; }
+a:focus-visible, .scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: .15rem; }
+[tabindex="-1"]:focus { outline: none; }
+code.in { padding: .05rem .3rem; border-radius: .25rem; background: var(--sunk); font: .88em ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .4rem; font-size: .95rem; }
+.back { display: inline-block; margin: .5rem 0 1rem; font-size: .95rem; }
+.titled { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: baseline; }
+.titled > * { min-width: 0; overflow-wrap: anywhere; }
+.chip { padding: .1rem .6rem; border: 1px solid var(--planned-line); border-radius: 1rem; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+.chip.building { border-color: var(--building-line); background: var(--building-bg); color: var(--building); }
+.chip.temporary { border-color: var(--temporary-line); background: var(--temporary-bg); color: var(--temporary); }
+.chip.complete { border-color: var(--complete-line); background: var(--complete-bg); color: var(--complete); }
+.chip.no-record { border-style: dotted; background: var(--sunk); }
+.reading { max-width: 46rem; margin-top: .35rem; overflow-wrap: anywhere; }
+.reading > * + * { margin-top: .6rem; }
+.reading h3 { margin-top: 1.2rem; font-size: 1.05rem; }
+.bullets { padding-left: 1.3rem; list-style: disc; }
+ol.bullets { list-style: decimal; }
+.reading table { border-collapse: collapse; font-size: .93rem; }
+.reading th, .reading td { padding: .35rem .7rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.explain { max-width: 56rem; margin-top: .5rem; color: var(--quiet); font-size: .92rem; }
+.source { margin-top: 2.5rem; color: var(--quiet); font-size: .875rem; }
+.to-page { margin-top: .6rem; }
+
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) 13rem 9.5rem; gap: .2rem 1.5rem; padding: .65rem 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows li:first-child { padding-top: 0; }
+.rows li:last-child { padding-bottom: 0; }
+.rows li > * { min-width: 0; overflow-wrap: anywhere; }
+.rows.wide li { grid-template-columns: minmax(0, 1fr) 19rem 17rem; }
+.rows.single li { grid-template-columns: minmax(0, 1fr); }
+.rows.numbers li { grid-template-columns: minmax(0, 1fr) 13rem; }
+.old { display: block; color: var(--quiet); font-size: .92rem; }
+.mark { margin-right: .5rem; color: var(--new); font-size: .82rem; font-style: normal; font-weight: 650; }
+.mark.removed { color: var(--bad); }
+
+.exchange { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem 1.5rem; }
+.exchange.single { grid-template-columns: minmax(0, 1fr); }
+.exchange h3 { grid-column: 1 / -1; font-size: 1.02rem; }
+.exchange pre { margin: .2rem 0 0; }
+.scroll + .quiet { margin-top: .6rem; }
+.part.still { cursor: default; }
+.part.still:hover { box-shadow: none; }
+.part.module { display: grid; align-content: center; padding: 0 12px; text-decoration: none; }
+.part.module .title { font-size: .93rem; font-weight: 650; }
+
+/* Sequence: the text of each step stands beside its arrow, so it is never cut and never crosses a line */
+.sequence { --say: minmax(17rem, 27rem); display: grid; min-width: max-content; }
+.sequence .lane-heads { display: grid; align-items: end; padding-bottom: .5rem; }
+.sequence .lane-heads span { margin: 0 .25rem; padding: .3rem .2rem; border: 1.5px solid var(--planned-line); border-radius: .4rem; background: var(--planned-bg); font-size: .82rem; font-weight: 650; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.sequence .lane-heads span.outside { border-style: dashed; }
+.sequence .say { position: relative; display: grid; grid-template-columns: 1.9rem 1fr; gap: 0 .3rem; align-items: center; max-width: 27rem; padding: .5rem 1rem .5rem .6rem; border-top: 1px solid var(--line); }
+.sequence .say > * { min-width: 0; overflow-wrap: anywhere; }
+.sequence .say b { color: var(--quiet); font-weight: 600; text-align: right; padding-right: .5rem; }
+.sequence .lanes { position: relative; min-height: 2.6rem; border-top: 1px solid var(--line); }
+.sequence .life { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px dashed var(--planned-line); }
+.sequence .arrow { position: absolute; top: calc(50% - 1px); height: 2px; background: var(--edge); }
+.sequence .arrow::after { content: ""; position: absolute; top: -5px; border: 6px solid transparent; }
+.sequence .arrow.right::after { right: -1px; border-left: 10px solid var(--edge); border-right: 0; }
+.sequence .arrow.left::after { left: -1px; border-right: 10px solid var(--edge); border-left: 0; }
+.sequence .alone { position: absolute; top: calc(50% - 6px); width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--edge); }
+.sequence .new { background: var(--new-bg); }
+.sequence .new .arrow, .sequence .new .alone { background: var(--new-line); }
+.sequence .new .arrow.right::after { border-left-color: var(--new-line); }
+.sequence .new .arrow.left::after { border-right-color: var(--new-line); }
+.sequence .again { color: var(--building); }
+.sequence .again.say { padding-left: 2.8rem; display: block; }
+.sequence .loop { position: relative; border: 2px solid var(--building-line); border-left: 0; border-radius: 0 .5rem .5rem 0; }
+.sequence .loop::before { content: ""; position: absolute; left: -1px; top: -7px; border: 6px solid transparent; border-right: 10px solid var(--building-line); border-left: 0; }
+.legend .outside { border-style: dashed; border-color: var(--planned-line); }
+
+/* Flow */
+.flow { position: relative; }
+.flow svg { position: absolute; inset: 0; overflow: visible; }
+.flow .box { position: absolute; display: grid; align-content: center; padding: .2rem .8rem; border: 1.5px solid var(--planned-line); border-radius: .5rem; background: var(--planned-bg); font-size: .92rem; line-height: 1.35; overflow-wrap: anywhere; }
+.flow .box.asks { border-color: var(--accent); border-radius: 2rem; background: var(--accent-soft); text-align: center; }
+.flow .box.good { border-color: var(--complete-line); background: var(--complete-bg); font-weight: 600; text-align: center; }
+.flow .box.bad { border-color: var(--bad-line); background: var(--bad-bg); font-weight: 600; text-align: center; }
+.flow .box.new { border-color: var(--new-line); background: var(--new-bg); }
+.flow path.line { fill: none; stroke: var(--edge); stroke-width: 1.75; }
+.flow path.head { fill: var(--edge); }
+/* The layout keeps 34 to 18 pixels free for it. */
+.flow .label { position: absolute; width: 34px; height: 18px; background: var(--card); font-size: 13.5px; font-weight: 600; line-height: 18px; text-align: center; }
+
+/* Changed pages in a proposal */
+.more > h3 { font-size: 1.02rem; }
+.page-change { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.page-change h4 { margin: 0; color: var(--ink); font-size: 1.05rem; }
+.page-change .notice, .more > .notice { margin: .7rem 0; }
+.label-line { margin: 1rem 0 .3rem; color: var(--quiet); font-size: .88rem; font-weight: 600; }
+.marked li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); padding: .5rem 0; overflow-wrap: anywhere; }
+.marked li + li { border-top: 1px solid var(--line); }
+.marked + .button { margin-top: .5rem; }
+.marked .mark { font-size: .9rem; line-height: 1.65; }
+
+@media (max-width: 48rem) {
+  /* The text of a step can be read without scrolling, and the arrows follow on the right. */
+  .sequence { --say: 17rem; }
+  .rows li, .rows.wide li, .rows.numbers li, .exchange, .marked li { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (max-width: 40rem) {
   .steps li { font-size: .74rem; }

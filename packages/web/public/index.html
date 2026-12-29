@@ -8,29 +8,36 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header>
-    <p class="product">Maket Build Dashboard</p>
-    <h1 id="title">Loading</h1>
-    <p id="purpose" class="purpose"></p>
-    <p id="simulated" class="simulated" hidden></p>
-    <p id="start-notice" class="notice" hidden></p>
-    <p id="sign-in" class="notice" hidden></p>
-    <p id="connection" class="problem" role="alert" hidden></p>
-    <p id="refusal" class="problem" role="alert" hidden></p>
-  </header>
-  <main>
-    <section id="request" aria-label="Request" hidden></section>
-    <section id="action" aria-label="Action required" hidden></section>
-    <section id="failed" aria-label="Failed tasks" hidden></section>
-    <section id="structure" aria-label="Structure" hidden></section>
-    <section id="temporary" aria-label="Temporary solutions" hidden></section>
-  </main>
-  <footer>
-    <div id="notifications" hidden>
-      <button class="button" type="button">Turn on notifications</button>
-      <p class="quiet">Your browser then tells you when an action is required, when a task failed, and when the request is complete. The Build Dashboard must stay open in a tab.</p>
-    </div>
-  </footer>
+  <p class="product">Maket Build Dashboard</p>
+  <p id="connection" class="problem" role="alert" hidden></p>
+  <div id="dashboard">
+    <header>
+      <h1 id="title" tabindex="-1">Loading</h1>
+      <p id="purpose" class="purpose" hidden></p>
+      <p class="links"><a id="overview-link" href="#/overview" hidden>Overview</a> <a href="#/health">Run health</a></p>
+      <p id="simulated" class="simulated" hidden></p>
+      <p id="start-notice" class="notice" hidden></p>
+      <p id="sign-in" class="notice" hidden></p>
+      <p id="refusal" class="problem" role="alert" hidden></p>
+    </header>
+    <main>
+      <section id="problems" aria-label="Problems in the description" hidden></section>
+      <section id="request" aria-label="Request" hidden></section>
+      <section id="action" aria-label="Action required" hidden></section>
+      <section id="failed" aria-label="Failed tasks" hidden></section>
+      <section id="structure" aria-label="Structure" hidden></section>
+      <section id="features" aria-label="Features" hidden></section>
+      <section id="contracts" aria-label="Contracts" hidden></section>
+      <section id="temporary" aria-label="Temporary solutions" hidden></section>
+    </main>
+    <footer>
+      <div id="notifications" hidden>
+        <button class="button" type="button">Turn on notifications</button>
+        <p class="quiet">Your browser then tells you when an action is required, when a task failed, and when the request is complete. The Build Dashboard must stay open in a tab.</p>
+      </div>
+    </footer>
+  </div>
+  <div id="page" hidden></div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

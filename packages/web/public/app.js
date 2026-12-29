@@ -1,58 +1,12 @@
-// The Build Dashboard. It draws what GET /api/dashboard gives, and writes every text with textContent.
+// The Build Dashboard. It draws what the local API gives: the dashboard, or one page of the description.
 import { changesBody, firstButton, limitBody, situationOf } from "./decision.js";
+import { structure as structureNode } from "./diagrams.js";
+import { button, command, h, heading, onDemand, output } from "./nodes.js";
+import { changedPagesNode, contractNodes, featureRows, healthNodes, nothingNodes, pageNodes, temporaryCards } from "./pages.js";
+import { draftKeys, readDraft, routeOf, writeText } from "./route.js";
 import { costText, dollars, signInText, timeText, waitText } from "./words.js";
 
 const byId = (id) => document.getElementById(id);
-
-// ---------------------------------------------------------------- nodes
-
-/** Makes a node. Styles that depend on data go through element.style, because the content policy refuses a style attribute. */
-const h = (tag, props = {}, ...children) => {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(props)) {
-    if (value === null || value === undefined || value === false) continue;
-    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
-    else if (name === "style") Object.assign(node.style, value);
-    else if (["checked", "disabled", "value"].includes(name)) node[name] = value;
-    else node.setAttribute(name, value === true ? "" : value);
-  }
-  // A text becomes a text node here, and never HTML.
-  node.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
-  return node;
-};
-
-const svg = (tag, props) => {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [name, value] of Object.entries(props)) node.setAttribute(name, value);
-  return node;
-};
-
-const button = (label, onclick, props = {}) => h("button", { class: "button", type: "button", onclick, ...props }, label);
-
-/** A complete command with a button that copies it. */
-const command = (text) => {
-  const code = h("code", { tabindex: "0" }, text);
-  const copy = button("Copy", async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      copy.textContent = "Copied";
-    } catch {
-      // The browser does not allow it. The person can copy the selected text.
-      getSelection().selectAllChildren(code);
-      copy.textContent = "Selected";
-    }
-    setTimeout(() => { copy.textContent = "Copy"; }, 2000);
-  });
-  return h("div", { class: "command" }, code, copy);
-};
-
-/** A text that a person can open. `id` keeps it open when the section is drawn again. */
-const onDemand = (id, summary, ...content) => h("details", { id }, h("summary", {}, summary), content);
-
-/** What a tool or a check wrote. */
-const output = (texts) => texts.map((t) => h("pre", { class: "output" }, t));
-
-const heading = (text, count) => h("h2", {}, text, count === undefined ? null : h("span", { class: "count" }, ` (${count})`));
 
 // ---------------------------------------------------------------- sections
 
@@ -67,14 +21,13 @@ const draw = (id, data, make) => {
   const focused = section.contains(document.activeElement) ? document.activeElement : null;
   const cursor = focused?.tagName === "TEXTAREA" ? [focused.selectionStart, focused.selectionEnd] : null;
   const open = [...section.querySelectorAll("details[open]")].map((d) => d.id);
-  const scrolled = section.querySelector(".scroll")?.scrollLeft ?? 0;
+  const scrolled = [...section.querySelectorAll(".scroll")].map((s) => s.scrollLeft);
 
   section.hidden = data === null;
-  section.replaceChildren(...(data === null ? [] : [make(data)].flat().filter(Boolean)));
+  section.replaceChildren(...(data === null ? [] : [make(data)].flat(Infinity).filter(Boolean)));
 
   for (const details of section.querySelectorAll("details")) details.open = open.includes(details.id);
-  const scroll = section.querySelector(".scroll");
-  if (scroll !== null) scroll.scrollLeft = scrolled;
+  section.querySelectorAll(".scroll").forEach((scroll, i) => { scroll.scrollLeft = scrolled[i] ?? 0; });
   const again = focused?.id ? byId(focused.id) : null;
   again?.focus({ preventScroll: true });
   if (again !== null && cursor !== null) again.setSelectionRange(...cursor);
@@ -127,104 +80,7 @@ const requestNodes = ({ request, wait, isWaiting, command: line }) => {
     hasStopped || isComplete ? h("div", { class: "sent" }, h("p", {}, "To change the system, write a new request in a file. Then run:"), command(line)) : null);
 };
 
-// ---------------------------------------------------------------- diagram
-
-const KIND_CLASSES = {
-  "Planned": "planned", "Building": "building", "Temporary solution": "temporary", "Complete": "complete", "No record": "no-record", "No features": "planned",
-  "New": "new", "Changed": "new", "Removed": "removed", "No change": "planned", "External system": "planned",
-};
-const classOf = (words) => KIND_CLASSES[words] ?? "planned";
-const isMarked = (mark) => mark !== null && mark !== "No change";
-
-/** The box that is selected in the diagram. It stays selected after a refresh, when it still exists. */
-let selectedBox = null;
-
-const detailNodes = (box) => {
-  if (box === undefined) return [h("p", { class: "quiet" }, "Select a part to show its features and connections.")];
-  const list = (title, items) => (items.length === 0 ? null : h("div", {}, h("h4", {}, title), h("ul", {}, items)));
-  return [
-    h("h3", {}, box.title),
-    h("p", { class: "quiet words" }, box.text),
-    h("div", { class: "cols" },
-      list("Features", box.features.map((f) => h("li", {}, f.title, h("span", { class: `st ${classOf(f.words)}` }, f.words)))),
-      list("Uses", box.uses.map((u) => h("li", {}, u.title, h("span", { class: "quiet" }, `from ${u.from}`)))),
-      list("Provides", box.provides.map((p) => h("li", {}, p.title, h("span", { class: "quiet" }, `to ${p.to.join(", ")}`))))),
-  ];
-};
-
-const legend = ({ shows, boxes }) => {
-  const kinds = boxes.map((b) => b.kind);
-  const marks = [...kinds, ...boxes.flatMap((b) => b.rows.map((r) => r.mark))];
-  const entries = shows === "changes"
-    ? [["new", "New or changed in this proposal"], ...(marks.includes("Removed") ? [["removed", "Removed by this proposal"]] : [])]
-    : [
-      ["planned", "Planned"], ["building", "Building"], ["temporary", "Temporary solution"], ["complete", "Complete"],
-      ...(kinds.includes("No record") ? [["no-record", "No record: Maket has no test result for at least one feature. The code may exist."]] : []),
-    ];
-  return h("div", { class: "legend" },
-    h("span", {}, "→ means “uses”. The arrow points to the contract, inside the part that provides it."),
-    entries.map(([kind, words]) => h("span", {}, h("i", { class: kind }), words)));
-};
-
-const diagram = (structure) => {
-  const { boxes, lines, width, height } = structure;
-  const picture = svg("svg", { width, height, "aria-hidden": "true" });
-  const drawnLines = lines.map((line) => {
-    const kind = isMarked(line.mark) ? ` ${classOf(line.mark)}` : "";
-    const group = svg("g", {});
-    group.append(svg("path", { d: line.path, class: `line${kind}` }), svg("path", { d: line.head, class: `head${kind}` }));
-    picture.append(group);
-    return { line, group };
-  });
-  const drawnBoxes = boxes.map((box) => ({
-    box,
-    node: h("button", {
-      "type": "button", "id": `box:${box.id}`, "class": `part ${classOf(box.kind)}${box.isExternal ? " external" : ""}`,
-      "style": { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` },
-      "onclick": () => { selectedBox = selectedBox === box.id ? null : box.id; mark(); },
-    },
-    h("span", { class: "top" }, h("span", { class: "title" }, box.title), h("span", { class: "status" }, box.words)),
-    box.rows.map((r) => h("span", { class: `contract${isMarked(r.mark) ? ` ${classOf(r.mark)}` : ""}` }, h("span", { class: "title" }, r.title), isMarked(r.mark) ? h("em", {}, r.mark) : null))),
-  }));
-  const detail = h("div", { "class": "detail", "aria-live": "polite" });
-
-  /** Shows the selection, without drawing the boxes again. */
-  const mark = () => {
-    const selected = boxes.find((b) => b.id === selectedBox);
-    const isLit = (line) => selected !== undefined && (line.user === selected.id || line.provider === selected.id);
-    const near = new Set([selected?.id, ...lines.filter(isLit).flatMap((l) => [l.user, l.provider])]);
-    for (const { box, node } of drawnBoxes) {
-      node.setAttribute("aria-pressed", String(box.id === selected?.id));
-      node.classList.toggle("dim", selected !== undefined && !near.has(box.id));
-    }
-    for (const { line, group } of drawnLines) {
-      group.classList.toggle("lit", isLit(line));
-      group.classList.toggle("dim", selected !== undefined && !isLit(line));
-      // The highlighted lines stand above the others.
-      if (isLit(line)) picture.append(group);
-    }
-    detail.replaceChildren(...detailNodes(selected));
-  };
-  mark();
-  return h("div", {},
-    h("div", { class: "scroll" }, h("div", { class: "diagram", style: { width: `${width}px`, height: `${height}px` } }, picture, drawnBoxes.map((b) => b.node))),
-    legend(structure), detail);
-};
-
 // ---------------------------------------------------------------- decision
-
-/** The selection of the owner for one proposal, kept in the browser tab until it is sent. */
-const keyOf = (requestId, proposal) => `maket:${requestId}:${proposal}`;
-
-const readDraft = (key, decision) => {
-  const fromServer = Object.fromEntries(decision.questions.flatMap((q) => (q.selected === null ? [] : [[q.id, q.selected]])));
-  try {
-    const { answers, text, isAsking } = JSON.parse(sessionStorage.getItem(key));
-    return { answers: { ...answers }, text: String(text), isAsking: isAsking === true };
-  } catch {
-    return { answers: fromServer, text: "", isAsking: false };
-  }
-};
 
 let isSending = false;
 /** Brings the buttons of the drawn decision up to date. */
@@ -240,19 +96,20 @@ const questionNode = (q, proposal, draft, changed) => h("article", { class: "car
     c.effect === null ? null : h("span", { class: "effect" }, c.effect)))));
 
 /** The two buttons, or the text field of "Request changes". */
-const actNode = (decision, draft, key, changed) => {
+const actNode = (decision, draft, keys, changed) => {
   const notice = h("p", { class: "notice" });
   const effect = h("p", { id: "first-effect" });
-  const first = button("", () => void send("/api/decisions", firstButton(decision, draft.answers).body, key), { "id": "first-button", "class": "button main", "aria-describedby": "first-effect" });
+  const first = button("", () => void send("/api/decisions", firstButton(decision, draft.answers).body, [keys.answers]), { "id": "first-button", "class": "button main", "aria-describedby": "first-effect" });
   const ask = button("Request changes", () => { draft.isAsking = true; changed(); field.focus(); }, { "id": "ask-button", "aria-describedby": "ask-effect" });
   const buttons = h("div", {}, notice, h("div", { class: "choices" },
     h("div", { class: "choice" }, first, effect),
     h("div", { class: "choice" }, ask, h("p", { id: "ask-effect" }, "Opens a text field. You describe what should change, and the agent writes a new proposal."))));
 
-  const field = h("textarea", { "id": "changes-text", "placeholder": "The agent receives this text.", "aria-describedby": decision.note === null ? null : "changes-note", "value": draft.text, "oninput": () => { draft.text = field.value; changed(); } });
-  const sendChanges = button("Send", () => void send("/api/decisions", changesBody(decision, draft.answers, draft.text), key), { "id": "send-changes", "class": "button main", "aria-describedby": "send-effect" });
+  const field = h("textarea", { "id": "changes-text", "placeholder": "The agent receives this text.", "aria-describedby": decision.note === null ? null : "changes-note", "value": draft.text, "oninput": () => { Object.assign(draft, writeText(draft, field.value, decision.proposal)); changed(); } });
+  const earlier = h("p", { class: "quiet" });
+  const sendChanges = button("Send", () => void send("/api/decisions", changesBody(decision, draft.answers, draft.text), [keys.answers, keys.text]), { "id": "send-changes", "class": "button main", "aria-describedby": "send-effect" });
   const cancel = button("Cancel", () => { draft.isAsking = false; changed(); ask.focus(); }, { id: "cancel-changes" });
-  const form = h("div", {}, h("label", { class: "field", for: "changes-text" }, "What should change?"), decision.note === null ? null : h("p", { id: "changes-note", class: "quiet" }, decision.note), field, h("div", { class: "row" }, sendChanges, cancel,
+  const form = h("div", {}, h("label", { class: "field", for: "changes-text" }, "What should change?"), decision.note === null ? null : h("p", { id: "changes-note", class: "quiet" }, decision.note), earlier, field, h("div", { class: "row" }, sendChanges, cancel,
     h("span", { id: "send-effect", class: "quiet" }, decision.questions.length === 0
       ? "The agent receives your text and writes a new proposal, and you decide again. Nothing is built before that."
       : "The agent receives your text and the answers that you selected. It writes a new proposal, and you decide again. Nothing is built before that.")));
@@ -266,6 +123,8 @@ const actNode = (decision, draft, key, changed) => {
     notice.hidden = now.notice === null;
     ask.disabled = isSending;
     sendChanges.disabled = isSending || changesBody(decision, draft.answers, draft.text) === null;
+    earlier.textContent = `You wrote this for proposal ${draft.writtenFor}.`;
+    earlier.hidden = draft.text === "" || draft.writtenFor === decision.proposal;
     buttons.hidden = draft.isAsking;
     form.hidden = !draft.isAsking;
   };
@@ -281,11 +140,12 @@ const reasonNode = ({ reason, kept }) => {
     kept.map((k) => h("p", {}, "Your answer is kept: ", k.question, " ", h("b", {}, k.choice))));
 };
 
-const approvalNode = ({ proposal, approval }, structure, act) => h("article", { class: "card approval" },
+const approvalNode = ({ proposal, approval, pages, unclear }, structure, act) => h("article", { class: "card approval" },
   h("p", { class: "kind" }, `Approval of proposal ${proposal}`),
-  h("h3", {}, "Do you approve this structure?"),
+  h("h3", {}, "Do you approve this proposal?"),
   h("p", { class: "counts" }, approval.counts),
-  diagram(structure),
+  structureNode(structure),
+  changedPagesNode({ pages, unclear }),
   approval.decisions.length === 0 ? null : h("div", { class: "more" }, h("h4", {}, "Changed decisions"),
     approval.decisions.map((d, i) => onDemand(`decision:${i}`, d.title, h("pre", {}, d.text)))),
   approval.breaks.length === 0 ? null : h("div", { class: "more" }, h("h4", {}, "Contracts that change in a way that breaks their current users"),
@@ -293,18 +153,23 @@ const approvalNode = ({ proposal, approval }, structure, act) => h("article", { 
   act);
 
 const decisionNodes = ({ decision, structure, request }) => {
-  const key = keyOf(request.id, decision.proposal);
-  const draft = readDraft(key, decision);
+  const keys = draftKeys(request.id, decision.proposal);
+  const selected = Object.fromEntries(decision.questions.flatMap((q) => (q.selected === null ? [] : [[q.id, q.selected]])));
+  const draft = readDraft(sessionStorage.getItem(keys.answers), sessionStorage.getItem(keys.text), decision.proposal, selected);
   const changed = () => {
-    sessionStorage.setItem(key, JSON.stringify(draft));
+    const { answers, text, writtenFor, isAsking } = draft;
+    sessionStorage.setItem(keys.answers, JSON.stringify(answers));
+    sessionStorage.setItem(keys.text, JSON.stringify({ text, writtenFor, isAsking }));
     updateButtons();
   };
-  const act = actNode(decision, draft, key, changed);
+  const act = actNode(decision, draft, keys, changed);
+  const changes = decision.approval === null ? changedPagesNode(decision) : null;
   return [
     heading("Action required", decision.count),
     h("p", { class: "sub" }, `For the request “${request.title}”`),
     reasonNode(decision),
     decision.questions.map((q) => questionNode(q, decision.proposal, draft, changed)),
+    changes === null ? null : h("article", { class: "card" }, h("p", { class: "kind" }, `Proposal ${decision.proposal}`), changes),
     decision.approval === null ? h("article", { class: "card" }, h("p", { class: "kind" }, "Your decision"), act) : approvalNode(decision, structure, act),
   ].flat();
 };
@@ -362,13 +227,10 @@ const failedNodes = ({ failed, deleteRunData }) => [
 const temporaryNodes = (temporary) => [
   heading("Temporary solutions", temporary.length),
   h("p", { class: "sub" }, "These work now, and must be replaced later. No action is required."),
-  temporary.map((t) => {
-    const line = (name, text) => (text === null || text === "" ? null : [h("dt", {}, name), h("dd", {}, text)]);
-    return h("article", { class: "card temp" }, h("h3", {}, t.title), h("dl", {}, line("Effect", t.effect), line("Part", t.parts.join(", ")), line("To replace it", t.todo)));
-  }),
+  temporaryCards(temporary),
 ].flat();
 
-// ---------------------------------------------------------------- the whole page
+// ---------------------------------------------------------------- the Build Dashboard
 
 const show = (id, text) => {
   byId(id).textContent = text ?? "";
@@ -396,9 +258,12 @@ const removeOldRefusal = () => {
 const render = (d) => {
   situation = situationOf(d);
   removeOldRefusal();
-  document.title = `${d.title} - Build Dashboard`;
+  if (route.view === "dashboard") document.title = `${d.title} - Build Dashboard`;
   show("title", d.title);
-  show("purpose", d.purpose);
+  show("purpose", d.purpose === "" ? null : d.purpose);
+  // Without a description there is no overview.
+  byId("overview-link").hidden = d.problems.length > 0 || (d.structure.boxes.length === 0 && d.features.length === 0);
+  draw("problems", d.problems.length === 0 ? null : d.problems, (problems) => h("div", { class: "card failed" }, h("h2", {}, "The description has problems"), output(problems)));
   show("simulated", d.simulated);
   show("start-notice", d.notice);
   show("sign-in", signInText(d.signIn));
@@ -414,7 +279,12 @@ const render = (d) => {
   else draw("action", decision === null ? null : { decision, structure: approves ? structure : null, request: about }, decisionNodes);
   draw("failed", d.failed.length === 0 ? null : { failed: d.failed, deleteRunData: commands.deleteRunData }, failedNodes);
   // An approval shows the diagram itself.
-  draw("structure", approves || structure.boxes.length === 0 ? null : structure, (s) => [heading(s.title), h("div", { class: "card" }, diagram(s))]);
+  draw("structure", approves || structure.boxes.length === 0 ? null : { structure, notChecked: d.notChecked }, (s) => [
+    heading(s.structure.title),
+    h("div", { class: "card" }, structureNode(s.structure), s.notChecked.length === 0 ? null : h("p", { class: "quiet more" }, `Imports not checked: ${s.notChecked.join(", ")}.`)),
+  ]);
+  draw("features", d.features.length === 0 ? null : d.features, (features) => [heading("Features", features.length), featureRows(features)]);
+  draw("contracts", d.contracts.length === 0 ? null : d.contracts, contractNodes);
   draw("temporary", d.temporary.length === 0 ? null : d.temporary, temporaryNodes);
 };
 
@@ -422,15 +292,50 @@ const render = (d) => {
 
 const OFFLINE = "Maket can't be reached. Check that the command serve still runs in the terminal.";
 
+/** The view that is open. */
+let route = routeOf(location.hash);
+/** Whether the address has changed, and the new view is not drawn yet. */
+let isNewView = false;
+/** How far the person had scrolled on the Build Dashboard. */
+let dashboardScroll = 0;
+
+const drawPage = (title, data, make) => {
+  document.title = title;
+  draw("page", data, make);
+};
+
+const addressOfData = () => (route.view === "dashboard" ? "/api/dashboard" : route.view === "health" ? "/api/health" : `/api/page/${encodeURIComponent(route.id)}`);
+
+/** Shows what the server gave for the view that is open. */
+const renderView = (data) => {
+  if (route.view === "dashboard") render(data);
+  else if (route.view === "health") drawPage("Run health", data, healthNodes);
+  else if (data === null) drawPage("Nothing here", {}, nothingNodes);
+  else drawPage(data.title, data, pageNodes);
+
+  if (!isNewView) return;
+  isNewView = false;
+  byId(route.view === "dashboard" ? "title" : "page-title").focus({ preventScroll: true });
+  scrollTo({ top: route.view === "dashboard" ? dashboardScroll : 0, behavior: "instant" });
+};
+
 const load = async () => {
-  const response = await fetch("/api/dashboard").catch(() => null);
+  if (route.view === "nothing") {
+    show("connection", null);
+    return renderView(null);
+  }
+  const asked = route;
+  const response = await fetch(addressOfData()).catch(() => null);
+  const isPage = asked.view === "page" && response?.status === 404;
+  const data = response?.ok ? await response.json().catch(() => null) : null;
+  // The person has opened another view during the load. That one is loaded next.
+  if (asked !== route) return;
   if (response === null) return show("connection", OFFLINE);
   if (response.status === 401) return show("connection", "You are not signed in. Open the address that the command serve printed in the terminal.");
-  if (!response.ok) return show("connection", `Maket could not answer (${response.status}). ${await response.text().catch(() => "")}`);
-  const dashboard = await response.json().catch(() => null);
-  if (dashboard === null) return show("connection", OFFLINE);
+  if (!response.ok && !isPage) return show("connection", `Maket could not answer (${response.status}). ${await response.text().catch(() => "")}`);
+  if (data === null && !isPage) return show("connection", OFFLINE);
   show("connection", null);
-  render(dashboard);
+  renderView(data);
 };
 
 let loading = null;
@@ -451,15 +356,28 @@ const refresh = () => {
   return loading;
 };
 
-/** Sends a decision. `key` names the stored selection, which is deleted when the server has accepted it. */
-const send = async (path, body, key = null) => {
+/** Shows the view of the address. The Build Dashboard stays in the document, so that nothing that was typed or opened is lost. */
+const openView = () => {
+  if (route.view === "dashboard") dashboardScroll = scrollY;
+  route = routeOf(location.hash);
+  isNewView = true;
+  const isDashboard = route.view === "dashboard";
+  byId("dashboard").hidden = !isDashboard;
+  drawn.delete("page");
+  byId("page").replaceChildren();
+  byId("page").hidden = isDashboard;
+  void refresh();
+};
+
+/** Sends a decision. `keys` name what the browser has stored of it. That is deleted when the server has accepted it. */
+const send = async (path, body, keys = []) => {
   if (isSending || body === null) return;
   isSending = true;
   updateButtons();
   const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   if (response === null) show("connection", OFFLINE);
   else if (response.ok) {
-    if (key !== null) sessionStorage.removeItem(key);
+    for (const key of keys) sessionStorage.removeItem(key);
     show("refusal", null);
   } else {
     const text = await response.text();
@@ -502,6 +420,11 @@ notifications.querySelector("button").addEventListener("click", async () => {
   await Notification.requestPermission();
   notifications.hidden = Notification.permission !== "default";
 });
+
+// A page starts at its top, and the Build Dashboard where the person left it.
+history.scrollRestoration = "manual";
+addEventListener("hashchange", openView);
+byId("dashboard").hidden = route.view !== "dashboard";
 
 void refresh();
 listen();
