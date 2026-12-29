@@ -653,7 +653,20 @@ You take nothing away. You ask for something that needs ImageMagick, so the agen
 
 6. Approve the proposal on the Build Dashboard. The address is the same as before.
 7. Wait for the card "The agent is missing something". It names `magick`.
-8. Run `brew install imagemagick`. Then press **Try again**.
+8. Run `brew install imagemagick`.
+9. **Maket account:** give ImageMagick a font. The ImageMagick of Homebrew has none on a Mac, and then it can't draw text:
+
+   ```bash
+   mkdir -p ~/.config/ImageMagick
+   cat > ~/.config/ImageMagick/type.xml <<'END'
+   <typemap><type name="Default" fullname="Helvetica" family="Helvetica" style="Normal" stretch="Normal" weight="400" format="ttf" glyphs="/System/Library/Fonts/Helvetica.ttc"/></typemap>
+   END
+   magick -list font         # must print "Font: Default"
+   ```
+
+10. **Own account:** press **Try again**.
+
+Without step 9, some agents choose a font themselves, and others stop once more and ask for one. Both are correct.
 
 An agent decides itself how it reports a missing program. If the card does not appear, that is not your mistake. Write in your feedback what the agent did.
 
@@ -743,10 +756,11 @@ Use this when the example is complete, and the request of "A missing program" fa
    ```
 
    It says that a branch `maket/...` stays. That is correct. The branch holds the work of the failed request and disturbs nothing.
-4. Start Maket:
+4. Start Maket. If `magick -list font` prints nothing, first do step 9 of "A missing program":
 
    ```bash
    command -v magick         # must print a path
+   magick -list font         # must print "Font: Default"
    node packages/cli/src/main.ts serve ~/tmp/maket-notes
    ```
 

@@ -190,6 +190,7 @@ The task waits until you press **Try again.** When something is still missing th
 
   Check it with `command -v ffmpeg` in a new terminal window of the account in which Maket runs. If you had to add the line, stop Maket and start it again in this window, because Maket finds programs only in the places that it knew when it started.
 - **An internet address:** add it to the settings, for example `{ "hosts": ["api.example.com"] }`. You do not have to start Maket again.
+- **Something else on the computer,** such as a font or a setting: do what the card says, in the account in which Maket runs. An agent wrote this text, so read a command or a file before you use it.
 - **Something that you don't want to give:** there is no button for this yet. The only way out is to delete the run data and to send the request again, with a sentence that says what the agent must not use.
 
 ### Stop Maket and start it again
