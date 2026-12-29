@@ -41,3 +41,21 @@ test("a decision is given only when the part, a contract or a rule names it", ()
   assert.ok(context.includes("A browser needs it."));
   assert.ok(!context.includes("Logs are short."));
 });
+
+const decisionAbout = (...about: string[]) => ({ ...notes, decisions: [{ id: "0001-http", title: "HTTP", body: "A browser needs it.", about }] });
+
+test("a decision reaches a task whose part, contract or feature it is about, without its id in a text", () => {
+  for (const about of ["cli", "notes-api", "notes.add"]) {
+    assert.ok(buildContext(cliNotes, decisionAbout("other", about), []).includes("A browser needs it."), about);
+  }
+  const inside = { ...decisionAbout("cli"), parts: [...notes.parts, { ...notes.parts[0]!, id: "print", parent: "cli" }] };
+  assert.ok(buildContext({ ...cliNotes, part: "print" }, inside, []).includes("A browser needs it."), "a part inside the part");
+  const below = { ...decisionAbout("notes"), features: notes.features.map((f) => ({ ...f, parent: "notes" })) };
+  assert.ok(buildContext(cliNotes, below, []).includes("A browser needs it."), "a detail page of the feature");
+});
+
+test("a decision about something else does not", () => {
+  for (const about of ["service", "clock", "notes.other"]) {
+    assert.ok(!buildContext(cliNotes, decisionAbout(about), []).includes("A browser needs it."), about);
+  }
+});

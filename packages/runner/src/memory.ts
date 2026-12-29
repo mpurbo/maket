@@ -165,6 +165,9 @@ export const milestone1Log = (name: "complete" | "waiting" | "one-answer"): Even
 /** The log of a run of the example, recorded with milestone 1b: complete, before the decision, or killed while two tasks were built. */
 export const milestone1bLog = (name: "complete" | "waiting" | "building"): Event[] => recorded(`milestone-1b-${name}`);
 
+/** The log of a run of the example, recorded with milestone 2: complete, before the decision, or killed while two tasks were built. */
+export const milestone2Log = (name: "complete" | "waiting" | "building"): Event[] => recorded(`milestone-2-${name}`);
+
 /** The owner's decision about a proposal. What is left out is empty. */
 export const decide = (proposal: number, o: { request?: string; answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
   ({ kind: "decision-sent", request: o.request ?? "c1", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });

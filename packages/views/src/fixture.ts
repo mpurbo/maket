@@ -22,6 +22,7 @@ export const notes: Description = {
   parts: [part("cli"), part("service")],
   contracts: [contract()],
   decisions: [],
+  words: { own: [], preferred: [] },
 };
 
 export const task = (id: string, behaviours: string[], status: TaskStatus): Snapshot["tasks"][number] =>

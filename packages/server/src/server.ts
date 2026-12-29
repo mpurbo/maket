@@ -82,7 +82,7 @@ const decoded = (part: string): string | null => {
 };
 
 const noPages = (title: string, purpose: string): Description =>
-  ({ system: { title, purpose, rules: [], risks: [], endToEnd: null, body: "" }, features: [], parts: [], contracts: [], decisions: [] });
+  ({ system: { title, purpose, rules: [], risks: [], endToEnd: null, body: "" }, features: [], parts: [], contracts: [], decisions: [], words: { own: [], preferred: [] } });
 
 /** The description to show. A project that has none yet, or one that can't be read, still gets a dashboard. */
 const shown = (d: Result<Description>): Description => {

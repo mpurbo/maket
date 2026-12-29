@@ -1,10 +1,16 @@
 import { parseDocument } from "yaml";
 import { z } from "zod";
-import type { ContractPage, DecisionPage, Description, FeaturePage, Files, PartPage, Problem, Result, SystemPage } from "@maket/contracts";
+import { FlowStepSchema, SequenceStepSchema } from "@maket/contracts";
+import type { ContractPage, DecisionPage, Description, FeaturePage, Files, PartPage, Problem, Result, SystemPage, Words } from "@maket/contracts";
 
 const texts = z.array(z.string());
 const rules = z.array(z.strictObject({ id: z.string(), text: z.string() })).default([]);
 const commands = z.strictObject({ test: z.string(), check: z.string().nullable().default(null) });
+
+const steps = z.discriminatedUnion("diagram", [
+  z.strictObject({ diagram: z.literal("sequence"), outside: texts.default([]), list: z.array(SequenceStepSchema) }),
+  z.strictObject({ diagram: z.literal("flow"), list: z.array(FlowStepSchema) }),
+]).exactOptional();
 
 const SystemHeader = z.strictObject({
   title: z.string(),
@@ -20,11 +26,13 @@ const FeatureHeader = z.strictObject({
   rules,
   // `part` must be written, also for an end-to-end behaviour, so that a forgotten part is noticed.
   behaviours: z.array(z.strictObject({ id: z.union([z.int(), z.string()]), part: z.string().nullable(), text: z.string() })).default([]),
+  steps,
 });
 
 const PartHeader = z.strictObject({
   title: z.string(),
   stack: z.string(),
+  repo: z.string().exactOptional(),
   paths: texts,
   tests: texts,
   uses: texts.default([]),
@@ -37,9 +45,15 @@ const ContractHeader = z.strictObject({
   producer: z.string().nullable(),
   consumers: texts,
   stability: z.enum(["internal", "deployed", "external"]),
+  steps,
 });
 
-const DecisionHeader = z.strictObject({ title: z.string() });
+const DecisionHeader = z.strictObject({ title: z.string(), about: texts.exactOptional() });
+
+const WordsFile = z.strictObject({
+  own: z.array(z.strictObject({ word: z.string(), means: z.string() })).default([]),
+  preferred: z.array(z.strictObject({ write: z.string(), instead_of: texts })).default([]),
+});
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const wrong = (where: string, what: string): { ok: false; problems: Problem[] } => ({ ok: false, problems: [{ where, what }] });
@@ -54,15 +68,15 @@ const messageOf = (e: unknown): string => (e instanceof Error ? e.message : Stri
 
 const PAGE = /^\uFEFF?---[ \t]*\r?\n((?:.*\r?\n)*?)---[ \t]*(?:\r?\n|$)/;
 
-const readYaml = (where: string, text: string): Result<unknown> => {
+/** `before` is the number of lines in the file above the YAML, and `name` is what a person calls it. */
+const readYaml = (where: string, text: string, name = "YAML header", before = 1): Result<unknown> => {
   try {
     const doc = parseDocument(text);
     const error = doc.errors[0];
-    // The header starts on the second line of the file.
-    const line = error?.linePos === undefined ? "" : ` at line ${error.linePos[0].line + 1}`;
-    return error === undefined ? ok(doc.toJS()) : wrong(where, `The YAML header can't be read${line}: ${messageOf(error).replace(/ at line \d+, column \d+$/, "")}`);
+    const line = error?.linePos === undefined ? "" : ` at line ${error.linePos[0].line + before}`;
+    return error === undefined ? ok(doc.toJS()) : wrong(where, `The ${name} can't be read${line}: ${messageOf(error).replace(/ at line \d+, column \d+$/, "")}`);
   } catch (e) {
-    return wrong(where, `The YAML header can't be read: ${messageOf(e)}`);
+    return wrong(where, `The ${name} can't be read: ${messageOf(e)}`);
   }
 };
 
@@ -74,15 +88,16 @@ const readJson = (where: string, text: string): Result<unknown> => {
   }
 };
 
-const explain = (issue: z.core.$ZodIssue): string => {
+const explain = (issue: z.core.$ZodIssue, isHeader = true): string => {
+  const inHeader = isHeader ? " in the header" : "";
   const field = issue.path.join(".");
   if (issue.code === "unrecognized_keys") {
     const keys = issue.keys.map((k) => [...issue.path, k].join(".")).join(", ");
-    return `The header has a field that Maket does not know: ${keys}`;
+    return `The ${isHeader ? "header" : "file"} has a field that Maket does not know: ${keys}`;
   }
   return issue.input === undefined && issue.code === "invalid_type"
-    ? `The field ${field} is missing in the header`
-    : `The field ${field} in the header is not valid: ${issue.message}`;
+    ? `The field ${field} is missing${inHeader}`
+    : `The field ${field}${inHeader} is not valid: ${issue.message}`;
 };
 
 const readPage = <T>(where: string, text: string, header: z.ZodType<T>): Result<{ header: T; body: string }> => {
@@ -150,6 +165,18 @@ const contract = (files: Files, id: string): Result<ContractPage> => {
 const decision = (where: string, text: string, id: string): Result<DecisionPage> =>
   map(readPage(where, text, DecisionHeader), ({ header, body }) => ({ ...header, id, body }));
 
+const words = (files: Files): Result<Words> => {
+  const where = "words.yaml";
+  const yaml = readYaml(where, files[where] ?? "", "YAML", 0);
+  if (!yaml.ok) return yaml;
+  const value = yaml.value ?? {};
+  if (typeof value !== "object" || Array.isArray(value)) return wrong(where, "The file must hold fields, such as own and preferred");
+  const checked = WordsFile.safeParse(value, { reportInput: true });
+  return checked.success
+    ? ok({ own: checked.data.own, preferred: checked.data.preferred.map((p) => ({ write: p.write, insteadOf: p.instead_of })) })
+    : { ok: false, problems: checked.error.issues.map((i) => ({ where, what: explain(i, false) })) };
+};
+
 const FEATURE = /^features\/([^/]+)\/([^/]+)\.md$/;
 const PART = /^parts\/(.+)\/part\.md$/;
 const CONTRACT = /^contracts\/([^/]+)\//;
@@ -174,11 +201,12 @@ export const parseDescription = (files: Files): Result<Description> => {
   const parts = read(PART, (path, text, m) => part(path, text, m[1]!.split("/")));
   const contracts = all([...new Set(paths.flatMap((path) => CONTRACT.exec(path)?.[1] ?? []))].map((id) => contract(files, id)));
   const decisions = read(DECISION, (path, text, m) => decision(path, text, m[1]!));
+  const wordsFile = words(files);
   const misplaced = all(paths.filter((path) => PAGE_FOLDER.test(path) && !isExpected(path)).map((path) =>
     wrong(path, "Maket does not expect a page in this place")));
 
-  if (systemPage.ok && features.ok && parts.ok && contracts.ok && decisions.ok && misplaced.ok) {
-    return ok({ system: systemPage.value, features: features.value, parts: parts.value, contracts: contracts.value, decisions: decisions.value });
+  if (systemPage.ok && features.ok && parts.ok && contracts.ok && decisions.ok && wordsFile.ok && misplaced.ok) {
+    return ok({ system: systemPage.value, features: features.value, parts: parts.value, contracts: contracts.value, decisions: decisions.value, words: wordsFile.value });
   }
-  return { ok: false, problems: [systemPage, features, parts, contracts, decisions, misplaced].flatMap((r) => (r.ok ? [] : r.problems)) };
+  return { ok: false, problems: [systemPage, features, parts, contracts, decisions, wordsFile, misplaced].flatMap((r) => (r.ok ? [] : r.problems)) };
 };

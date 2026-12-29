@@ -45,6 +45,7 @@ export const notes: Description = {
     { id: "clock", title: "Clock", producer: null, consumers: ["service"], stability: "external", body: "Gives the time.", schema: {}, examples: [] },
   ],
   decisions: [],
+  words: { own: [], preferred: [] },
 };
 
 const task = (id: string, taskPart: string | null, behaviours: string[], needs: string[] = []): Task =>

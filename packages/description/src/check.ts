@@ -1,5 +1,6 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { ContractPage, Description, FeaturePage, PartPage, Problem } from "@maket/contracts";
+import { checkSteps } from "./steps.ts";
 import { partChain } from "./tree.ts";
 
 const featurePath = (f: FeaturePage): string =>
@@ -36,6 +37,13 @@ const checkFeatures = (d: Description): Problem[] => {
   ];
 };
 
+/** The first repository that a part names, and each other one at the part that names it. */
+const checkRepositories = (d: Description): Problem[] => {
+  const named = d.parts.flatMap((p) => (p.repo === undefined ? [] : [{ repo: p.repo, where: partPath(d, p) }]));
+  return named.filter((n) => n.repo !== named[0]!.repo)
+    .map((n) => ({ where: n.where, what: `Maket works with one repository, but the parts name two: ${named[0]!.repo}, ${n.repo}` }));
+};
+
 const checkParts = (d: Description): Problem[] => {
   const parts = new Set(d.parts.map((p) => p.id));
   return [
@@ -47,6 +55,7 @@ const checkParts = (d: Description): Problem[] => {
     ...d.parts.flatMap((p) => p.uses
       .filter((u) => !parts.has(u))
       .map((u) => ({ where: partPath(d, p), what: `The part ${p.id} uses ${u}, which does not exist` }))),
+    ...checkRepositories(d),
   ];
 };
 
@@ -78,5 +87,19 @@ const checkContracts = (d: Description): Problem[] => {
   ]);
 };
 
-/** Finds names that lead nowhere, ids used twice, and examples that do not match their schema. */
-export const checkDescription = (d: Description): Problem[] => [...checkFeatures(d), ...checkParts(d), ...checkContracts(d)];
+const checkDecisions = (d: Description): Problem[] => {
+  const ids = new Set([...d.parts, ...d.contracts, ...d.features].map((page) => page.id));
+  return d.decisions.flatMap((x) => (x.about ?? [])
+    .filter((id) => !ids.has(id))
+    .map((id) => ({ where: `decisions/${x.id}.md`, what: `The decision ${x.id} is about ${id}, which is no part, contract or feature` })));
+};
+
+const checkDiagrams = (d: Description): Problem[] => {
+  const parts = d.parts.map((p) => p.id);
+  return [...d.features.map((f) => ({ ...f, where: featurePath(f) })), ...d.contracts.map((c) => ({ ...c, where: `contracts/${c.id}/contract.md` }))]
+    .flatMap(({ steps, where }) => (steps === undefined ? [] : checkSteps(steps, parts).map((reason) => ({ where, what: `The steps can't be drawn: ${reason}` }))));
+};
+
+/** Finds names that lead nowhere, ids used twice, examples that do not match their schema, and steps that can't be drawn. */
+export const checkDescription = (d: Description): Problem[] =>
+  [...checkFeatures(d), ...checkParts(d), ...checkContracts(d), ...checkDecisions(d), ...checkDiagrams(d)];

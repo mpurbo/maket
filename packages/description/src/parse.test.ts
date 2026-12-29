@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { DescriptionSchema } from "@maket/contracts";
 import type { Description, Files } from "@maket/contracts";
 import { parseDescription } from "@maket/description";
 import { notesFiles } from "./fixture.ts";
@@ -68,7 +69,69 @@ test("a page that must exist and does not is reported", () => {
 
 test("a page in a place where no page is expected is reported, and other files are left alone", () => {
   assert.deepEqual(problemsOf({ ...notesFiles, "parts/service.md": "---\ntitle: S\n---\n" }).map(([where]) => where), ["parts/service.md"]);
-  assert.deepEqual(problemsOf({ ...notesFiles, "words.yaml": "a: b", "guide/start.md": "Start" }), []);
+  assert.deepEqual(problemsOf({ ...notesFiles, "notes.txt": "a: b", "guide/start.md": "Start" }), []);
+});
+
+const withHeader = (path: string, more: string): Files => ({ [path]: notesFiles[path]!.replace(/\n---\n/, `\n${more}\n---\n`) });
+
+test("the new fields are read, and a description without them is the same as before", () => {
+  const d = parsed({
+    ...notesFiles,
+    ...withHeader("features/notes/add.md", `steps:
+  diagram: sequence
+  outside: [You]
+  list:
+    - { id: send, from: You, to: cli, text: "You run the command." }
+    - { id: again, back: send, text: "It starts again." }`),
+    ...withHeader("contracts/notes-api/contract.md", `steps:
+  diagram: flow
+  list:
+    - { id: ask, text: "Is the text empty?", yes: bad, no: done }
+    - { id: done, text: "The note is saved.", end: complete }
+    - { id: bad, text: "Nothing is saved.", end: failed }`),
+    ...withHeader("parts/cli/part.md", "repo: notes"),
+    "decisions/memory.md": "---\ntitle: Notes in memory\nabout: [service]\n---\nIt is simple.\n",
+    "words.yaml": `own:
+  - { word: note, means: "A short text that a person saved" }
+preferred:
+  - { write: temporary solution, instead_of: [stand-in, fake] }
+`,
+  });
+  assert.deepEqual(d.features.find((f) => f.id === "notes.add")!.steps, { diagram: "sequence", outside: ["You"], list: [
+    { id: "send", from: "You", to: "cli", text: "You run the command." }, { id: "again", back: "send", text: "It starts again." },
+  ] });
+  assert.deepEqual(d.contracts[0]!.steps, { diagram: "flow", list: [
+    { id: "ask", text: "Is the text empty?", yes: "bad", no: "done" }, { id: "done", text: "The note is saved.", end: "complete" }, { id: "bad", text: "Nothing is saved.", end: "failed" },
+  ] });
+  assert.equal(d.parts.find((p) => p.id === "cli")!.repo, "notes");
+  assert.deepEqual(d.decisions[0]!.about, ["service"]);
+  assert.deepEqual(d.words, { own: [{ word: "note", means: "A short text that a person saved" }], preferred: [{ write: "temporary solution", insteadOf: ["stand-in", "fake"] }] });
+  assert.deepEqual(DescriptionSchema.parse(d), d);
+
+  const before = parsed(notesFiles);
+  assert.deepEqual(before.words, { own: [], preferred: [] });
+  for (const page of [...before.features, ...before.parts, ...before.contracts, ...before.decisions]) {
+    for (const key of ["steps", "repo", "about"]) assert.ok(!(key in page), `${page.id} has the key ${key}`);
+  }
+});
+
+test("names under outside may be left out", () => {
+  const steps = `steps:\n  diagram: sequence\n  list:\n    - { id: a, from: cli, to: service, text: "It sends." }`;
+  assert.deepEqual(parsed({ ...notesFiles, ...withHeader("features/notes/add.md", steps) }).features.find((f) => f.id === "notes.add")!.steps,
+    { diagram: "sequence", outside: [], list: [{ id: "a", from: "cli", to: "service", text: "It sends." }] });
+});
+
+test("a words.yaml that is not valid names the file and the field", () => {
+  for (const [text, what] of [
+    ["own:\n  - { word: note }\n", "The field own.0.means is missing"],
+    ["preferred:\n  - { write: note, insteadOf: [memo] }\n", "The file has a field that Maket does not know: preferred.0.insteadOf"],
+    ["just text", "The file must hold fields, such as own and preferred"],
+    ["own: [\n", "The YAML can't be read at line 2"],
+  ] as const) {
+    const problems = problemsOf({ ...notesFiles, "words.yaml": text });
+    assert.ok(problems.some(([where, w]) => where === "words.yaml" && w.startsWith(what)), JSON.stringify(problems));
+  }
+  assert.deepEqual(parsed({ ...notesFiles, "words.yaml": "# No words yet\n" }).words, { own: [], preferred: [] });
 });
 
 test("a part in the folder of another part is inside it", () => {

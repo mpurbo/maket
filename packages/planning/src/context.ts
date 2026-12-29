@@ -48,7 +48,9 @@ export const buildContext = (task: Task, d: Description, rules: Rule[]): string 
       ? pages.some((f) => f.contracts.includes(c.id))
       : (c.producer !== null && ids.includes(c.producer)) || c.consumers.some((id) => ids.includes(id)));
   const given = [...parts.map((p) => p.body), ...contracts.map((c) => c.body), ...rules.map((r) => r.text)].join("\n");
-  const decisions = d.decisions.filter((x) => given.includes(x.id));
+  // A decision about a feature also counts for its detail pages, and one about a part for the parts inside it.
+  const about = new Set([...ids, ...contracts.map((c) => c.id), ...pages.flatMap((f) => [f.id, f.parent])]);
+  const decisions = d.decisions.filter((x) => given.includes(x.id) || x.about?.some((id) => about.has(id)));
 
   return `${paragraphs(
     section("Task", `${task.title} (${task.id})`, "You may change only these paths:", list(task.paths)),
