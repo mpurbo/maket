@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock-ups for milestone 3 of Maket</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: #f7f6f2; --card: #ffffff; --sunk: #f1efe9; --ink: #1e293b; --quiet: #5b6676; --line: #d8d5cc; --edge: #7b8798;
+  --accent: #4338ca; --accent-ink: #ffffff; --accent-soft: #eef0ff;
+  --planned: #5b6676; --planned-bg: #ffffff; --planned-line: #a9b1bd;
+  --building: #92400e; --building-bg: #fef3c7; --building-line: #d97706;
+  --temporary: #6d28d9; --temporary-bg: #f3e8ff; --temporary-line: #7c3aed;
+  --complete: #065f46; --complete-bg: #d1fae5; --complete-line: #059669;
+  --new: #1d4ed8; --new-bg: #dbeafe; --new-line: #2563eb;
+  --bad: #b91c1c; --bad-bg: #fee2e2; --bad-line: #dc2626;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #14161b; --card: #1d2027; --sunk: #181a20; --ink: #e7e9ee; --quiet: #a2abb8; --line: #343843; --edge: #8a94a5;
+    --accent: #a5b4fc; --accent-ink: #14161b; --accent-soft: #262a45;
+    --planned: #a2abb8; --planned-bg: #1d2027; --planned-line: #596273;
+    --building: #fcd34d; --building-bg: #3a2c10; --building-line: #d97706;
+    --temporary: #d8b4fe; --temporary-bg: #2f2147; --temporary-line: #a78bfa;
+    --complete: #6ee7b7; --complete-bg: #10342a; --complete-line: #34d399;
+    --new: #93c5fd; --new-bg: #172b4d; --new-line: #60a5fa;
+    --bad: #fca5a5; --bad-bg: #3f1d1d; --bad-line: #f87171;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 1.75rem 1.25rem 5rem;
+  background: var(--ground);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+p, h1, h2, h3, h4, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+
+.product { color: var(--quiet); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
+h1 { font-size: 1.8rem; line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 .75rem; font-size: 1.15rem; overflow-wrap: anywhere; }
+h2 .count { color: var(--quiet); font-weight: 400; }
+h4 { margin: 0 0 .15rem; color: var(--quiet); font-size: .82rem; font-weight: 600; }
+.purpose { color: var(--quiet); white-space: pre-wrap; }
+.simulated { margin-top: .5rem; color: var(--quiet); font-size: .88rem; }
+.quiet { color: var(--quiet); }
+.words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sub { margin: -.5rem 0 .75rem; color: var(--quiet); }
+.notice { margin-bottom: .9rem; padding: .7rem 1rem; border-left: 4px solid var(--accent); border-radius: .2rem; background: var(--accent-soft); overflow-wrap: anywhere; }
+.problem { margin-top: .9rem; padding: .7rem 1rem; border-left: 4px solid var(--bad-line); border-radius: .2rem; background: var(--bad-bg); color: var(--bad); white-space: pre-wrap; }
+header .notice { margin: .9rem 0 0; }
+.wait { margin: .5rem 0 .7rem; }
+#changes-note { margin: 0 0 .5rem; }
+footer { margin-top: 3rem; }
+footer .quiet { margin: .5rem 0 0; font-size: .875rem; }
+
+.card { padding: 1rem 1.15rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); }
+.card + .card { margin-top: .9rem; }
+.kind { color: var(--quiet); font-size: .82rem; font-weight: 600; }
+
+details { margin-top: .3rem; }
+summary { width: fit-content; color: var(--accent); font-size: .9rem; cursor: pointer; }
+pre { margin: .5rem 0 0; padding: .75rem; border-radius: .35rem; background: var(--sunk); font: .88rem/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.output { font: .8rem/1.5 ui-monospace, Menlo, monospace; }
+
+/* Request */
+#request { margin-top: 1.25rem; }
+#request h2 { margin: .1rem 0 0; }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); margin: 1.1rem 0 .9rem; }
+.steps li { position: relative; padding-top: 1.55rem; color: var(--quiet); font-size: .9rem; text-align: center; }
+.steps li::before { content: ""; position: absolute; top: .15rem; left: calc(50% - .5rem); z-index: 1; width: 1rem; height: 1rem; border: 2px solid var(--planned-line); border-radius: 50%; background: var(--card); }
+.steps li + li::after { content: ""; position: absolute; top: calc(.65rem - 1px); left: calc(-50% + .5rem); width: calc(100% - 1rem); height: 2px; background: var(--line); }
+.steps li.past { color: var(--ink); }
+.steps li.past::before { border-color: var(--complete-line); background: var(--complete-line); }
+.steps li.past + li::after { background: var(--complete-line); }
+.steps li.now { color: var(--ink); font-weight: 650; }
+.steps li.now::before { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.steps li.now.you::before { border-color: var(--building-line); background: var(--building-line); box-shadow: 0 0 0 4px var(--building-bg); }
+.steps li.stopped { color: var(--bad); font-weight: 650; }
+.steps li.stopped::before { border-color: var(--bad-line); background: var(--bad-line); }
+.steps li.left-out::before { border-style: dashed; }
+.steps .small { display: block; font-size: .78rem; font-weight: 400; }
+.now-line { font-weight: 600; }
+.now-more { color: var(--quiet); overflow-wrap: anywhere; }
+.bar { height: .45rem; margin: .6rem 0 .3rem; border-radius: 1rem; background: var(--sunk); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--complete-line); transition: width .4s; }
+.tasks { margin: .2rem 0; }
+.sent { margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.sent ul + ul { margin-top: .4rem; }
+.sent li { display: flex; flex-wrap: wrap; gap: 0 .5rem; }
+
+/* Decisions */
+.question h3, .approval h3 { margin: .1rem 0 .6rem; font-size: 1.1rem; }
+.question h3 + p { margin: -.4rem 0 .6rem; }
+.option { display: grid; grid-template-columns: auto 1fr; gap: 0 .65rem; align-items: start; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .4rem; cursor: pointer; }
+.option + .option { margin-top: .45rem; }
+.option:hover { border-color: var(--accent); }
+.option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.option input { width: 1.05rem; height: 1.05rem; margin: .25rem 0 0; accent-color: var(--accent); }
+.option .name { font-weight: 600; }
+.option .effect { grid-column: 2; color: var(--quiet); }
+.tag { margin-left: .4rem; padding: .05rem .45rem; border-radius: 1rem; background: var(--sunk); color: var(--quiet); font-size: .78rem; font-weight: 600; }
+.approval { border-width: 2px; border-color: var(--new-line); }
+.approval .counts { margin: -.4rem 0 .5rem; color: var(--quiet); }
+.more { margin-top: .9rem; }
+.act { margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .75rem 1.5rem; }
+.choice p, .act > p { margin-top: .4rem; color: var(--quiet); font-size: .92rem; }
+.button { min-width: 9.5rem; padding: .55rem 1.1rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.button:hover { border-color: var(--accent); }
+.button:focus-visible, .part:focus-visible, summary:focus-visible, textarea:focus-visible, input:focus-visible, code:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.button.main { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.button:disabled { opacity: .45; cursor: default; }
+label.field { display: block; margin-bottom: .35rem; font-weight: 600; }
+input[type="number"] { width: 9rem; padding: .5rem .7rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; }
+textarea { width: 100%; min-height: 5.5rem; padding: .6rem .7rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
+.command { display: flex; gap: .6rem; align-items: center; margin-top: .5rem; }
+.command code { flex: 1; min-width: 0; padding: .5rem .7rem; border-radius: .35rem; background: var(--sunk); font: .84rem/1.4 ui-monospace, Menlo, monospace; overflow-x: auto; white-space: pre; }
+.command .button { min-width: 0; padding: .35rem .8rem; }
+
+/* Diagram */
+.scroll { margin: 0 -.5rem; padding: .25rem; overflow-x: auto; }
+.diagram { position: relative; margin: 0 auto; }
+.diagram svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.diagram g { transition: opacity .15s; }
+.diagram .line { fill: none; stroke: var(--edge); stroke-width: 1.75; }
+.diagram .head { fill: var(--edge); }
+.diagram .line.new { stroke: var(--new-line); }
+.diagram .head.new { fill: var(--new-line); }
+.diagram .line.removed { stroke: var(--bad-line); stroke-dasharray: 5 4; }
+.diagram .head.removed { fill: var(--bad-line); }
+.diagram .lit .line { stroke: var(--accent); stroke-width: 3; }
+.diagram .lit .head { fill: var(--accent); }
+.diagram .dim { opacity: .18; }
+
+.part { position: absolute; display: block; padding: 0; border: 1.5px solid var(--planned-line); border-radius: .5rem; background: var(--planned-bg); color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: opacity .15s; }
+.part:hover { box-shadow: 0 0 0 3px var(--accent-soft); }
+.part[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
+.part .top { display: block; height: 58px; padding: 9px 12px 0; }
+.part .title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part .top .title { font-size: .93rem; font-weight: 650; line-height: 1.3; }
+.part .status { display: block; overflow: hidden; font-size: .8rem; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.part .contract { display: flex; align-items: center; justify-content: space-between; gap: .4rem; height: 26px; padding: 0 12px; border-top: 1px solid var(--planned-line); background: var(--card); font-size: .82rem; }
+.part .contract em { flex: none; color: var(--new); font-size: .74rem; font-style: normal; font-weight: 650; }
+.part.external { border-style: dashed; background: transparent; }
+.part.planned .status { color: var(--planned); }
+.part.building { border-color: var(--building-line); background: var(--building-bg); }
+.part.building .status { color: var(--building); }
+.part.temporary { border-color: var(--temporary-line); background: var(--temporary-bg); }
+.part.temporary .status { color: var(--temporary); }
+.part.complete { border-color: var(--complete-line); background: var(--complete-bg); }
+.part.complete .status { color: var(--complete); }
+.part.no-record { border-style: dotted; background: var(--sunk); }
+.part.no-record .status { color: var(--planned); }
+.part.new { border-color: var(--new-line); background: var(--new-bg); }
+.part.new .status { color: var(--new); font-weight: 650; }
+.part.removed { border-color: var(--bad-line); background: var(--bad-bg); }
+.part.removed .status { color: var(--bad); font-weight: 650; }
+.part .contract.new { background: var(--new-bg); }
+.part .contract.removed { background: var(--bad-bg); }
+.part .contract.removed em { color: var(--bad); }
+
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; margin-top: .7rem; color: var(--quiet); font-size: .85rem; }
+.legend span { display: inline-flex; gap: .4rem; align-items: center; }
+.legend i { flex: none; width: .85rem; height: .85rem; border: 1.5px solid; border-radius: .2rem; }
+.legend .planned { border-color: var(--planned-line); background: var(--planned-bg); }
+.legend .building { border-color: var(--building-line); background: var(--building-bg); }
+.legend .temporary { border-color: var(--temporary-line); background: var(--temporary-bg); }
+.legend .complete { border-color: var(--complete-line); background: var(--complete-bg); }
+.legend .no-record { border-color: var(--planned-line); border-style: dotted; background: var(--sunk); }
+.legend .new { border-color: var(--new-line); background: var(--new-bg); }
+.legend .removed { border-color: var(--bad-line); background: var(--bad-bg); }
+
+.detail { margin-top: .8rem; padding: .8rem 1rem; border-radius: .4rem; background: var(--sunk); overflow-wrap: anywhere; }
+.detail h3 { font-size: 1rem; }
+.detail .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem 2rem; margin-top: .6rem; }
+.detail li { display: flex; justify-content: space-between; gap: 1rem; padding: .12rem 0; }
+.st { font-size: .9rem; font-weight: 600; white-space: nowrap; }
+.st.planned, .st.no-record { color: var(--planned); font-weight: 400; }
+.st.building { color: var(--building); }
+.st.temporary { color: var(--temporary); }
+.st.complete { color: var(--complete); }
+.st.new { color: var(--new); }
+.st.removed { color: var(--bad); }
+
+/* Failed tasks and temporary solutions */
+.failed { border-left: 4px solid var(--bad-line); }
+.temp { border-left: 4px solid var(--temporary-line); }
+.failed h3, .temp h3 { font-size: 1.02rem; }
+.after { margin-top: .75rem; }
+.temp dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin-top: .4rem; }
+.temp dt { color: var(--quiet); }
+
+@media (max-width: 40rem) {
+  .steps li { font-size: .74rem; }
+  .choices { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- New in milestone 3. Everything above is the stylesheet of the Build Dashboard, unchanged. ---- */
+a { color: var(--accent); text-underline-offset: .15em; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: .15rem; }
+code.in { padding: .05rem .3rem; border-radius: .25rem; background: var(--sunk); font: .88em ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.back { display: inline-block; margin: .5rem 0 1rem; font-size: .95rem; }
+.titled { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: baseline; }
+.chip { padding: .1rem .6rem; border: 1px solid; border-radius: 1rem; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+.chip.temporary { border-color: var(--temporary-line); background: var(--temporary-bg); color: var(--temporary); }
+.chip.complete { border-color: var(--complete-line); background: var(--complete-bg); color: var(--complete); }
+.chip.new { border-color: var(--new-line); background: var(--new-bg); color: var(--new); }
+.lead { max-width: 46rem; }
+.reading { max-width: 46rem; }
+.reading p + p { margin-top: .6rem; }
+.explain { max-width: 56rem; margin-top: .35rem; color: var(--quiet); font-size: .92rem; }
+.source { margin-top: 2.5rem; color: var(--quiet); font-size: .875rem; }
+
+.numbered { counter-reset: n; }
+.numbered li { position: relative; padding: .3rem 0 .3rem 2.4rem; counter-increment: n; }
+.numbered li::before { content: counter(n); position: absolute; left: 0; top: .3rem; width: 1.6rem; height: 1.6rem; border: 1.5px solid var(--planned-line); border-radius: 50%; font-size: .85rem; font-weight: 600; line-height: 1.45rem; text-align: center; }
+
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) 13rem 9.5rem; gap: .2rem 1.5rem; padding: .65rem 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows li:first-child { padding-top: 0; }
+.rows li:last-child { padding-bottom: 0; }
+.rows.wide li { grid-template-columns: minmax(0, 1fr) 19rem 17rem; }
+.rows .old { grid-column: 1; color: var(--quiet); font-size: .92rem; }
+
+.exchange { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem 1.5rem; }
+.exchange h3 { grid-column: 1 / -1; font-size: 1.02rem; }
+.exchange pre { margin: .2rem 0 0; }
+
+/* Sequence: the text of each step stands beside its arrow, so it is never cut and never crosses a line */
+.sequence { display: grid; min-width: max-content; }
+.sequence .lane-heads { display: grid; align-items: end; padding-bottom: .5rem; }
+.sequence .lane-heads span { margin: 0 .25rem; padding: .3rem .2rem; border: 1.5px solid var(--planned-line); border-radius: .4rem; background: var(--planned-bg); font-size: .82rem; font-weight: 650; line-height: 1.25; text-align: center; }
+.sequence .lane-heads span.outside { border-style: dashed; }
+.sequence .say { display: grid; grid-template-columns: 1.9rem 1fr; gap: 0 .3rem; align-items: center; max-width: 27rem; padding: .5rem 1rem .5rem .6rem; border-top: 1px solid var(--line); }
+.sequence .say b { color: var(--quiet); font-weight: 600; text-align: right; padding-right: .5rem; }
+.sequence .say .old { display: block; color: var(--quiet); font-size: .88rem; }
+.sequence .lanes { position: relative; min-height: 2.6rem; border-top: 1px solid var(--line); }
+.sequence .life { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px dashed var(--planned-line); }
+.sequence .arrow { position: absolute; top: calc(50% - 1px); height: 2px; background: var(--edge); }
+.sequence .arrow::after { content: ""; position: absolute; top: -5px; border: 6px solid transparent; }
+.sequence .arrow.right::after { right: -1px; border-left: 10px solid var(--edge); border-right: 0; }
+.sequence .arrow.left::after { left: -1px; border-right: 10px solid var(--edge); border-left: 0; }
+.sequence .new { background: var(--new-bg); }
+.sequence .new .arrow { background: var(--new-line); }
+.sequence .new .arrow.right::after { border-left-color: var(--new-line); }
+.sequence .new .arrow.left::after { border-right-color: var(--new-line); }
+.sequence .say em { margin-right: .5rem; color: var(--new); font-size: .82rem; font-style: normal; font-weight: 650; }
+.sequence .again { color: var(--building); }
+.sequence .again.say { padding-left: 2.8rem; display: block; }
+.sequence .loop { position: relative; border: 2px solid var(--building-line); border-left: 0; border-radius: 0 .5rem .5rem 0; }
+.sequence .loop::before { content: ""; position: absolute; left: -1px; top: -7px; border: 6px solid transparent; border-right: 10px solid var(--building-line); border-left: 0; }
+
+/* Flow */
+.flow { position: relative; }
+.flow svg { position: absolute; inset: 0; overflow: visible; }
+.flow .box { position: absolute; display: grid; align-content: center; padding: .3rem .8rem; border: 1.5px solid var(--planned-line); border-radius: .5rem; background: var(--planned-bg); font-size: .92rem; line-height: 1.35; }
+.flow .box.asks { border-color: var(--accent); border-radius: 2rem; background: var(--accent-soft); text-align: center; }
+.flow .box.good { border-color: var(--complete-line); background: var(--complete-bg); font-weight: 600; text-align: center; }
+.flow .box.bad { border-color: var(--bad-line); background: var(--bad-bg); font-weight: 600; text-align: center; }
+.flow path.line { fill: none; stroke: var(--edge); stroke-width: 1.75; }
+.flow path.head { fill: var(--edge); }
+.flow .label { position: absolute; padding: 0 .3rem; background: var(--card); font-size: .85rem; font-weight: 600; }
+
+/* Changed pages in a proposal */
+.page-change { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.page-change h4 { margin: 0; color: var(--ink); font-size: 1.05rem; }
+.page-change .rows li { grid-template-columns: 5rem minmax(0, 1fr); }
+.page-change .rows .old { grid-column: 2; }
+
+.label-line { margin: 1rem 0 .3rem; color: var(--quiet); font-size: .88rem; font-weight: 600; }
+.page-change .rows { margin-top: .3rem; }
+.pages li { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 0 1.25rem; padding: .15rem 0; }
+
+/* Conversation */
+.talk > li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .2rem 1.25rem; padding: 1rem 0; }
+.talk > li + li { border-top: 1px solid var(--line); }
+.talk .who { font-weight: 650; }
+.talk .who span { display: block; color: var(--quiet); font-size: .85rem; font-weight: 400; }
+.talk .what { max-width: 46rem; }
+.talk .what > p + p, .talk .what > ul { margin-top: .4rem; }
+.talk .mine { padding: .6rem .9rem; border-radius: .4rem; background: var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.talk .plain li { padding: .1rem 0 .1rem 1.1rem; position: relative; }
+.talk .plain li::before { content: ""; position: absolute; left: .2rem; top: .75rem; width: .35rem; height: .35rem; border-radius: 50%; background: var(--planned-line); }
+.coverage li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) minmax(0, 1.1fr); gap: 0 1.25rem; padding: .6rem 0; }
+.coverage li + li { border-top: 1px solid var(--line); }
+.coverage .n { color: var(--quiet); font-weight: 600; }
+.coverage h4 { margin-top: 1rem; color: var(--ink); font-size: .95rem; }
+.choices.three { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+
+/* Mock-up controls, not part of the product */
+.strip { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; margin: -1.75rem -1.25rem 1.75rem; padding: .7rem 1.25rem; border-bottom: 2px dashed var(--planned-line); background: var(--sunk); font-size: .88rem; }
+.strip div { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.strip a { padding: .2rem .65rem; border: 1px solid var(--planned-line); border-radius: 1rem; background: var(--card); color: var(--ink); text-decoration: none; }
+.strip a[aria-current] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+
+@media (max-width: 48rem) {
+  .rows li, .rows.wide li, .exchange, .talk > li, .coverage li { grid-template-columns: minmax(0, 1fr); }
+  .page-change .rows li, .page-change .rows .old { grid-template-columns: minmax(0, 1fr); grid-column: 1; }
+}
+</style>
+</head>
+<body>
+<nav class="strip" id="strip" aria-label="Mock-up controls"></nav>
+<div id="page"></div>
+<script>
+"use strict";
+// ---------------------------------------------------------------- content
+// The project "Notes" is the example of the repository, after a complete run with the answer "In memory".
+const NOTES = {
+  title: "Notes",
+  purpose: "Save short notes and list them from the terminal.",
+  boxes: [
+    { id: "cli", title: "Command line tool", words: "Complete", kind: "complete", x: 0, y: 42, h: 58, rows: [] },
+    { id: "service", title: "Notes service", words: "Temporary solution", kind: "temporary", x: 246, y: 0, h: 84, rows: [{ title: "Notes API", to: "#contract" }] },
+  ],
+};
+const [TEMPORARY, COMPLETE] = [{ status: "Temporary solution", kind: "temporary" }, { status: "Complete", kind: "complete" }];
+const FEATURES = {
+  "feature": {
+    title: "Add a note", ...TEMPORARY, file: "notes/add.md",
+    text: "A person saves a short note from the terminal.",
+    steps: [
+      "A person runs `notes add \"Buy milk\"`.",
+      "The command line tool sends the text to the notes service.",
+      "The notes service saves the note, and answers with its id.",
+      "The command line tool prints the id.",
+    ],
+    behaviours: [
+      { text: "If the text is not empty, the service saves the note and answers 201 with its id.", part: "part", ...TEMPORARY },
+      { text: "If the text is empty, the service answers 400 and saves nothing.", part: "part", ...COMPLETE },
+      { text: "`notes add <text>` sends the text to the service and prints the new id.", part: "part-cli", ...COMPLETE },
+      { text: "A note added from the terminal appears in the list.", part: null, ...COMPLETE },
+    ],
+  },
+  "feature-list": {
+    title: "List all notes", ...TEMPORARY, file: "notes/list.md",
+    text: "A person sees all saved notes in the terminal.",
+    steps: [
+      "A person runs `notes list`.",
+      "The command line tool asks the notes service for all notes.",
+      "The notes service answers with all notes, oldest first.",
+      "The command line tool prints one note per line.",
+    ],
+    behaviours: [
+      { text: "The service answers 200 with all notes, oldest first.", part: "part", ...TEMPORARY },
+      { text: "`notes list` prints one note per line.", part: "part-cli", ...COMPLETE },
+    ],
+  },
+};
+const PARTS = {
+  "part": { title: "Notes service", ...TEMPORARY, folder: "service", text: "Keeps the notes and answers requests over HTTP." },
+  "part-cli": { title: "Command line tool", ...COMPLETE, folder: "cli", text: "Reads the arguments, sends a request to the service and prints the answer." },
+};
+const EXAMPLES = [
+  { title: "A note is saved", ask: 'POST /notes\n\n{ "text": "Buy milk" }', answer: '201\n\n{ "id": "1" }' },
+  { title: "The text is empty", ask: 'POST /notes\n\n{ "text": "" }', answer: '400\n\n{ "error": "The text is empty." }' },
+  { title: "All notes are listed", ask: "GET /notes", answer: '200\n\n[\n  { "id": "1", "text": "Buy milk" },\n  { "id": "2", "text": "Call Ana" }\n]' },
+];
+const SCHEMA = "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"request\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"method\": {\n          \"enum\": [\n            \"GET\",\n            \"POST\"\n          ]\n        },\n        \"path\": {\n          \"const\": \"/notes\"\n        },\n        \"body\": {\n          \"anyOf\": [\n            {\n              \"type\": \"null\"\n            },\n            {\n              \"type\": \"object\",\n              \"properties\": {\n                \"text\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"required\": [\n                \"text\"\n              ],\n              \"additionalProperties\": false\n            }\n          ]\n        }\n      },\n      \"required\": [\n        \"method\",\n        \"path\",\n        \"body\"\n      ],\n      \"additionalProperties\": false\n    },\n    \"response\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"status\": {\n          \"enum\": [\n            200,\n            201,\n            400\n          ]\n        },\n        \"body\": {\n          \"anyOf\": [\n            {\n              \"type\": \"object\",\n              \"properties\": {\n                \"id\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"required\": [\n                \"id\"\n              ],\n              \"additionalProperties\": false\n            },\n            {\n              \"type\": \"object\",\n              \"properties\": {\n                \"error\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"required\": [\n                \"error\"\n              ],\n              \"additionalProperties\": false\n            },\n            {\n              \"type\": \"array\",\n              \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                  \"id\": {\n                    \"type\": \"string\"\n                  },\n                  \"text\": {\n                    \"type\": \"string\"\n                  }\n                },\n                \"required\": [\n                  \"id\",\n                  \"text\"\n                ],\n                \"additionalProperties\": false\n              }\n            }\n          ]\n        }\n      },\n      \"required\": [\n        \"status\",\n        \"body\"\n      ],\n      \"additionalProperties\": false\n    }\n  },\n  \"required\": [\n    \"request\",\n    \"response\"\n  ],\n  \"additionalProperties\": false\n}";
+
+// Maket's own feature "Get a proposal". The steps are those of the code today. The change is the reader check of milestone 3a.
+const LANES = [
+  { title: "You", isOutside: true }, { title: "Build Dashboard" }, { title: "Server" }, { title: "Runner" }, { title: "Description" }, { title: "Agent", isOutside: true },
+];
+const BEFORE = [
+  { from: "You", to: "Server", text: "You send the request, with the command `request`." },
+  { from: "Server", to: "Runner", text: "The server gives the request to the runner." },
+  { from: "Runner", to: "Agent", text: "The runner starts an agent with the request and the pages of the description." },
+  { from: "Agent", to: "Runner", text: "The agent returns new and changed pages, and questions for you." },
+  { from: "Runner", to: "Description", text: "The runner asks the module Description to check the pages." },
+  { from: "Description", to: "Runner", text: "Description returns the problems in the pages, and what changes in the structure." },
+  { again: 3, text: "If the pages have problems, a new agent starts at step 3. After three failed attempts, the request stops." },
+  { from: "Runner", to: "Server", text: "The runner reports that the proposal is ready." },
+  { from: "Server", to: "Build Dashboard", text: "The server sends the proposal and its questions." },
+  { from: "Build Dashboard", to: "You", text: "The Build Dashboard shows you the questions, the diagram and the changed pages." },
+];
+const AFTER = [
+  ...BEFORE.slice(0, 7),
+  { mark: "New", from: "Runner", to: "Agent", text: "The runner starts another agent, which sees only the changed pages, and asks it fixed questions about them." },
+  { mark: "New", from: "Agent", to: "Runner", text: "The agent returns its answers, and says what is not clear." },
+  { mark: "New", again: 3, text: "If something is not clear, a new agent starts at step 3. This happens once." },
+  { ...BEFORE[7], mark: "Changed", text: "The runner reports that the proposal is ready, and what is still not clear.", old: BEFORE[7].text },
+  ...BEFORE.slice(8),
+];
+
+// Maket's own feature "Build a task".
+const FLOW = {
+  boxes: [
+    { id: "write", col: 0, row: 0, text: "An agent writes tests and code for the task." },
+    { id: "run", col: 0, row: 1, text: "Maket runs the tests without the new code, and with it." },
+    { id: "proven", col: 0, row: 2, asks: true, text: "Do the new tests fail without the code, and do all tests pass with it?" },
+    { id: "risk", col: 0, row: 3, asks: true, text: "Does the task touch a risk area, such as code that deletes files?" },
+    { id: "review", col: 0, row: 4, text: "Two other agents review the code." },
+    { id: "both", col: 0, row: 5, asks: true, text: "Do both approve?" },
+    { id: "merge", col: 0, row: 6, text: "Maket adds the task to the branch of the request, and tests every part." },
+    { id: "green", col: 0, row: 7, asks: true, text: "Do all tests pass?" },
+    { id: "done", col: 0, row: 8, end: "good", text: "The task is complete." },
+    { id: "third", col: 1, row: 5, asks: true, text: "Was this the third attempt?" },
+    { id: "failed", col: 1, row: 7, end: "bad", text: "The task has failed. Maket does not try it again." },
+  ],
+};
+
+// The conversation about the request of the example, with a source document of 10 requirements.
+const COVERED = [
+  [1, "A person can add a note from the terminal.", "Add a note, behaviour 3"],
+  [2, "Each note gets an id, which is printed.", "Add a note, behaviours 1 and 3"],
+  [3, "A note without text is refused.", "Add a note, behaviour 2"],
+  [4, "The list shows the oldest note first.", "List all notes, behaviour 1"],
+  [5, "The list has one line for each note.", "List all notes, behaviour 2"],
+  [6, "The tool reads notes only through the service.", "A rule for the whole system"],
+];
+const NOT_COVERED = [
+  ["Later", [
+    [7, "Notes are still there after a restart of the service.", "You chose “In memory”. The notes are lost when the service stops. This is a temporary solution."],
+    [8, "Two people can share a list of notes.", "This needs accounts for people. The request is about one person."],
+  ]],
+  ["Left out", [[9, "The notes can be read on a phone.", "The request asks for a tool in the terminal."]]],
+  ["Not a requirement", [[10, "Until now, the team wrote its notes on paper.", "This is background. It asks for nothing."]]],
+];
+
+// ---------------------------------------------------------------- nodes, as in app.js
+const h = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (value === null || value === undefined || value === false) continue;
+    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (name === "style") Object.assign(node.style, value);
+    else if (["checked", "disabled", "value"].includes(name)) node[name] = value;
+    else node.setAttribute(name, value === true ? "" : value);
+  }
+  node.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+};
+const svg = (tag, props) => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(props)) node.setAttribute(name, value);
+  return node;
+};
+/** Text in which `words between these marks` look like code. */
+const rich = (text) => text.split("`").map((piece, i) => (i % 2 === 0 ? piece : h("code", { class: "in" }, piece)));
+const button = (label, onclick, props = {}) => h("button", { class: "button", type: "button", onclick, ...props }, label);
+const link = (to, ...text) => h("a", { href: to }, text);
+const onDemand = (summary, ...content) => h("details", {}, h("summary", {}, summary), content);
+const heading = (text, count) => h("h2", {}, text, count === undefined ? null : h("span", { class: "count" }, ` (${count})`));
+
+// ---------------------------------------------------------------- diagrams
+/** The diagram of milestone 1b, with the positions that its layout gives. A contract leads to its page. */
+const structure = (boxes, mark = null) => {
+  const kind = mark === null ? "" : " new";
+  const picture = svg("svg", { "width": 430, "height": 100, "aria-hidden": "true" });
+  picture.append(svg("path", { d: "M 184 71 C 210.5 71, 210.5 71, 237 71", class: `line${kind}` }), svg("path", { d: "M 245 71 l -9 -5 v 10 z", class: `head${kind}` }));
+  return h("div", { class: "scroll" }, h("div", { class: "diagram", style: { width: "430px", height: "100px" } }, picture,
+    boxes.map((b) => h("div", { class: `part ${b.kind}`, style: { left: `${b.x}px`, top: `${b.y}px`, width: "184px", height: `${b.h}px`, cursor: "default" } },
+      h("span", { class: "top" }, h("span", { class: "title" }, b.title), h("span", { class: "status" }, b.words)),
+      b.rows.map((r) => h("span", { class: `contract${kind}` }, h("span", { class: "title" }, r.to === undefined ? r.title : link(r.to, r.title)), mark === null ? null : h("em", {}, mark)))))));
+};
+
+const LANE = 112;
+const sequence = (lanes, steps) => {
+  const at = (title) => (lanes.findIndex((l) => l.title === title) + .5) * LANE;
+  const lives = () => lanes.map((l) => h("i", { class: "life", style: { left: `${at(l.title)}px` } }));
+  const loops = steps.flatMap((s, i) => (s.again === undefined ? [] : [{ to: i, again: s.again }]));
+  const numbers = steps.reduce((all, s) => [...all, s.again === undefined ? (all.findLast((n) => n !== null) ?? 0) + 1 : null], []);
+  const grid = h("div", { class: "sequence", role: "list", style: { gridTemplateColumns: `minmax(17rem, 27rem) ${lanes.length * LANE}px repeat(${loops.length}, 20px)` } });
+  grid.append(h("div", { class: "lane-heads", style: { gridColumn: "2", gridRow: "1", gridTemplateColumns: `repeat(${lanes.length}, 1fr)` } },
+    lanes.map((l) => h("span", { class: l.isOutside ? "outside" : "" }, l.title))));
+  steps.forEach((s, i) => {
+    const row = String(i + 2);
+    const kind = `${s.mark === undefined ? "" : " new"}${s.again === undefined ? "" : " again"}`;
+    grid.append(h("div", { class: `say${kind}`, role: "listitem", style: { gridColumn: "1", gridRow: row } },
+      s.again === undefined ? h("b", {}, String(numbers[i])) : null,
+      h("span", {}, s.mark === undefined ? null : h("em", {}, s.mark), rich(s.text), s.old === undefined ? null : h("span", { class: "old" }, "Before: ", rich(s.old)))));
+    const cells = [lives()];
+    if (s.again === undefined) {
+      const [a, b] = [at(s.from), at(s.to)];
+      cells.push(h("i", { class: `arrow ${b > a ? "right" : "left"}`, style: { left: `${Math.min(a, b)}px`, width: `${Math.abs(b - a)}px` } }));
+    }
+    grid.append(h("div", { "class": `lanes${kind}`, "aria-hidden": "true", "style": { gridColumn: "2", gridRow: row } }, cells));
+  });
+  loops.forEach(({ to, again }, n) => {
+    const from = numbers.indexOf(again);
+    grid.append(h("i", { class: "loop", style: { gridColumn: `3 / ${4 + n}`, gridRow: `${from + 2} / ${to + 3}`, margin: `${loops.length - n === 1 && n > 0 ? 14 : 30}px 0 22px 0`, zIndex: String(9 - n) } }));
+  });
+  return [h("div", { class: "scroll" }, grid),
+    h("div", { class: "legend" }, h("span", {}, "Read it from top to bottom. An arrow goes from the one who acts to the one who receives."),
+      h("span", {}, h("i", { style: { borderStyle: "dashed", borderColor: "var(--planned-line)" } }), "Not built by this project"),
+      steps.some((s) => s.mark !== undefined) ? h("span", {}, h("i", { class: "new" }), "New or changed in this proposal") : null)];
+};
+
+const flow = ({ boxes }) => {
+  const [W, H, GAP, LEFT, SIDE] = [330, 58, 34, 44, 130];
+  const place = (id) => { const b = boxes.find((x) => x.id === id); const x = LEFT + b.col * (W + SIDE); const y = b.row * (H + GAP); return { x, y, r: x + W, b: y + H, cx: x + W / 2, cy: y + H / 2 }; };
+  const [width, height] = [LEFT + 2 * W + SIDE + 10, 9 * H + 8 * GAP];
+  const picture = svg("svg", { width, height, "aria-hidden": "true" });
+  const labels = [];
+  const line = (d, head, label, x, y) => {
+    picture.append(svg("path", { d, class: "line" }));
+    if (head !== null) { const [hx, hy, dir] = head; picture.append(svg("path", { class: "head", d: { down: `M ${hx} ${hy} l -5 -9 h 10 z`, right: `M ${hx} ${hy} l -9 -5 v 10 z`, left: `M ${hx} ${hy} l 9 -5 v 10 z` }[dir] })); }
+    if (label) labels.push(h("span", { class: "label", style: { left: `${x}px`, top: `${y}px` } }, label));
+  };
+  const down = (a, b, label) => { const [p, q] = [place(a), place(b)]; line(`M ${p.cx} ${p.b} V ${q.y - 8}`, [q.cx, q.y, "down"], label, p.cx + 6, p.b + 5); };
+  down("write", "run"); down("run", "proven"); down("proven", "risk", "Yes"); down("risk", "review", "Yes"); down("review", "both"); down("both", "merge", "Yes"); down("merge", "green"); down("green", "done", "Yes"); down("third", "failed", "Yes");
+  const [write, proven, risk, both, merge, green, third] = ["write", "proven", "risk", "both", "merge", "green", "third"].map(place);
+  const lane = both.r + SIDE / 2;
+  line(`M ${risk.x} ${risk.cy} H 14 V ${merge.cy} H ${merge.x - 8}`, [merge.x, merge.cy, "right"], "No", 16, risk.cy - 26);
+  line(`M ${proven.r} ${proven.cy} H ${lane} V ${third.cy}`, null, "No", proven.r + 8, proven.cy - 26);
+  line(`M ${green.r} ${green.cy} H ${lane} V ${third.cy}`, null, "No", green.r + 8, green.cy - 26);
+  line(`M ${both.r} ${both.cy} H ${third.x - 8}`, [third.x, third.cy, "right"], "No", both.r + 8, both.cy - 26);
+  line(`M ${third.cx} ${third.y} V ${write.cy} H ${write.r + 8}`, [write.r, write.cy, "left"], "No: a new agent tries again, with the reason", third.cx - 160, third.y - 44);
+  return h("div", { class: "scroll" }, h("div", { class: "flow", style: { width: `${width}px`, height: `${height}px` } }, picture,
+    boxes.map((b) => { const p = place(b.id); return h("div", { class: `box${b.asks ? " asks" : ""}${b.end ? ` ${b.end}` : ""}`, style: { left: `${p.x}px`, top: `${p.y}px`, width: `${W}px`, height: `${H}px` } }, b.text); }), labels));
+};
+
+// ---------------------------------------------------------------- pages
+const page = ({ back, kind, title, chip, text, explain }, ...content) => [
+  h("header", {}, h("p", { class: "product" }, "Maket Build Dashboard"),
+    link(back.to, back.text),
+    h("p", { class: "kind" }, kind),
+    h("div", { class: "titled" }, h("h1", {}, title), chip === undefined ? null : h("span", { class: `chip ${chip[1]}` }, chip[0])),
+    h("p", { class: "purpose lead" }, text),
+    explain === undefined ? null : h("p", { class: "explain" }, explain)),
+  h("main", {}, content)];
+const toNotes = { to: "#dashboard", text: "Back to Notes" };
+const source = (path) => h("p", { class: "source" }, "This page is the file ", h("code", { class: "in" }, path), " in your project.");
+const behaviourRows = (list) => h("ul", { class: "card rows" }, list.map((b) => h("li", {}, h("span", {}, rich(b.text)),
+  h("span", { class: "quiet" }, b.part === null ? "All parts together" : b.part in PARTS ? link(`#${b.part}`, PARTS[b.part].title) : b.part), h("span", { class: `st ${b.kind}` }, b.status))));
+const featureRows = () => h("ul", { class: "card rows wide" }, Object.entries(FEATURES).map(([id, f]) => h("li", {}, h("span", {}, link(`#${id}`, f.title)), h("span", {}, link("#part-cli", "Command line tool"), ", ", link("#part", "Notes service")), h("span", { class: `st ${f.kind}` }, f.status))));
+const contractRows = () => h("ul", { class: "card rows wide" }, h("li", {}, h("span", {}, link("#contract", "Notes API")), h("span", { class: "quiet" }, "Provided by ", link("#part", "Notes service")), h("span", { class: "quiet" }, "Used by ", link("#part-cli", "Command line tool"))));
+const behaviours = (list) => [heading("Behaviours", list.length), h("p", { class: "sub" }, "Tests prove each of these sentences."), behaviourRows(list)];
+
+const CONTRACT = "A contract is what one part offers to other parts, for example an API. The parts use each other only in this way.";
+
+const featurePage = (f) => page({ back: toNotes, kind: "Feature", title: f.title, chip: [f.status, f.kind], text: f.text },
+  heading("What happens"), h("ol", { class: "card numbered" }, f.steps.map((s) => h("li", {}, rich(s)))),
+  behaviours(f.behaviours),
+  heading("Temporary solutions", 1), temporary(),
+  heading("Contracts", 1), h("p", { class: "sub" }, CONTRACT), contractRows(),
+  source(`maket/description/features/${f.file}`));
+
+const partPage = (id, p) => {
+  const list = Object.entries(FEATURES).flatMap(([to, f]) => f.behaviours.filter((b) => b.part === id).map((b) => ({ ...b, to, feature: f.title })));
+  return page({ back: toNotes, kind: "Part", title: p.title, chip: [p.status, p.kind], text: p.text },
+    heading("What it does", list.length), h("p", { class: "sub" }, "The behaviours of all features that this part builds."),
+    h("ul", { class: "card rows" }, list.map((b) => h("li", {}, h("span", {}, rich(b.text)), h("span", {}, link(`#${b.to}`, b.feature)), h("span", { class: `st ${b.kind}` }, b.status)))),
+    heading("Contracts", 1), h("p", { class: "sub" }, CONTRACT), contractRows(),
+    heading("Code"), h("div", { class: "card" }, h("p", {}, "TypeScript on Node 22, in the folder ", h("code", { class: "in" }, p.folder), "."), h("p", { class: "quiet" }, "Its imports are checked. It has no modules.")),
+    source(`maket/description/parts/${p.folder}/part.md`));
+};
+
+const PAGES = {
+  ...Object.fromEntries(Object.entries(FEATURES).map(([id, f]) => [id, () => featurePage(f)])),
+  ...Object.fromEntries(Object.entries(PARTS).map(([id, p]) => [id, () => partPage(id, p)])),
+  dashboard: () => [
+    h("header", {}, h("p", { class: "product" }, "Maket Build Dashboard"), h("h1", {}, NOTES.title), h("p", { class: "purpose" }, NOTES.purpose)),
+    h("main", {},
+      h("section", { id: "request" }, h("div", { class: "card" }, h("p", { class: "kind" }, "Request"), h("h2", {}, "Save short notes from the terminal and list them later."),
+        h("p", { class: "now-line" }, "Complete. All tasks are built and tested, and the result is in the main branch."), h("p", { class: "now-more" }, link("#conversation", "Show the conversation about this request")))),
+      heading("Structure"),
+      h("div", { class: "card" }, structure(NOTES.boxes),
+        h("div", { class: "legend" }, h("span", {}, "→ means “uses”. The arrow points to the contract, inside the part that provides it."), h("span", {}, h("i", { class: "temporary" }), "Temporary solution"), h("span", {}, h("i", { class: "complete" }), "Complete"))),
+      heading("Features", 2), featureRows(),
+      heading("Contracts", 1), h("p", { class: "sub" }, CONTRACT), contractRows(),
+      heading("Temporary solutions", 1), h("p", { class: "sub" }, "These work now, and must be replaced later. No action is required."), temporary())],
+
+  contract: () => page({ back: toNotes, kind: "Contract", title: "Notes API", text: "The notes service saves and lists notes for the command line tool, over HTTP with JSON.", explain: CONTRACT },
+    heading("Who uses it"), h("div", { class: "card" }, structure(NOTES.boxes.map((b) => ({ ...b, rows: b.rows.map(({ title }) => ({ title })) })))),
+    heading("What is sent, and what is answered", EXAMPLES.length),
+    EXAMPLES.map((e) => h("article", { class: "card exchange" }, h("h3", {}, e.title),
+      h("div", {}, h("p", { class: "kind" }, "The command line tool sends"), h("pre", { class: "output" }, e.ask)),
+      h("div", {}, h("p", { class: "kind" }, "The notes service answers"), h("pre", { class: "output" }, e.answer)))),
+    onDemand("Show the exact rules for the data", h("pre", { class: "output" }, SCHEMA)),
+    heading("Features that use it", 2), featureRows(),
+    source("maket/description/contracts/notes-api/contract.md")),
+
+  sequence: () => page({ back: { to: "#proposal", text: "Back to Maket" }, kind: "Feature", title: "Get a proposal", chip: ["Complete", "complete"], text: "You send a request. An agent turns it into a proposal, which you can read and decide about." },
+    heading("What happens"), h("div", { class: "card" }, h("p", { class: "reading" }, "The runner starts each agent and collects its result. The agents never talk to each other."), h("div", { style: { height: ".9rem" } }), sequence(LANES, BEFORE)),
+    behaviours([
+      { text: "If the pages have problems, a new agent writes the proposal again, and gets the problems.", part: "Local service", ...COMPLETE },
+      { text: "After three failed attempts, the request stops, and you are told why.", part: "Local service", ...COMPLETE },
+      { text: "If the proposal has no question and the structure stays the same, the plan starts without your decision.", part: "Local service", ...COMPLETE },
+    ]),
+    source("maket/description/features/requests/proposal.md")),
+
+  flow: () => page({ back: { to: "#proposal", text: "Back to Maket" }, kind: "Feature", title: "Build a task", chip: ["Complete", "complete"], text: "One agent builds one task. Maket proves the result with tests, and tries again when something fails." },
+    heading("What happens"), h("div", { class: "card" }, h("p", { class: "reading" }, "A task has at most three attempts. Each new attempt gets the reason why the last one failed."), h("div", { style: { height: "1.1rem" } }), flow(FLOW)),
+    behaviours([
+      { text: "If a new test passes without the new code, the attempt fails.", part: "Local service", ...COMPLETE },
+      { text: "If a reviewer does not approve, the attempt fails.", part: "Local service", ...COMPLETE },
+      { text: "After three failed attempts, the task is shown as failed.", part: "Local service", ...COMPLETE },
+    ]),
+    source("maket/description/features/build/task.md")),
+
+  proposal: () => proposal(),
+  conversation: () => conversation(),
+};
+
+const temporary = () => h("article", { class: "card temp" }, h("h3", {}, "Notes are stored in memory"), h("dl", {},
+  h("dt", {}, "Effect"), h("dd", {}, "Notes are lost when the service stops."), h("dt", {}, "To replace it"), h("dd", {}, "Send a request to store the notes in a file.")));
+
+// ---------------------------------------------------------------- decision
+/** The buttons under a proposal. `Ask a question` belongs to 3b. */
+const act = ({ canAsk, approve, change, ask }) => {
+  const box = h("div", { class: "act" });
+  const choice = (node, text) => h("div", { class: "choice" }, node, h("p", {}, text));
+  const form = (label, hint, sendText, after) => {
+    const field = h("textarea", { id: "words", placeholder: "The agent receives this text.", oninput: () => { go.disabled = field.value.trim() === ""; } });
+    const go = button("Send", () => { const text = field.value.trim(); start(); after(text); }, { class: "button main", disabled: true });
+    box.replaceChildren(h("label", { class: "field", for: "words" }, label), field, h("div", { class: "row" }, go, button("Cancel", start), h("span", { class: "quiet" }, hint)));
+    field.focus();
+  };
+  const start = () => box.replaceChildren(h("div", { class: `choices${canAsk ? " three" : ""}` },
+    choice(button("Approve", approve, { class: "button main" }), "Maket then plans, builds and tests, and merges the result into the main branch."),
+    choice(button("Request changes", () => form("What should change?", "The agent writes a new proposal, and you decide again. Nothing is built before that.", "Send", change)), "Opens a text field. You describe what should change, and the agent writes a new proposal."),
+    canAsk ? choice(button("Ask a question", () => form("What do you want to know?", "The agent answers. The proposal stays the same, and Maket still waits for your decision.", "Send", ask)), "Opens a text field. The agent answers, and the proposal stays the same.") : null));
+  start();
+  return box;
+};
+
+const proposal = () => {
+  const result = h("p", { class: "notice", hidden: true, role: "status" });
+  const say = (text) => { result.textContent = text; result.hidden = false; scrollTo({ top: 0 }); };
+  const boxes = [
+    { title: "Build Dashboard", words: "No change", kind: "planned", x: 0, y: 42, h: 58, rows: [] },
+    { title: "Local service", words: "Changed, 1 feature", kind: "new", x: 246, y: 0, h: 84, rows: [{ title: "Local API" }] },
+  ];
+  return [
+    h("header", {}, h("p", { class: "product" }, "Maket Build Dashboard"), h("h1", {}, "Maket"), h("p", { class: "purpose lead" }, "Turn a request into working software with coding agents, and keep the owner informed about the structure while it happens."), result),
+    h("main", {},
+      heading("Action required", 1), h("p", { class: "sub" }, "For the request “Before I decide, another agent must check that the changed pages are easy to understand.”"),
+      h("article", { class: "card approval" },
+        h("p", { class: "kind" }, "Approval of proposal 1"), h("h3", {}, "Do you approve this proposal?"), h("p", { class: "counts" }, "1 changed contract"),
+        structure(boxes, "Changed"),
+        h("div", { class: "legend" }, h("span", {}, h("i", { class: "new" }), "New or changed in this proposal")),
+        h("div", { class: "more" }, h("h3", { style: { margin: "0", fontSize: "1.02rem" } }, "Changed pages (2)")),
+        h("section", { class: "page-change", style: { marginTop: ".4rem" } },
+          h("div", { class: "titled" }, h("h4", {}, link("#sequence", "Get a proposal")), h("span", { class: "quiet" }, "Feature. 3 new steps, 1 changed step, 2 new behaviours")),
+          h("p", { class: "notice", style: { margin: ".7rem 0 1rem" } }, h("b", {}, "Not clear in this page. "), "An agent read only this page, and could not answer: Which questions are the fixed questions?"),
+          h("p", { class: "label-line" }, "What happens"), sequence(LANES, AFTER),
+          h("p", { class: "label-line" }, "Behaviours"),
+          h("ul", { class: "rows" },
+            h("li", {}, h("span", { class: "st new" }, "New"), h("span", {}, "Before you decide, an agent that sees only the changed pages answers fixed questions about them.")),
+            h("li", {}, h("span", { class: "st new" }, "New"), h("span", {}, "If an answer is missing, the pages are written once again. You see what is still not clear.")))),
+        h("section", { class: "page-change" },
+          h("div", { class: "titled" }, h("h4", {}, "Local API"), h("span", { class: "quiet" }, "Contract. 1 changed sentence")),
+          h("ul", { class: "rows" }, h("li", {}, h("span", { class: "st new" }, "Changed"), h("span", {}, rich("`GET /api/dashboard` gives the content of the Build Dashboard, and what is still not clear in the proposal.")),
+            h("span", { class: "old" }, "Before: ", rich("`GET /api/dashboard` gives the content of the Build Dashboard."))))),
+        act({ canAsk: false, approve: () => say("Mock-up: you approved the proposal. The build would start now."), change: () => say("Mock-up: your text is sent. The agent would write proposal 2 now.") })))];
+};
+
+const conversation = () => {
+  const talk = h("ol", { class: "talk" });
+  const entry = (who, when, ...what) => talk.append(h("li", {}, h("p", { class: "who" }, who, h("span", {}, when)), h("div", { class: "what" }, what)));
+  const mine = (text) => h("p", { class: "mine" }, text);
+  const pages = (...items) => h("ul", { class: "plain" }, items.map((i) => h("li", {}, i)));
+
+  entry("You", "10:02", h("p", {}, h("b", {}, "Request")), mine("Save short notes from the terminal and list them later."), h("p", {}, "With a source document of 10 requirements: ", h("code", { class: "in" }, "maket/sources/notes/requirements.md")));
+  entry("Agent", "10:06", h("p", {}, h("b", {}, "Proposal 1")), pages("2 new parts: Notes service, Command line tool", "1 new contract: Notes API", "2 new features: Add a note, List all notes"), h("p", {}, "The agent asks: Where should notes be stored?"));
+  entry("You", "10:09", h("p", {}, h("b", {}, "Question")), mine("Why is there a service? The command line tool could store the notes itself."));
+  entry("Agent", "10:10", h("p", {}, h("b", {}, "Answer")), h("p", {}, "Your source document asks for it: “The tool reads notes only through the service.” Without a service, the system has one part and no contract."), h("p", { class: "quiet" }, "Proposal 1 stayed the same."));
+  entry("You", "10:13", h("p", {}, h("b", {}, "Changes requested")), h("p", {}, "Where should notes be stored? ", h("b", {}, "In memory")), mine("The service must refuse a note without text too, not only the command line tool."));
+  entry("Agent", "10:16", h("p", {}, h("b", {}, "Proposal 2")), h("p", {}, "It replaces proposal 1. Your answer “In memory” is kept."),
+    pages([link("#feature", "Add a note"), ": 1 new behaviour. If the text is empty, the service answers 400 and saves nothing."], [link("#contract", "Notes API"), ": 1 new example. The text is empty."]));
+
+  const line = ([n, text, where]) => h("li", {}, h("span", { class: "n" }, String(n)), h("span", {}, text), h("span", { class: "quiet" }, where));
+  const card = h("article", { class: "card approval" },
+    h("p", { class: "kind" }, "Approval of proposal 2"), h("h3", {}, "Do you approve this proposal?"), h("p", { class: "counts" }, "2 new parts, 1 new contract"),
+    structure([{ ...NOTES.boxes[0], words: "New, 2 features", kind: "new" }, { ...NOTES.boxes[1], words: "New, 2 features", kind: "new" }], "New"),
+    h("div", { class: "more" }, h("h3", { style: { margin: "0 0 .3rem", fontSize: "1.02rem" } }, "Changed pages (5)"),
+      h("ul", { class: "pages" }, [["feature", "Add a note", "New feature, 4 behaviours"], ["feature-list", "List all notes", "New feature, 2 behaviours"], ["contract", "Notes API", "New contract, 3 examples"], ["part", "Notes service", "New part"], ["part-cli", "Command line tool", "New part"]]
+        .map(([to, title, what]) => h("li", {}, link(`#${to}`, title), h("span", { class: "quiet" }, what))))),
+    h("div", { class: "more coverage" }, h("h3", { style: { margin: "0", fontSize: "1.02rem" } }, "Your source document: 6 of 10 requirements are in this proposal"),
+      h("p", { class: "quiet" }, "Read the other 4 before you approve. If one is in the wrong group, request changes."),
+      NOT_COVERED.map(([name, list]) => [h("h4", {}, `${name} (${list.length})`), h("ul", {}, list.map(line))]),
+      onDemand("Show the 6 requirements that are in this proposal", h("ul", {}, COVERED.map(line)))),
+    act({
+      canAsk: true,
+      approve: () => { entry("You", "Now", h("p", {}, h("b", {}, "Approved")), h("p", {}, "You approved proposal 2. Maket then plans, builds and tests, and merges the result into the main branch.")); action.remove(); },
+      change: (text) => { entry("You", "Now", h("p", {}, h("b", {}, "Changes requested")), mine(text)); entry("Agent", "Now", h("p", {}, "The agent writes proposal 3. You decide when it is ready.")); action.remove(); },
+      ask: (text) => {
+        entry("You", "Now", h("p", {}, h("b", {}, "Question")), mine(text));
+        entry("Agent", "Now", h("p", {}, h("b", {}, "Answer")), h("p", {}, "In this mock-up, each question gets this answer."), h("p", { class: "quiet" }, "Proposal 2 stayed the same."));
+        talk.lastElementChild.previousElementSibling.scrollIntoView({ block: "center" });
+      },
+    }));
+  const action = h("section", {}, heading("Action required", 1), card);
+  return page({ back: toNotes, kind: "Conversation about the request", title: "Save short notes from the terminal and list them later.", text: "Everything that you and the agents wrote about this request, in order." },
+    h("div", { style: { height: "1.25rem" } }), h("div", { class: "card" }, talk), action);
+};
+
+// ---------------------------------------------------------------- mock-up controls
+const VIEWS = [
+  ["Example “Notes”, 3a", [["dashboard", "Build Dashboard"], ["feature", "Feature"], ["contract", "Contract"], ["part", "Part"]]],
+  ["Maket itself, 3a", [["proposal", "Proposal with a changed diagram"], ["sequence", "Feature with a sequence"], ["flow", "Feature with a flow"]]],
+  ["3b", [["conversation", "Conversation"]]],
+];
+const render = () => {
+  const id = location.hash.slice(1) in PAGES ? location.hash.slice(1) : "dashboard";
+  document.getElementById("strip").replaceChildren(h("strong", {}, "Mock-up controls, not part of the product"),
+    ...VIEWS.map(([name, list]) => h("div", {}, h("span", {}, name), list.map(([to, label]) => h("a", { "href": `#${to}`, "aria-current": to === id ? "page" : null }, label)))));
+  document.getElementById("page").replaceChildren(...PAGES[id]().flat(Infinity));
+  document.querySelector("#page header > a")?.classList.add("back");
+  scrollTo({ top: 0 });
+};
+addEventListener("hashchange", render);
+render();
+</script>
+</body>
+</html>
