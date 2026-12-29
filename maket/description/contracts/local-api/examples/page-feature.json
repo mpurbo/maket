@@ -1,0 +1,216 @@
+{
+  "kind": "Feature",
+  "title": "Add a note",
+  "project": "Notes",
+  "mark": null,
+  "text": [],
+  "file": "maket/description/features/notes/add.md",
+  "status": "Temporary solution",
+  "parent": {
+    "title": "Notes",
+    "to": "#/feature/notes"
+  },
+  "details": [],
+  "diagram": {
+    "kind": "sequence",
+    "lanes": [
+      {
+        "title": "You",
+        "isOutside": true
+      },
+      {
+        "title": "Command line tool",
+        "isOutside": false
+      },
+      {
+        "title": "Notes service",
+        "isOutside": false
+      }
+    ],
+    "rows": [
+      {
+        "number": 1,
+        "text": [
+          {
+            "text": "You run ",
+            "look": "plain",
+            "to": null
+          },
+          {
+            "text": "notes add",
+            "look": "code",
+            "to": null
+          },
+          {
+            "text": " with a text.",
+            "look": "plain",
+            "to": null
+          }
+        ],
+        "from": 0,
+        "to": 1,
+        "back": null,
+        "mark": null,
+        "before": null
+      },
+      {
+        "number": 2,
+        "text": [
+          {
+            "text": "The command line tool sends the text to the service.",
+            "look": "plain",
+            "to": null
+          }
+        ],
+        "from": 1,
+        "to": 2,
+        "back": null,
+        "mark": null,
+        "before": null
+      },
+      {
+        "number": 3,
+        "text": [
+          {
+            "text": "The service saves the note and returns its id.",
+            "look": "plain",
+            "to": null
+          }
+        ],
+        "from": 2,
+        "to": 1,
+        "back": null,
+        "mark": null,
+        "before": null
+      },
+      {
+        "number": 4,
+        "text": [
+          {
+            "text": "The command line tool prints the id.",
+            "look": "plain",
+            "to": null
+          }
+        ],
+        "from": 1,
+        "to": 0,
+        "back": null,
+        "mark": null,
+        "before": null
+      }
+    ],
+    "removed": []
+  },
+  "rules": [],
+  "behaviours": [
+    {
+      "text": [
+        {
+          "text": "If the text is not empty, the service saves the note and answers 201 with its id.",
+          "look": "plain",
+          "to": null
+        }
+      ],
+      "part": {
+        "title": "Notes service",
+        "to": "#/part/service"
+      },
+      "feature": {
+        "title": "Add a note",
+        "to": "#/feature/notes.add"
+      },
+      "status": "Temporary solution",
+      "mark": null,
+      "before": null
+    },
+    {
+      "text": [
+        {
+          "text": "If the text is empty, the service answers 400 and saves nothing.",
+          "look": "plain",
+          "to": null
+        }
+      ],
+      "part": {
+        "title": "Notes service",
+        "to": "#/part/service"
+      },
+      "feature": {
+        "title": "Add a note",
+        "to": "#/feature/notes.add"
+      },
+      "status": "Complete",
+      "mark": null,
+      "before": null
+    },
+    {
+      "text": [
+        {
+          "text": "notes add <text>",
+          "look": "code",
+          "to": null
+        },
+        {
+          "text": " sends the text to the service and prints the new id.",
+          "look": "plain",
+          "to": null
+        }
+      ],
+      "part": {
+        "title": "Command line tool",
+        "to": "#/part/cli"
+      },
+      "feature": {
+        "title": "Add a note",
+        "to": "#/feature/notes.add"
+      },
+      "status": "Complete",
+      "mark": null,
+      "before": null
+    },
+    {
+      "text": [
+        {
+          "text": "A note added from the terminal appears in the list.",
+          "look": "plain",
+          "to": null
+        }
+      ],
+      "part": null,
+      "feature": {
+        "title": "Add a note",
+        "to": "#/feature/notes.add"
+      },
+      "status": "Complete",
+      "mark": null,
+      "before": null
+    }
+  ],
+  "temporary": [
+    {
+      "id": "memory-store",
+      "title": "Notes are stored in memory",
+      "effect": "Notes are lost when the service stops.",
+      "parts": [
+        "Notes service"
+      ],
+      "todo": "Write the file"
+    }
+  ],
+  "contracts": [
+    {
+      "title": "Notes API",
+      "to": "#/contract/notes-api",
+      "provider": {
+        "title": "Notes service",
+        "to": "#/part/service"
+      },
+      "users": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        }
+      ]
+    }
+  ]
+}

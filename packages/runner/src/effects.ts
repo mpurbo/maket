@@ -276,8 +276,8 @@ const runTests = async (s: Shell, dir: string, command: string, where: string, i
   return what === null ? [] : [{ where, what }];
 };
 
-/** Runs the tests of every part, and compares the imports in the code with the description. */
-const checkMerged = async (s: Shell, dir: string): Promise<Problem[]> => {
+/** Runs the tests of every part, and compares the imports in the code with the description. `notChecked` holds the parts whose imports can't be read. */
+const checkMerged = async (s: Shell, dir: string): Promise<{ problems: Problem[]; notChecked: string[] }> => {
   const description = await descriptionOfChange(s);
   const commands = [...new Set(description.parts.map((p) => p.commands.test))];
   const problems: Problem[] = [];
@@ -285,13 +285,19 @@ const checkMerged = async (s: Shell, dir: string): Promise<Problem[]> => {
   for (const command of commands) {
     problems.push(...await runTests(s, dir, command, description.parts.filter((p) => p.commands.test === command).map((p) => p.id).join(", "), false));
   }
-  return [...problems, ...compareWithCode(description, await s.ports.scanner.scan(dir, description.parts))];
+  const scan = await s.ports.scanner.scan(dir, description.parts);
+  return { problems: [...problems, ...compareWithCode(description, scan)], notChecked: scan.notChecked };
 };
 
 const merge = async (s: Shell, e: { id: string; task: string }): Promise<Fact> => {
-  const merged = await s.ports.workspace.mergeTask(e.task, (dir) => checkMerged(s, dir));
+  let notChecked: string[] = [];
+  const merged = await s.ports.workspace.mergeTask(e.task, async (dir) => {
+    const checked = await checkMerged(s, dir);
+    ({ notChecked } = checked);
+    return checked.problems;
+  });
   return "commit" in merged
-    ? { effect: e.id, kind: "task-merged", commit: merged.commit }
+    ? { effect: e.id, kind: "task-merged", commit: merged.commit, notChecked }
     : { effect: e.id, kind: "merge-refused", problems: merged.problems };
 };
 

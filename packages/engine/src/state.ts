@@ -75,6 +75,7 @@ export type State = {
   proven: string[];
   standIns: StandIn[];
   structure: Snapshot["structure"];
+  notChecked: Snapshot["notChecked"];
   lookedAt: number;
   tokens: Snapshot["tokens"];
   /** What the latest event means, for `decide`: the effect that a fact answered, or why a command is refused. */
@@ -85,7 +86,7 @@ const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
   change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
-  proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], latest: nothing,
+  proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], latest: nothing,
 };
 
 export const TRY_AGAIN = "try again";
@@ -211,7 +212,7 @@ const command = (s: State, c: Command): State => {
   switch (c.kind) {
     case "change-requested":
       // What the system does and which stand-ins it uses outlive a change. The rest belongs to one change.
-      return { ...initial, change: { id: c.change, text: c.text }, limitUsd: c.limitUsd ?? null, items: s.items.filter((i) => i.kind === "stand-in"), pending: s.pending, proven: s.proven, standIns: s.standIns, structure: s.structure, lookedAt: s.lookedAt };
+      return { ...initial, change: { id: c.change, text: c.text }, limitUsd: c.limitUsd ?? null, items: s.items.filter((i) => i.kind === "stand-in"), pending: s.pending, proven: s.proven, standIns: s.standIns, structure: s.structure, notChecked: s.notChecked, lookedAt: s.lookedAt };
     case "item-answered":
       return itemAnswered({ ...s, latest: nothing }, c);
     case "decision-sent":
@@ -406,6 +407,8 @@ const fact = (s: State, f: Fact): State => {
         };
     case "proposal-committed":
       return { ...next, proposal: null, proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
+    case "task-merged":
+      return { ...next, notChecked: f.notChecked ?? s.notChecked };
     case "task-verified":
       return answered.kind !== "verify-task" ? next : updateTask(next, answered.task, (t) => ({ ...t, standIns: f.standIns, replaced: f.replaced ?? [], risks: f.risks }));
     default:

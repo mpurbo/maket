@@ -1155,6 +1155,27 @@ test("a merge is refused when a part imports from a part that its page does not 
   assert.equal(phase(runner), "closed");
 });
 
+test("a merge records the parts whose imports could not be checked", async () => {
+  const m = memory({ ports: () => ({ scanner: { scan: async () => ({ imports: [], notChecked: ["service"] }) } }) });
+  const runner = await complete(m);
+  assert.deepEqual(runner.events(0).flatMap((e) => (e.data.kind === "task-merged" ? [e.data.notChecked] : [])), [["service"], ["service"], ["service"]]);
+  assert.deepEqual(runner.snapshot().notChecked, ["service"]);
+});
+
+test("the views name the pages of a proposal that are too long, and nothing without a proposal", async () => {
+  const long = { ...shaped, files: shaped.files.map((f) => (f.path === "system.md" ? { ...f, text: `${f.text}\n${"Many words stand here. ".repeat(110)}` } : f)) };
+  const m = memory({ answer: answers({ "shape:1:1": long }) });
+  const runner = runnerFor(m);
+  await runner.start();
+  assert.deepEqual((await runner.views()).warnings, []);
+  await runner.send({ kind: "change-requested", change: "c1", text: "Save notes", by: "owner" });
+  await runner.idle();
+  const { warnings } = await runner.views();
+  assert.deepEqual(warnings.map((w) => w.where), ["system.md"]);
+  assert.match(warnings[0]!.what, /^The page has \d+ words/);
+  await runner.stop();
+});
+
 test("a merge is refused when the tests of any part fail", async () => {
   const m = memory();
   const run = m.ports.checks.tests;

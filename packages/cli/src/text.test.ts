@@ -9,7 +9,8 @@ import { dashboardText } from "./text.ts";
 const example = (name: string): Dashboard =>
   DashboardSchema.parse(JSON.parse(readFileSync(join(import.meta.dirname, "../../../maket/description/contracts/local-api/examples", name), "utf8")));
 const command = (...words: string[]): string => commandLine("maket", ...words);
-const textOf = (d: Dashboard): string => dashboardText(d, command);
+const address = (to: string): string => `http://127.0.0.1:4747/?token=t${to}`;
+const textOf = (d: Dashboard): string => dashboardText(d, command, address);
 const decides = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("maket decide"));
 
 const recorded = example("notes-waiting.json");
@@ -91,4 +92,28 @@ test("a request that has stopped shows the problems and the command for a new re
   assert.match(text, /Proposal \(stopped\)/);
   assert.match(text, /Problems of the last attempt:\n {4}system\.md: The page is missing/);
   assert.match(text, /To send a new request, run:\n {2}node /);
+});
+
+test("status prints the changed pages, each with its address", () => {
+  const page = { kind: "Feature" as const, title: "Add a note", to: "#/feature/notes.add", mark: "Changed" as const, counts: "2 new behaviours", diagram: null, groups: [], notes: ["Not clear: An agent read only the changed pages, and could not answer: Who?"] };
+  const pages = [page, { ...page, kind: "Contract" as const, title: "Old API", to: null, mark: "Removed" as const, counts: "Removed page", notes: [] }];
+  const unclear = ["Not clear in decisions/0001.md: An agent read only the changed pages, and did not understand this sentence: \"X\" Why"];
+  const text = textOf({ ...waiting, decision: { ...waiting.decision!, pages, unclear } });
+  assert.ok(text.includes(`
+Changed pages (2):
+- Add a note (feature): 2 new behaviours
+    http://127.0.0.1:4747/?token=t#/feature/notes.add
+    Not clear: An agent read only the changed pages, and could not answer: Who?
+- Old API (contract): Removed page
+${unclear[0]}
+
+To decide,`), text);
+  assert.match(text, /Do you approve this proposal\?/);
+  assert.doesNotMatch(textOf({ ...waiting, decision: { ...waiting.decision!, pages: [], unclear: [] } }), /Changed pages/);
+});
+
+test("problems in the description and parts without an import check are shown", () => {
+  const text = textOf({ ...example("notes-complete.json"), problems: ["system.md: The title is missing", "a.md: b"], notChecked: ["Notes service"] });
+  assert.match(text, /The description has problems:\n {2}system\.md: The title is missing\n {2}a\.md: b\n/);
+  assert.match(text, /\nImports not checked: Notes service\.\n/);
 });

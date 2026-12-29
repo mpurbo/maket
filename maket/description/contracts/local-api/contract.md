@@ -7,12 +7,13 @@ consumers:
 stability: internal
 ---
 
-HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the answer of `GET /api/dashboard`, which is everything that the Build Dashboard shows.
+HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the answers of `GET /api/dashboard`, `GET /api/page/<id>` and `GET /api/health`.
 
 | Request | Answer |
 |---|---|
 | `GET /?token=<token>` | Sets a cookie and leads to the Build Dashboard |
 | `GET /api/dashboard` | The content of the Build Dashboard |
+| `GET /api/page/<id>` | The content of one page of the description, or 404. An id is `overview`, or a kind and a name, such as `feature:notes.add` |
 | `GET /api/trace/<task>` | Everything that happened to a task |
 | `GET /api/health` | Measures of the run |
 | `GET /api/stream` | Server-sent events: `changed` after each event, `notify` with a text |
@@ -22,6 +23,7 @@ HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the ans
 | `POST /api/limit` with `{ usd }` | 200, 400, or 409 with the reason |
 
 - A decision holds everything at once. `request` and `proposal` are those that `GET /api/dashboard` shows under `decision`, so an old browser tab or command can't approve another proposal. `answers` gives the choice for each question id. `verdict` is `approved`, `changes-requested` with a `text`, or null when only answers are sent.
+- While a proposal waits, `GET /api/page/<id>` shows the version of the proposal and marks what changes. A page that the proposal removes is shown as it is in the main branch.
 - `POST /api/retry` tries again what waits for the owner. `item` is one of those that `GET /api/dashboard` shows under `retries`. Without it, the one that waits longest is tried again.
 - `POST /api/limit` changes the most that the open request may cost, in dollars. `usd` is a number above 0, or null for no limit. A limit that is not above what the request has used is refused. `GET /api/dashboard` shows under `raise` when the agents wait for a higher limit.
 - Every request except the first needs the cookie, or the header `Authorization: Bearer <token>`. Without it the answer is 401.

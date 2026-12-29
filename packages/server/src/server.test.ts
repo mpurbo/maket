@@ -5,7 +5,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { DashboardSchema, HealthSchema, TraceLineSchema } from "@maket/contracts";
+import { DashboardSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, SessionEvent } from "@maket/contracts";
 import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
@@ -211,9 +211,9 @@ test("the dashboard can show the recorded logs of milestone 1", async () => {
     const runner = runnerFor(memory({ log: milestone1Log(name), ...(name === "complete" ? { main: Object.fromEntries(shaped.files.map((f) => [f.path, f.text])) } : {}) }));
     await runner.start();
     await runner.idle();
-    const { main, shown: description, required } = await runner.views();
+    const { main, shown: description, required, warnings } = await runner.views();
     assert.ok(description.ok);
-    const d = dashboard({ main: main.ok ? main.value : null, shown: description.value, required, snapshot: runner.snapshot(), isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/notes", now: new Date().toISOString(), events: runner.events(0), readiness: runner.readiness() });
+    const d = dashboard({ main: main.ok ? main.value : null, shown: description.value, required, warnings, problems: [], snapshot: runner.snapshot(), isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/notes", now: new Date().toISOString(), events: runner.events(0), readiness: runner.readiness() });
     assert.deepEqual(DashboardSchema.parse(d), d);
     await runner.stop();
     return d;
@@ -292,6 +292,27 @@ test("the dashboard passes its schema before a request, while a proposal waits a
   await s.runner.idle();
   const end = await dashboardOf(s);
   assert.deepEqual([end.decision, end.request?.steps.map((x) => x.state), end.structure.boxes.map((b) => b.words)], [null, ["done", "done", "done", "done", "done"], ["Complete", "Complete"]]);
+});
+
+test("a page has an address, and a wrong one gives 404", async () => {
+  const s = await start();
+  await requestChange(s);
+  const page = await call(s.port, "/api/page/feature%3Anotes.add", { headers: bearer });
+  assert.equal(page.status, 200, page.text);
+  const view = PageViewSchema.parse(JSON.parse(page.text));
+  assert.deepEqual([view.kind, view.title, view.mark], ["Feature", "Add a note", "New"]);
+  assert.equal((await call(s.port, "/api/page/overview", { headers: bearer })).status, 200);
+  for (const path of ["/api/page/feature%3Ax", "/api/page/%2e%2e", "/api/page/a/b", "/api/page/", "/api/page", "/api/page/%zz"]) assert.equal((await call(s.port, path, { headers: bearer })).status, 404, path);
+  assert.equal((await call(s.port, "/api/page/feature%3Ax", { headers: bearer })).text, "This page does not exist, or it was removed.\n");
+  assert.deepEqual([(await call(s.port, "/api/page/overview")).status, (await post(s.port, "/api/page/overview", {})).status], [401, 405]);
+});
+
+test("a description that can't be read is shown as problems, and has no pages", async () => {
+  const s = await start(({ ports: { workspace } }) => ({ workspace: { ...workspace, description: async () => ({ "system.md": "No header" }) } }));
+  const d = await dashboardOf(s);
+  assert.equal(d.title, "The description can't be read");
+  assert.deepEqual([d.purpose, d.problems], ["", ["system.md: The page does not start with a YAML header between two lines of ---"]]);
+  assert.equal((await call(s.port, "/api/page/overview", { headers: bearer })).status, 404);
 });
 
 test("retry is refused when nothing was refused, and otherwise continues the run", async () => {

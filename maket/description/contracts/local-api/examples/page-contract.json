@@ -1,0 +1,167 @@
+{
+  "kind": "Contract",
+  "title": "Notes API",
+  "project": "Notes",
+  "mark": null,
+  "text": [
+    {
+      "kind": "paragraph",
+      "text": [
+        {
+          "text": "HTTP with JSON bodies. Each example is one request and its response.",
+          "look": "plain",
+          "to": null
+        }
+      ]
+    }
+  ],
+  "file": "maket/description/contracts/notes-api/contract.md",
+  "provider": {
+    "title": "Notes service",
+    "to": "#/part/service"
+  },
+  "users": [
+    {
+      "title": "Command line tool",
+      "to": "#/part/cli"
+    }
+  ],
+  "structure": {
+    "title": "Structure",
+    "shows": "status",
+    "width": 430,
+    "height": 100,
+    "boxes": [
+      {
+        "id": "cli",
+        "title": "Command line tool",
+        "isExternal": false,
+        "kind": "Complete",
+        "words": "Complete",
+        "x": 0,
+        "y": 42,
+        "width": 184,
+        "height": 58,
+        "rows": [],
+        "text": "Reads the arguments, sends a request to the service and prints the answer.",
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "Complete"
+          },
+          {
+            "title": "List all notes",
+            "words": "Complete"
+          }
+        ],
+        "uses": [
+          {
+            "title": "Notes API",
+            "from": "Notes service"
+          }
+        ],
+        "provides": []
+      },
+      {
+        "id": "service",
+        "title": "Notes service",
+        "isExternal": false,
+        "kind": "Temporary solution",
+        "words": "Temporary solution",
+        "x": 246,
+        "y": 0,
+        "width": 184,
+        "height": 84,
+        "rows": [
+          {
+            "contract": "notes-api",
+            "title": "Notes API",
+            "mark": null,
+            "y": 71
+          }
+        ],
+        "text": "Keeps the notes and answers requests over HTTP.",
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "Temporary solution"
+          },
+          {
+            "title": "List all notes",
+            "words": "Temporary solution"
+          }
+        ],
+        "uses": [],
+        "provides": [
+          {
+            "title": "Notes API",
+            "to": [
+              "Command line tool"
+            ]
+          }
+        ]
+      }
+    ],
+    "lines": [
+      {
+        "user": "cli",
+        "provider": "service",
+        "contract": "notes-api",
+        "mark": null,
+        "path": "M 184 71 C 210.5 71, 210.5 71, 237 71",
+        "head": "M 245 71 l -9 -5 v 10 z"
+      }
+    ]
+  },
+  "diagram": null,
+  "examples": [
+    {
+      "title": "Add",
+      "sends": "POST /notes\n\n{\n  \"text\": \"Buy milk\"\n}",
+      "answers": "201\n\n{\n  \"id\": \"1\"\n}"
+    },
+    {
+      "title": "Add empty",
+      "sends": "POST /notes\n\n{\n  \"text\": \"\"\n}",
+      "answers": "400\n\n{\n  \"error\": \"The text is empty.\"\n}"
+    },
+    {
+      "title": "List",
+      "sends": "GET /notes",
+      "answers": "200\n\n[\n  {\n    \"id\": \"1\",\n    \"text\": \"Buy milk\"\n  },\n  {\n    \"id\": \"2\",\n    \"text\": \"Call Ana\"\n  }\n]"
+    }
+  ],
+  "schema": "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"request\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"method\": {\n          \"enum\": [\n            \"GET\",\n            \"POST\"\n          ]\n        },\n        \"path\": {\n          \"const\": \"/notes\"\n        },\n        \"body\": {\n          \"anyOf\": [\n            {\n              \"type\": \"null\"\n            },\n            {\n              \"type\": \"object\",\n              \"properties\": {\n                \"text\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"required\": [\n                \"text\"\n              ],\n              \"additionalProperties\": false\n            }\n          ]\n        }\n      },\n      \"required\": [\n        \"method\",\n        \"path\",\n        \"body\"\n      ],\n      \"additionalProperties\": false\n    },\n    \"response\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"status\": {\n          \"enum\": [\n            200,\n            201,\n            400\n          ]\n        },\n        \"body\": {\n          \"anyOf\": [\n            {\n              \"type\": \"object\",\n              \"properties\": {\n                \"id\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"required\": [\n                \"id\"\n              ],\n              \"additionalProperties\": false\n            },\n            {\n              \"type\": \"object\",\n              \"properties\": {\n                \"error\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"required\": [\n                \"error\"\n              ],\n              \"additionalProperties\": false\n            },\n            {\n              \"type\": \"array\",\n              \"items\": {\n                \"type\": \"object\",\n                \"properties\": {\n                  \"id\": {\n                    \"type\": \"string\"\n                  },\n                  \"text\": {\n                    \"type\": \"string\"\n                  }\n                },\n                \"required\": [\n                  \"id\",\n                  \"text\"\n                ],\n                \"additionalProperties\": false\n              }\n            }\n          ]\n        }\n      },\n      \"required\": [\n        \"status\",\n        \"body\"\n      ],\n      \"additionalProperties\": false\n    }\n  },\n  \"required\": [\n    \"request\",\n    \"response\"\n  ],\n  \"additionalProperties\": false\n}",
+  "features": [
+    {
+      "title": "Add a note",
+      "to": "#/feature/notes.add",
+      "parts": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        },
+        {
+          "title": "Notes service",
+          "to": "#/part/service"
+        }
+      ],
+      "status": "Temporary solution"
+    },
+    {
+      "title": "List all notes",
+      "to": "#/feature/notes.list",
+      "parts": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        },
+        {
+          "title": "Notes service",
+          "to": "#/part/service"
+        }
+      ],
+      "status": "Temporary solution"
+    }
+  ]
+}

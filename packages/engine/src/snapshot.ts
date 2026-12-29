@@ -20,6 +20,7 @@ export const snapshot = (s: State): Snapshot => ({
   proven: s.proven,
   standIns: s.standIns,
   structure: s.structure,
+  notChecked: s.notChecked,
   lookedAt: s.lookedAt,
   tokens: s.tokens,
   wait: waitOf(s),

@@ -162,6 +162,56 @@
     ]
   },
   "temporary": [],
+  "features": [
+    {
+      "title": "Add a note",
+      "to": "#/feature/notes.add",
+      "parts": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        },
+        {
+          "title": "Notes service",
+          "to": "#/part/service"
+        }
+      ],
+      "status": "Building"
+    },
+    {
+      "title": "List all notes",
+      "to": "#/feature/notes.list",
+      "parts": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        },
+        {
+          "title": "Notes service",
+          "to": "#/part/service"
+        }
+      ],
+      "status": "Building"
+    }
+  ],
+  "contracts": [
+    {
+      "title": "Notes API",
+      "to": "#/contract/notes-api",
+      "provider": {
+        "title": "Notes service",
+        "to": "#/part/service"
+      },
+      "users": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        }
+      ]
+    }
+  ],
+  "problems": [],
+  "notChecked": [],
   "commands": {
     "request": "node /opt/maket/packages/cli/src/main.ts request /tmp/notes request.md",
     "deleteRunData": "node /opt/maket/packages/cli/src/main.ts delete-run-data /tmp/notes"

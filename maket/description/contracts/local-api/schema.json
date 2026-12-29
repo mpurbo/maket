@@ -1,117 +1,1131 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "type": "object",
-  "properties": {
-    "title": {
-      "type": "string"
-    },
-    "purpose": {
-      "type": "string"
-    },
-    "simulated": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "notice": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "signIn": {
-      "anyOf": [
-        {
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "simulated": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notice": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "signIn": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "endsAt": {
+                  "type": "string"
+                },
+                "isSoon": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "endsAt",
+                "isSoon"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "enum": [
+                          "Proposal",
+                          "Your decision",
+                          "Plan",
+                          "Build",
+                          "Complete"
+                        ]
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "done",
+                          "current",
+                          "next",
+                          "not needed",
+                          "stopped"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "state"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "now": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string"
+                },
+                "tasks": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "complete": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "all": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "current": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "attempts": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "reasons": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "attempt",
+                              "attempts",
+                              "reasons"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "complete",
+                        "all",
+                        "current"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "decided": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "proposal": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "answers": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/__schema0"
+                        }
+                      },
+                      "verdict": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "text": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "proposal",
+                      "answers",
+                      "verdict",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "cost": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "usd": {
+                          "type": "number"
+                        },
+                        "limitUsd": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "isPlan": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "usd",
+                        "limitUsd",
+                        "isPlan"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "wait": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "until": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "until"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "time": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "workedMs": {
+                          "type": "number"
+                        },
+                        "stoodStillMs": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "workedMs",
+                        "stoodStillMs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "text",
+                "steps",
+                "now",
+                "action",
+                "tasks",
+                "decided",
+                "cost",
+                "wait",
+                "time",
+                "problems"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "request": {
+                  "type": "string"
+                },
+                "proposal": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kept": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "questions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "again": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "selected": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "choices": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "effect": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "isRecommended": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "effect",
+                            "isRecommended"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "text",
+                      "again",
+                      "selected",
+                      "choices"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "approval": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "counts": {
+                          "type": "string"
+                        },
+                        "decisions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "text"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "breaks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "contract": {
+                                "type": "string"
+                              },
+                              "users": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "contract",
+                              "users"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "counts",
+                        "decisions",
+                        "breaks"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "pages": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "Overview",
+                          "Feature",
+                          "Contract",
+                          "Part",
+                          "Words"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "mark": {
+                        "$ref": "#/$defs/__schema1"
+                      },
+                      "counts": {
+                        "type": "string"
+                      },
+                      "notes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "diagram": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/__schema2"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "groups": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "mark": {
+                                    "$ref": "#/$defs/__schema1"
+                                  },
+                                  "text": {
+                                    "$ref": "#/$defs/__schema3"
+                                  },
+                                  "before": {
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/__schema3"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "mark",
+                                  "text",
+                                  "before"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "items"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "title",
+                      "to",
+                      "mark",
+                      "counts",
+                      "notes",
+                      "diagram",
+                      "groups"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "unclear": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "request",
+                "proposal",
+                "count",
+                "reason",
+                "kept",
+                "questions",
+                "approval",
+                "pages",
+                "unclear",
+                "note"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "effect": {
+                "type": "string"
+              },
+              "wayOut": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "item",
+              "title",
+              "text",
+              "reasons",
+              "effect",
+              "wayOut"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "raise": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "usedUsd": {
+                  "type": "number"
+                },
+                "limitUsd": {
+                  "type": "number"
+                },
+                "proposedUsd": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "usedUsd",
+                "limitUsd",
+                "proposedUsd"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "waiting": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "reasons",
+              "waiting"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "structure": {
+          "$ref": "#/$defs/__schema4"
+        },
+        "temporary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema6"
+          }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema7"
+          }
+        },
+        "contracts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema12"
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "notChecked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "commands": {
           "type": "object",
           "properties": {
-            "endsAt": {
+            "request": {
               "type": "string"
             },
-            "isSoon": {
-              "type": "boolean"
+            "deleteRunData": {
+              "type": "string"
             }
           },
           "required": [
-            "endsAt",
-            "isSoon"
+            "request",
+            "deleteRunData"
           ],
           "additionalProperties": false
-        },
-        {
-          "type": "null"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "purpose",
+        "simulated",
+        "notice",
+        "signIn",
+        "request",
+        "decision",
+        "retries",
+        "raise",
+        "failed",
+        "structure",
+        "temporary",
+        "features",
+        "contracts",
+        "problems",
+        "notChecked",
+        "commands"
+      ],
+      "additionalProperties": false
     },
-    "request": {
-      "anyOf": [
+    {
+      "oneOf": [
         {
           "type": "object",
           "properties": {
-            "id": {
-              "type": "string"
+            "kind": {
+              "type": "string",
+              "const": "Overview"
             },
             "title": {
-              "type": "string"
+              "$ref": "#/$defs/__schema13"
+            },
+            "project": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "mark": {
+              "$ref": "#/$defs/__schema15"
             },
             "text": {
-              "type": "string"
+              "$ref": "#/$defs/__schema16"
             },
-            "steps": {
+            "file": {
+              "$ref": "#/$defs/__schema18"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema3"
+              }
+            },
+            "features": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema7"
+              }
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema10"
+              }
+            },
+            "contracts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema12"
+              }
+            },
+            "decisions": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "enum": [
-                      "Proposal",
-                      "Your decision",
-                      "Plan",
-                      "Build",
-                      "Complete"
-                    ]
+                  "title": {
+                    "type": "string"
                   },
-                  "state": {
-                    "type": "string",
-                    "enum": [
-                      "done",
-                      "current",
-                      "next",
-                      "not needed",
-                      "stopped"
-                    ]
+                  "text": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema17"
+                    }
                   }
                 },
                 "required": [
-                  "name",
-                  "state"
+                  "title",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "project",
+            "mark",
+            "text",
+            "file",
+            "rules",
+            "features",
+            "parts",
+            "contracts",
+            "decisions"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "Feature"
+            },
+            "title": {
+              "$ref": "#/$defs/__schema13"
+            },
+            "project": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "mark": {
+              "$ref": "#/$defs/__schema15"
+            },
+            "text": {
+              "$ref": "#/$defs/__schema16"
+            },
+            "file": {
+              "$ref": "#/$defs/__schema18"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema11"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parent": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "details": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema7"
+              }
+            },
+            "diagram": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema2"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema3"
+              }
+            },
+            "behaviours": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema19"
+              }
+            },
+            "temporary": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema6"
+              }
+            },
+            "contracts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema12"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "project",
+            "mark",
+            "text",
+            "file",
+            "status",
+            "parent",
+            "details",
+            "diagram",
+            "rules",
+            "behaviours",
+            "temporary",
+            "contracts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "Contract"
+            },
+            "title": {
+              "$ref": "#/$defs/__schema13"
+            },
+            "project": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "mark": {
+              "$ref": "#/$defs/__schema15"
+            },
+            "text": {
+              "$ref": "#/$defs/__schema16"
+            },
+            "file": {
+              "$ref": "#/$defs/__schema18"
+            },
+            "provider": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "users": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema10"
+              }
+            },
+            "structure": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "diagram": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema2"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "examples": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "sends": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "answers": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "sends",
+                  "answers"
                 ],
                 "additionalProperties": false
               }
             },
-            "now": {
+            "schema": {
               "type": "string"
             },
-            "action": {
+            "features": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema7"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "project",
+            "mark",
+            "text",
+            "file",
+            "provider",
+            "users",
+            "structure",
+            "diagram",
+            "examples",
+            "schema",
+            "features"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "Part"
+            },
+            "title": {
+              "$ref": "#/$defs/__schema13"
+            },
+            "project": {
+              "$ref": "#/$defs/__schema14"
+            },
+            "mark": {
+              "$ref": "#/$defs/__schema15"
+            },
+            "text": {
+              "$ref": "#/$defs/__schema16"
+            },
+            "file": {
+              "$ref": "#/$defs/__schema18"
+            },
+            "status": {
+              "$ref": "#/$defs/__schema5"
+            },
+            "words": {
               "type": "string"
             },
-            "tasks": {
+            "parent": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema10"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema3"
+              }
+            },
+            "behaviours": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema19"
+              }
+            },
+            "contracts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema12"
+              }
+            },
+            "modules": {
               "anyOf": [
                 {
                   "type": "object",
                   "properties": {
-                    "complete": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                    "width": {
+                      "type": "number"
                     },
-                    "all": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                    "height": {
+                      "type": "number"
                     },
-                    "current": {
+                    "boxes": {
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -119,135 +1133,53 @@
                           "title": {
                             "type": "string"
                           },
-                          "attempt": {
-                            "type": "integer",
-                            "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                          "to": {
+                            "type": "string"
                           },
-                          "attempts": {
-                            "type": "integer",
-                            "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                          "x": {
+                            "type": "number"
                           },
-                          "reasons": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
+                          "y": {
+                            "type": "number"
+                          },
+                          "width": {
+                            "type": "number"
+                          },
+                          "height": {
+                            "type": "number"
                           }
                         },
                         "required": [
                           "title",
-                          "attempt",
-                          "attempts",
-                          "reasons"
+                          "to",
+                          "x",
+                          "y",
+                          "width",
+                          "height"
                         ],
                         "additionalProperties": false
                       }
-                    }
-                  },
-                  "required": [
-                    "complete",
-                    "all",
-                    "current"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "decided": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "proposal": {
-                    "type": "integer",
-                    "minimum": -9007199254740991,
-                    "maximum": 9007199254740991
-                  },
-                  "answers": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "question": {
-                          "type": "string"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "head": {
+                            "type": "string"
+                          }
                         },
-                        "choice": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "question",
-                        "choice"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "verdict": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "text": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                },
-                "required": [
-                  "proposal",
-                  "answers",
-                  "verdict",
-                  "text"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "cost": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "usd": {
-                      "type": "number"
+                        "required": [
+                          "path",
+                          "head"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
-                    "limitUsd": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
-                    },
-                    "isPlan": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "usd",
-                    "limitUsd",
-                    "isPlan"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "wait": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "text": {
-                      "type": "string"
-                    },
-                    "until": {
+                    "note": {
                       "type": [
                         "string",
                         "null"
@@ -255,8 +1187,11 @@
                     }
                   },
                   "required": [
-                    "text",
-                    "until"
+                    "width",
+                    "height",
+                    "boxes",
+                    "lines",
+                    "note"
                   ],
                   "additionalProperties": false
                 },
@@ -265,101 +1200,269 @@
                 }
               ]
             },
-            "time": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "workedMs": {
-                      "type": "number"
-                    },
-                    "stoodStillMs": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "workedMs",
-                    "stoodStillMs"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "stack": {
+              "type": "string"
             },
-            "problems": {
+            "paths": {
               "type": "array",
               "items": {
                 "type": "string"
               }
+            },
+            "imports": {
+              "type": "string"
             }
           },
           "required": [
-            "id",
+            "kind",
             "title",
+            "project",
+            "mark",
             "text",
-            "steps",
-            "now",
-            "action",
-            "tasks",
-            "decided",
-            "cost",
-            "wait",
-            "time",
-            "problems"
+            "file",
+            "status",
+            "words",
+            "parent",
+            "rules",
+            "behaviours",
+            "contracts",
+            "modules",
+            "stack",
+            "paths",
+            "imports"
           ],
           "additionalProperties": false
-        },
-        {
-          "type": "null"
         }
       ]
     },
-    "decision": {
-      "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "mergedTasks": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "firstTime": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "tokensPerMergedTask": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tokensByRole": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "enum": [
+              "shape",
+              "read",
+              "plan",
+              "build",
+              "review"
+            ]
+          },
+          "additionalProperties": {
+            "type": "number"
+          },
+          "required": [
+            "shape",
+            "read",
+            "plan",
+            "build",
+            "review"
+          ]
+        },
+        "waitingForOwnerMs": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "mergedTasks",
+        "firstTime",
+        "tokensPerMergedTask",
+        "tokensByRole",
+        "waitingForOwnerMs"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "__schema0": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string"
+        },
+        "choice": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "choice"
+      ],
+      "additionalProperties": false
+    },
+    "__schema1": {
+      "type": "string",
+      "enum": [
+        "New",
+        "Changed",
+        "Removed",
+        "No change"
+      ]
+    },
+    "__schema2": {
+      "oneOf": [
         {
           "type": "object",
           "properties": {
-            "request": {
-              "type": "string"
+            "kind": {
+              "type": "string",
+              "const": "sequence"
             },
-            "proposal": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
-            },
-            "count": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
-            },
-            "reason": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "kept": {
+            "lanes": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "question": {
+                  "title": {
                     "type": "string"
                   },
-                  "choice": {
-                    "type": "string"
+                  "isOutside": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
-                  "question",
-                  "choice"
+                  "title",
+                  "isOutside"
                 ],
                 "additionalProperties": false
               }
             },
-            "questions": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "from": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "to": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "back": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "mark": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema1"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "before": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "number",
+                  "text",
+                  "from",
+                  "to",
+                  "back",
+                  "mark",
+                  "before"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "removed": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema3"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "lanes",
+            "rows",
+            "removed"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "flow"
+            },
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            },
+            "boxes": {
               "type": "array",
               "items": {
                 "type": "object",
@@ -370,165 +1473,154 @@
                   "text": {
                     "type": "string"
                   },
-                  "again": {
-                    "type": [
-                      "string",
-                      "null"
+                  "look": {
+                    "type": "string",
+                    "enum": [
+                      "step",
+                      "question",
+                      "complete",
+                      "failed"
                     ]
                   },
-                  "selected": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                  "x": {
+                    "type": "number"
                   },
-                  "choices": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "name": {
-                          "type": "string"
-                        },
-                        "effect": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "isRecommended": {
-                          "type": "boolean"
-                        }
+                  "y": {
+                    "type": "number"
+                  },
+                  "width": {
+                    "type": "number"
+                  },
+                  "height": {
+                    "type": "number"
+                  },
+                  "mark": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema1"
                       },
-                      "required": [
-                        "name",
-                        "effect",
-                        "isRecommended"
-                      ],
-                      "additionalProperties": false
-                    }
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
                   "id",
                   "text",
-                  "again",
-                  "selected",
-                  "choices"
+                  "look",
+                  "x",
+                  "y",
+                  "width",
+                  "height",
+                  "mark"
                 ],
                 "additionalProperties": false
               }
             },
-            "approval": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "counts": {
-                      "type": "string"
-                    },
-                    "decisions": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "title": {
-                            "type": "string"
-                          },
-                          "text": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "title",
-                          "text"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "breaks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "contract": {
-                            "type": "string"
-                          },
-                          "users": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          }
-                        },
-                        "required": [
-                          "contract",
-                          "users"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
                   },
-                  "required": [
-                    "counts",
-                    "decisions",
-                    "breaks"
-                  ],
-                  "additionalProperties": false
+                  "to": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Yes",
+                          "No"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "head": {
+                    "type": "string"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
                 },
-                {
-                  "type": "null"
-                }
-              ]
+                "required": [
+                  "from",
+                  "to",
+                  "label",
+                  "path",
+                  "head",
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              }
             },
-            "note": {
-              "type": [
-                "string",
-                "null"
-              ]
+            "earlier": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "mark": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "before": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mark",
+                  "text",
+                  "before"
+                ],
+                "additionalProperties": false
+              }
             }
           },
           "required": [
-            "request",
-            "proposal",
-            "count",
-            "reason",
-            "kept",
-            "questions",
-            "approval",
-            "note"
+            "kind",
+            "width",
+            "height",
+            "boxes",
+            "lines",
+            "earlier"
           ],
           "additionalProperties": false
-        },
-        {
-          "type": "null"
         }
       ]
     },
-    "retries": {
+    "__schema3": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "item": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
           "text": {
             "type": "string"
           },
-          "reasons": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "look": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "code",
+              "strong"
+            ]
           },
-          "effect": {
-            "type": "string"
-          },
-          "wayOut": {
+          "to": {
             "type": [
               "string",
               "null"
@@ -536,77 +1628,14 @@
           }
         },
         "required": [
-          "item",
-          "title",
           "text",
-          "reasons",
-          "effect",
-          "wayOut"
+          "look",
+          "to"
         ],
         "additionalProperties": false
       }
     },
-    "raise": {
-      "anyOf": [
-        {
-          "type": "object",
-          "properties": {
-            "usedUsd": {
-              "type": "number"
-            },
-            "limitUsd": {
-              "type": "number"
-            },
-            "proposedUsd": {
-              "type": "number"
-            }
-          },
-          "required": [
-            "usedUsd",
-            "limitUsd",
-            "proposedUsd"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "failed": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "reasons": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "waiting": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "reasons",
-          "waiting"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "structure": {
+    "__schema4": {
       "type": "object",
       "properties": {
         "title": {
@@ -642,24 +1671,10 @@
               "kind": {
                 "anyOf": [
                   {
-                    "type": "string",
-                    "enum": [
-                      "No features",
-                      "Planned",
-                      "Building",
-                      "No record",
-                      "Temporary solution",
-                      "Complete"
-                    ]
+                    "$ref": "#/$defs/__schema5"
                   },
                   {
-                    "type": "string",
-                    "enum": [
-                      "New",
-                      "Changed",
-                      "Removed",
-                      "No change"
-                    ]
+                    "$ref": "#/$defs/__schema1"
                   },
                   {
                     "type": "string",
@@ -696,13 +1711,7 @@
                     "mark": {
                       "anyOf": [
                         {
-                          "type": "string",
-                          "enum": [
-                            "New",
-                            "Changed",
-                            "Removed",
-                            "No change"
-                          ]
+                          "$ref": "#/$defs/__schema1"
                         },
                         {
                           "type": "null"
@@ -822,13 +1831,7 @@
               "mark": {
                 "anyOf": [
                   {
-                    "type": "string",
-                    "enum": [
-                      "New",
-                      "Changed",
-                      "Removed",
-                      "No change"
-                    ]
+                    "$ref": "#/$defs/__schema1"
                   },
                   {
                     "type": "null"
@@ -864,74 +1867,323 @@
       ],
       "additionalProperties": false
     },
-    "temporary": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "effect": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "parts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "todo": {
+    "__schema5": {
+      "type": "string",
+      "enum": [
+        "No features",
+        "Planned",
+        "Building",
+        "No record",
+        "Temporary solution",
+        "Complete"
+      ]
+    },
+    "__schema6": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "effect": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "title",
-          "effect",
-          "parts",
-          "todo"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "commands": {
-      "type": "object",
-      "properties": {
-        "request": {
-          "type": "string"
-        },
-        "deleteRunData": {
+        "todo": {
           "type": "string"
         }
       },
       "required": [
-        "request",
-        "deleteRunData"
+        "id",
+        "title",
+        "effect",
+        "parts",
+        "todo"
+      ],
+      "additionalProperties": false
+    },
+    "__schema7": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/__schema8"
+        },
+        "to": {
+          "$ref": "#/$defs/__schema9"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema10"
+          }
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema11"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "to",
+        "parts",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "__schema8": {
+      "type": "string"
+    },
+    "__schema9": {
+      "type": "string"
+    },
+    "__schema10": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/__schema8"
+        },
+        "to": {
+          "$ref": "#/$defs/__schema9"
+        }
+      },
+      "required": [
+        "title",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "__schema11": {
+      "type": "string",
+      "enum": [
+        "Planned",
+        "Building",
+        "No record",
+        "Temporary solution",
+        "Complete"
+      ]
+    },
+    "__schema12": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/__schema8"
+        },
+        "to": {
+          "$ref": "#/$defs/__schema9"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema10"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "users": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema10"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "to",
+        "provider",
+        "users"
+      ],
+      "additionalProperties": false
+    },
+    "__schema13": {
+      "type": "string"
+    },
+    "__schema14": {
+      "type": "string"
+    },
+    "__schema15": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/__schema1"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "__schema16": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema17"
+      }
+    },
+    "__schema17": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "paragraph",
+                "heading"
+              ]
+            },
+            "text": {
+              "$ref": "#/$defs/__schema3"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "list"
+            },
+            "isNumbered": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema3"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "isNumbered",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "code"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "table"
+            },
+            "head": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema3"
+              }
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema3"
+                }
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "head",
+            "rows"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema18": {
+      "type": "string"
+    },
+    "__schema19": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema10"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "feature": {
+          "$ref": "#/$defs/__schema10"
+        },
+        "status": {
+          "$ref": "#/$defs/__schema11"
+        },
+        "mark": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema1"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema3"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "text",
+        "part",
+        "feature",
+        "status",
+        "mark",
+        "before"
       ],
       "additionalProperties": false
     }
-  },
-  "required": [
-    "title",
-    "purpose",
-    "simulated",
-    "notice",
-    "signIn",
-    "request",
-    "decision",
-    "retries",
-    "raise",
-    "failed",
-    "structure",
-    "temporary",
-    "commands"
-  ],
-  "additionalProperties": false
+  }
 }

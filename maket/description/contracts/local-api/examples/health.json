@@ -1,0 +1,13 @@
+{
+  "mergedTasks": 3,
+  "firstTime": 1,
+  "tokensPerMergedTask": 84000,
+  "tokensByRole": {
+    "shape": 31000,
+    "read": 9000,
+    "plan": 14000,
+    "build": 172000,
+    "review": 26000
+  },
+  "waitingForOwnerMs": 180000
+}

@@ -1,6 +1,7 @@
 import { commandLine } from "@maket/contracts";
-import type { Dashboard, Description, Item, Snapshot } from "@maket/contracts";
+import type { Dashboard, Description, Item, Problem, Snapshot } from "@maket/contracts";
 import { decisionView } from "./decision.ts";
+import { contractRow, featureRows } from "./refs.ts";
 import { isLimitReached, openRetries, requestView, titleOf } from "./request.ts";
 import type { Around } from "./request.ts";
 import { topOf } from "./status.ts";
@@ -14,6 +15,10 @@ export type DashboardInput = Around & {
   /** The behaviours that the open request must build. */
   required: string[];
   snapshot: Snapshot;
+  /** The pages of a proposal that are too long. */
+  warnings: Problem[];
+  /** Why the description can't be read, or an empty list. */
+  problems: string[];
   isSimulated: boolean;
   /** A message about the start of Maket. It is shown until the first request. */
   notice: string | null;
@@ -75,7 +80,7 @@ const failedOf = ({ tasks }: Snapshot): Dashboard["failed"] => {
   });
 };
 
-const temporaryOf = (d: Description, s: Snapshot): Dashboard["temporary"] => {
+export const temporaryOf = (d: Description, s: Snapshot): Dashboard["temporary"] => {
   const partOf = new Map(d.features.flatMap((f) => f.behaviours).map((b) => [b.id, b.part]));
   return s.standIns.map((i) => {
     const parts = new Set(i.behaviours.flatMap((b) => partOf.get(b) ?? []).map((id) => topOf(d, id)));
@@ -100,6 +105,10 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     failed: failedOf(snapshot),
     structure: structure(i),
     temporary: temporaryOf(shown, snapshot),
+    features: featureRows(i, shown, shown.features.filter((f) => f.steps !== undefined || !shown.features.some((other) => other.parent === f.id))),
+    contracts: shown.contracts.map((c) => contractRow(shown, c)),
+    problems: i.problems,
+    notChecked: shown.parts.filter((p) => snapshot.notChecked?.includes(p.id) === true).map((p) => p.title),
     commands: { request: command("request", "request.md"), deleteRunData: command("delete-run-data") },
   };
 };

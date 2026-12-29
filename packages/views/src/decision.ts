@@ -1,11 +1,13 @@
-import type { ContractPage, Dashboard, Description, Item, Snapshot, StructuralChange } from "@maket/contracts";
+import type { ContractPage, Dashboard, Item, Snapshot, StructuralChange } from "@maket/contracts";
+import { changesOf } from "./changes.ts";
+import type { DashboardInput } from "./dashboard.ts";
 import { asked, causeOf, isWaiting } from "./request.ts";
 import { topOf } from "./status.ts";
 import { EXTERNAL } from "./structure.ts";
 
 type Decision = NonNullable<Dashboard["decision"]>;
 type Approval = NonNullable<Decision["approval"]>;
-type Input = { main: Description | null; shown: Description; snapshot: Snapshot; isSimulated: boolean };
+type Input = Pick<DashboardInput, "main" | "shown" | "snapshot" | "warnings" | "isSimulated">;
 
 const SIMULATED = "This is the simulated agent. Your text is stored, but it does not change the next proposal.";
 
@@ -57,6 +59,12 @@ const questionOf = (i: Item): Decision["questions"][number] => ({
   choices: i.options.map((name, n) => ({ name, effect: i.effects?.[n] ?? null, isRecommended: name === i.recommendation })),
 });
 
+const pagesOf = (i: Input): Pick<Decision, "pages" | "unclear"> => {
+  const listed = changesOf(i);
+  const elsewhere = i.snapshot.proposal!.unclear.filter((u) => !listed.some((c) => c.file === u.page));
+  return { pages: listed.map((c) => c.page), unclear: elsewhere.map((u) => `Not clear in ${u.page}: ${u.text}`) };
+};
+
 /** What the owner must decide about the proposal that waits, or null when none waits. */
 export const decisionView = (i: Input): Dashboard["decision"] => {
   const { snapshot } = i;
@@ -70,6 +78,7 @@ export const decisionView = (i: Input): Dashboard["decision"] => {
     kept: snapshot.items.flatMap((item) => (item.kept === undefined ? [] : [{ question: item.text, choice: item.kept }])),
     questions: items.filter((item) => item.kind === "question").map(questionOf),
     approval: items.some((item) => item.kind === "approval") ? approvalOf(i) : null,
+    ...pagesOf(i),
     note: i.isSimulated ? SIMULATED : null,
   };
 };

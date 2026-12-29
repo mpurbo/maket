@@ -56,6 +56,17 @@ test("change-requested after a change has closed: a new change starts, and what 
   assert.equal(phase(playOn(p, happy)), "closed");
 });
 
+test("the parts whose imports the last merge could not check stay known, also in the next request", () => {
+  const checkedBy = (notChecked: (task: string) => string[] | undefined) => play((s, e) => (e.kind === "merge-task"
+    ? { kind: "task-merged", effect: e.id, commit: "c1", ...(notChecked(e.task) === undefined ? {} : { notChecked: notChecked(e.task)! }) } : happy(s, e)));
+  assert.equal(snapshot(play(happy).state).notChecked, null);
+  const p = checkedBy((task) => (task === "e2e-notes" ? ["cli"] : ["service", "cli"]));
+  assert.deepEqual([phase(p), snapshot(p.state).notChecked], ["closed", ["cli"]]);
+  assert.deepEqual(snapshot(step(p, { ...request, change: "c2" } as EventData).state).notChecked, ["cli"]);
+  // A merge that was recorded by an earlier version says nothing.
+  assert.deepEqual(snapshot(checkedBy((task) => (task === "e2e-notes" ? undefined : ["service"])).state).notChecked, ["service"]);
+});
+
 test("a behaviour that the next change alters is not proven until it is built again", () => {
   const second = step(play(happy), { ...request, change: "c2" } as EventData);
   const p = playOn(second, (s, e) => (e.kind === "commit-proposal" ? { kind: "proposal-committed", effect: e.id, commit: "c9", behaviours: ["notes.add/3"] } : e.kind === "run-session" && e.role === "plan" ? null : happy(s, e)));

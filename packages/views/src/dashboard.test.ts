@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DashboardSchema, PhaseSchema } from "@maket/contracts";
 import type { Description, Snapshot } from "@maket/contracts";
-import { approval, inPhase, notes, question, refusedEnd, retry, snapshot, spending, standIn, task, waitsFor } from "./fixture.ts";
+import { approval, buildTask, example, inPhase, inputOf, notes, question, refusedEnd, retry, snapshot, spending, standIn, task, waitsFor } from "./fixture.ts";
 import { dashboard } from "./index.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof dashboard>[0]> = {}) =>
-  dashboard({ main: notes, shown: notes, required: [], snapshot: s, isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/my notes", now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o });
+  dashboard(inputOf({ snapshot: s, ...o }));
 
 test("the dashboard passes its schema in each phase", () => {
   for (const s of [snapshot({ change: null }), waitsFor([question, approval]), refusedEnd("a: b"), ...PhaseSchema.options.map((phase) => inPhase(phase))]) {
@@ -107,4 +107,26 @@ test("HTML in a text stays unchanged", () => {
   const shown: Description = { ...notes, system: { ...notes.system, title }, parts: notes.parts.map((p) => ({ ...p, title })) };
   const d = view(waitsFor([{ ...question, text: title }, approval]), { shown });
   assert.deepEqual([d.title, d.structure.boxes[0]!.title, d.decision!.questions[0]!.text], [title, title, title]);
+});
+
+test("the features and contracts are listed, without the features that only lead to detail pages", () => {
+  const d = view(snapshot({ proven: ["notes.list/1", "notes.list/2"] }), { main: example, shown: example, required: ["notes.add/1"] });
+  const [cli, service] = [{ title: "Command line tool", to: "#/part/cli" }, { title: "Notes service", to: "#/part/service" }];
+  assert.deepEqual(d.features, [
+    { title: "Add a note", to: "#/feature/notes.add", parts: [cli, service], status: "Planned" }, { title: "List all notes", to: "#/feature/notes.list", parts: [cli, service], status: "Complete" },
+  ]);
+  assert.deepEqual(d.contracts, [{ title: "Notes API", to: "#/contract/notes-api", provider: service, users: [cli] }]);
+  const withSteps = { ...example, features: example.features.map((f) => (f.id === "notes" ? { ...f, steps: buildTask } : f)) };
+  assert.deepEqual(view(snapshot(), { shown: withSteps }).features.map((f) => f.title), ["Notes", "Add a note", "List all notes"]);
+});
+
+test("a description that can't be read gives problems, and not a purpose with problems in it", () => {
+  const d = view(snapshot(), { problems: ["system.md: The title is missing"] });
+  assert.deepEqual([d.problems, d.purpose], [["system.md: The title is missing"], "Save short notes."]);
+  assert.deepEqual(view(snapshot()).problems, []);
+});
+
+test("parts whose imports are not checked are named", () => {
+  assert.deepEqual(view(snapshot({ notChecked: ["service", "gone"] })).notChecked, ["The service"]);
+  assert.deepEqual([view(snapshot({ notChecked: [] })).notChecked, view(snapshot()).notChecked], [[], []]);
 });

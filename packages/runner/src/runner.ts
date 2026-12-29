@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
-import { parseDescription } from "@maket/description";
-import type { Command, Description, Effect, Event, EventData, Fact, Progress, Readiness, Result, Role, RunNote, Snapshot } from "@maket/contracts";
+import { checkForm, parseDescription } from "@maket/description";
+import type { Command, Description, Effect, Event, EventData, Fact, Problem, Progress, Readiness, Result, Role, RunNote, Snapshot } from "@maket/contracts";
 import { apply, decide, initial, pending, sessionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { createAwake } from "./awake.ts";
@@ -22,7 +22,8 @@ export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Pa
   traceParent?: (change: string, seq: number) => string;
 };
 
-export type Views = { main: Result<Description>; shown: Result<Description>; required: string[] };
+/** `warnings` name the pages of a proposal that are too long. Without a proposal there are none. */
+export type Views = { main: Result<Description>; shown: Result<Description>; required: string[]; warnings: Problem[] };
 
 export interface Runner {
   /** Reads the log and continues where it ends. */
@@ -293,10 +294,13 @@ export const createRunner = (o: Options): Runner => {
       const files = await ports.workspace.description("main");
       const main = parseDescription(files);
       if (proposal !== null && phase !== "stopped") {
-        const shown = parseDescription(withProposal(files, proposal.result));
-        return { main, shown, required: shown.ok ? newBehaviours(main.ok ? main.value : null, shown.value) : [] };
+        const next = withProposal(files, proposal.result);
+        const shown = parseDescription(next);
+        return shown.ok
+          ? { main, shown, required: newBehaviours(main.ok ? main.value : null, shown.value), warnings: checkForm(next, shown.value).warnings }
+          : { main, shown, required: [], warnings: [] };
       }
-      return isOpen ? { main, shown: parseDescription(await ports.workspace.description("change")), required } : { main, shown: main, required: [] };
+      return isOpen ? { main, shown: parseDescription(await ports.workspace.description("change")), required, warnings: [] } : { main, shown: main, required: [], warnings: [] };
     },
     subscribe: (f) => {
       // Each call gets its own entry, also when the same function subscribes twice.

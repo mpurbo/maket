@@ -1,5 +1,7 @@
 import type { Behaviour, ContractPage, Description, Event, EventData, FeaturePage, Item, OwnerDecision, PartPage, Snapshot, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
+import type { DashboardInput } from "./dashboard.ts";
+
 // Written out as data, because this module may not import the module that reads pages.
 export const part = (id: string, parent: string | null = null): PartPage => ({
   id, title: `The ${id}`, parent, stack: "TypeScript", paths: [`${id}/**`], tests: [], uses: [], commands: { test: "true", check: null }, rules: [], body: "",
@@ -120,11 +122,17 @@ export const buildTask: Extract<Steps, { diagram: "flow" }> = {
 /** The titles of the parts in the steps above. */
 export const titleOfPart = (id: string): string => ({ web: "Build Dashboard", server: "Server", runner: "Runner", description: "Description" })[id] ?? id;
 
+/** What the views get. Without other values, it is the small description, and nothing has happened. */
+export const inputOf = (o: Partial<DashboardInput> = {}): DashboardInput => ({
+  main: notes, shown: notes, required: [], snapshot: snapshot(), warnings: [], problems: [], isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/my notes",
+  now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o,
+});
+
 export const task = (id: string, behaviours: string[], status: TaskStatus): Snapshot["tasks"][number] =>
   ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ...o });
 
 /** The snapshot in a phase of the change. */
 export const inPhase = (phase: NonNullable<Snapshot["change"]>["phase"], o: Partial<Snapshot> = {}): Snapshot =>

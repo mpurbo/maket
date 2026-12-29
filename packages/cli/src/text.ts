@@ -7,6 +7,9 @@ type Box = Dashboard["structure"]["boxes"][number];
 /** Writes a complete command for the project: its name, and what follows the path of the project. */
 export type Command = (...words: string[]) => string;
 
+/** The complete address of a page, which works in every browser. `to` is one such as "#/feature/notes.add". */
+export type Address = (to: string) => string;
+
 const indent = (text: string, by = "  "): string => text.split("\n").map((line) => (line === "" ? "" : `${by}${line}`)).join("\n");
 const quoted = (names: string[]): string => names.map((n) => `“${n}”`).join(" and ");
 const withCount = (heading: string, n: number): string => `${heading} (${n})`;
@@ -111,7 +114,16 @@ const decideLines = ({ request, proposal, questions, approval, note }: Decision,
   ];
 };
 
-const decisionLines = (d: Dashboard, decision: Decision, command: Command): string[] => {
+const pageLines = ({ pages, unclear }: Decision, address: Address): string[] => [
+  ...(pages.length === 0 ? [] : [
+    "",
+    `Changed pages (${pages.length}):`,
+    ...pages.flatMap((p) => [`- ${p.title} (${p.kind.toLowerCase()}): ${p.counts}`, ...(p.to === null ? [] : [`    ${address(p.to)}`]), ...p.notes.map((n) => indent(n, "    "))]),
+  ]),
+  ...unclear,
+];
+
+const decisionLines = (d: Dashboard, decision: Decision, command: Command, address: Address): string[] => {
   const { proposal, reason, kept, questions, approval } = decision;
   return [
     withCount("Action required", decision.count),
@@ -126,12 +138,13 @@ const decisionLines = (d: Dashboard, decision: Decision, command: Command): stri
     ]),
     ...(approval === null ? [] : [
       "",
-      `Approval of proposal ${proposal}: Do you approve this structure?`,
+      `Approval of proposal ${proposal}: Do you approve this proposal?`,
       indent(approval.counts),
       ...d.structure.boxes.flatMap(boxLines).map((line) => indent(line)),
       ...approval.decisions.map((c) => `  Changed decision: ${c.title}\n${indent(c.text, "    ")}`),
       ...approval.breaks.map((b) => `  The contract ${b.contract} changes in a way that breaks its current users: ${b.users.join(", ")}`),
     ]),
+    ...pageLines(decision, address),
     "",
     ...decideLines(decision, command),
   ];
@@ -183,15 +196,17 @@ const temporaryLines = ({ temporary }: Dashboard): string[] => [
 ];
 
 /** What the Build Dashboard shows, in the same order, as text for a terminal. A section without content is left out. */
-export const dashboardText = (d: Dashboard, command: Command): string => {
+export const dashboardText = (d: Dashboard, command: Command, address: Address): string => {
   const sections: string[][] = [
     [d.purpose === "" ? d.title : `${d.title}: ${d.purpose}`, ...(d.simulated === null ? [] : [d.simulated]), ...(d.notice === null ? [] : [d.notice]), ...[signInText(d.signIn)].filter((t) => t !== null)],
+    d.problems.length === 0 ? [] : ["The description has problems:", ...d.problems.map((p) => indent(p))],
     requestLines(d),
-    d.decision === null ? [] : decisionLines(d, d.decision, command),
+    d.decision === null ? [] : decisionLines(d, d.decision, command, address),
     d.retries.length === 0 && d.raise === null ? [] : retryLines(d, command),
     d.failed.length === 0 ? [] : failedLines(d),
     // An approval shows the structure itself.
     d.structure.boxes.length === 0 || (d.decision?.approval ?? null) !== null ? [] : [d.structure.title, ...d.structure.boxes.flatMap(boxLines)],
+    d.notChecked.length === 0 ? [] : [`Imports not checked: ${d.notChecked.join(", ")}.`],
     d.temporary.length === 0 ? [] : temporaryLines(d),
   ];
   return sections.filter((lines) => lines.length > 0).map((lines) => lines.join("\n")).join("\n\n");

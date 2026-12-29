@@ -80,7 +80,11 @@ export const FactSchema = z.discriminatedUnion("kind", [
   z.strictObject({ effect, kind: z.literal("plan-checked"), problems: z.array(ProblemSchema), tasks: z.array(TaskSchema) }),
   z.strictObject({ effect, kind: z.literal("task-prepared") }),
   z.strictObject({ effect, kind: z.literal("task-verified"), report: VerifyReportSchema, risks: z.array(z.string()), standIns: z.array(StandInSchema), replaced: z.array(z.string()).exactOptional(), packages: z.array(NewPackageSchema).exactOptional() }),
-  z.strictObject({ effect, kind: z.literal("task-merged"), commit: z.string() }),
+  z.strictObject({
+    effect, kind: z.literal("task-merged"), commit: z.string(),
+    /** The parts whose imports could not be checked. A log of milestone 2 does not say it. */
+    notChecked: z.array(z.string()).exactOptional(),
+  }),
   z.strictObject({ effect, kind: z.literal("merge-refused"), problems: z.array(ProblemSchema) }),
   z.strictObject({
     effect, kind: z.literal("change-closed"), commit: z.string(),
@@ -205,6 +209,8 @@ export const SnapshotSchema = z.strictObject({
   proven: z.array(z.string()),
   standIns: z.array(StandInSchema),
   structure: z.array(z.strictObject({ seq: z.int(), changes: z.array(StructuralChangeSchema) })),
+  /** The ids of the parts whose imports the last merge could not check, also when the request is complete. Null when no merge has said it. */
+  notChecked: z.array(z.string()).nullable(),
   lookedAt: z.int(),
   tokens: z.array(z.strictObject({ role: RoleSchema, task: z.string().nullable(), tokens: z.number() })),
   /** Null when Maket does not wait for the harness. */

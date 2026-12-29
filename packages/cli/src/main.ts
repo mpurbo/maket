@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { commandLine, DashboardSchema, TraceLineSchema } from "@maket/contracts";
 import type { DecisionBody } from "@maket/contracts";
 import { checkProject } from "./check.ts";
-import { clientFor, NotRunning } from "./client.ts";
+import { clientFor, NotRunning, pageAddressFor } from "./client.ts";
 import type { Answer } from "./client.ts";
 import { lastStart, PROGRAM, projectData } from "./config.ts";
 import { dashboardText, dollars, traceText } from "./text.ts";
@@ -139,7 +139,7 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
   status: async (args, io) => {
     if (args.length !== 1) throw new WrongUse();
     const client = await clientFor(args[0]!, io.env);
-    io.out(dashboardText(DashboardSchema.parse(accepted(await client("GET", "/api/dashboard"))), commandsFor(args[0]!)));
+    io.out(dashboardText(DashboardSchema.parse(accepted(await client("GET", "/api/dashboard"))), commandsFor(args[0]!), await pageAddressFor(args[0]!, io.env)));
     return 0;
   },
 

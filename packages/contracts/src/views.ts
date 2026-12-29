@@ -4,6 +4,10 @@ import { RoleSchema } from "./sessions.ts";
 export const PartStatusSchema = z.enum(["No features", "Planned", "Building", "No record", "Temporary solution", "Complete"]);
 export type PartStatus = z.infer<typeof PartStatusSchema>;
 
+/** The status of a feature, or of one behaviour. */
+export const FeatureStatusSchema = PartStatusSchema.exclude(["No features"]);
+export type FeatureStatus = z.infer<typeof FeatureStatusSchema>;
+
 /** What a proposal does to a part or a contract. */
 export const MarkSchema = z.enum(["New", "Changed", "Removed", "No change"]);
 export type Mark = z.infer<typeof MarkSchema>;
@@ -85,6 +89,50 @@ export const BoxSchema = z.strictObject({
 });
 export type Box = z.infer<typeof BoxSchema>;
 
+const StructureSchema = z.strictObject({
+  title: z.string(),
+  shows: z.enum(["status", "changes"]),
+  width: z.number(),
+  height: z.number(),
+  boxes: z.array(BoxSchema),
+  lines: z.array(z.strictObject({ user: z.string(), provider: z.string(), contract: z.string(), mark: MarkSchema.nullable(), path: z.string(), head: z.string() })),
+});
+const TemporarySchema = z.strictObject({ id: z.string(), title: z.string(), effect: z.string().nullable(), parts: z.array(z.string()), todo: z.string() });
+
+/** A link to a page. `to` is an address such as "#/feature/notes.add". */
+export const RefSchema = z.strictObject({ title: z.string(), to: z.string() });
+export type Ref = z.infer<typeof RefSchema>;
+
+/** `parts` build the feature. `status` is null for a feature without behaviours. */
+export const FeatureRowSchema = RefSchema.extend({ parts: z.array(RefSchema), status: FeatureStatusSchema.nullable() });
+export type FeatureRow = z.infer<typeof FeatureRowSchema>;
+
+/** `provider` is null for a contract with an external system. */
+export const ContractRowSchema = RefSchema.extend({ provider: RefSchema.nullable(), users: z.array(RefSchema) });
+export type ContractRow = z.infer<typeof ContractRowSchema>;
+
+/** `part` is null for a behaviour of all parts together. */
+export const BehaviourRowSchema = z.strictObject({
+  text: LineSchema, part: RefSchema.nullable(), feature: RefSchema, status: FeatureStatusSchema, mark: MarkSchema.nullable(), before: LineSchema.nullable(),
+});
+export type BehaviourRow = z.infer<typeof BehaviourRowSchema>;
+
+/** What a proposal changes on one page. */
+export const ChangedPageSchema = z.strictObject({
+  kind: z.enum(["Overview", "Feature", "Contract", "Part", "Words"]),
+  title: z.string(),
+  /** Null for a page that nobody can open: one that is removed, and the words of the project. */
+  to: z.string().nullable(),
+  mark: MarkSchema,
+  /** How much changes, such as "1 changed step, 2 new behaviours". */
+  counts: z.string(),
+  /** What is still not clear, and a page that is too long. */
+  notes: z.array(z.string()),
+  diagram: DiagramViewSchema.nullable(),
+  groups: z.array(z.strictObject({ title: z.string(), items: z.array(z.strictObject({ mark: MarkSchema, text: LineSchema, before: LineSchema.nullable() })) })),
+});
+export type ChangedPage = z.infer<typeof ChangedPageSchema>;
+
 const StepSchema = z.strictObject({
   name: z.enum(["Proposal", "Your decision", "Plan", "Build", "Complete"]),
   state: z.enum(["done", "current", "next", "not needed", "stopped"]),
@@ -145,6 +193,10 @@ export const DashboardSchema = z.strictObject({
       decisions: z.array(z.strictObject({ title: z.string(), text: z.string() })),
       breaks: z.array(z.strictObject({ contract: z.string(), users: z.array(z.string()) })),
     }).nullable(),
+    /** Every page that the proposal changes. A changed decision is under `approval`. */
+    pages: z.array(ChangedPageSchema),
+    /** What is not clear on a page that is not in this list. */
+    unclear: z.array(z.string()),
     /** What to know before a text is sent. */
     note: z.string().nullable(),
   }).nullable(),
@@ -155,19 +207,51 @@ export const DashboardSchema = z.strictObject({
   /** The spending limit is reached, and the agents wait for a higher one. */
   raise: z.strictObject({ usedUsd: z.number(), limitUsd: z.number(), proposedUsd: z.number() }).nullable(),
   failed: z.array(z.strictObject({ id: z.string(), title: z.string(), reasons: z.array(z.string()), waiting: z.array(z.string()) })),
-  structure: z.strictObject({
-    title: z.string(),
-    shows: z.enum(["status", "changes"]),
-    width: z.number(),
-    height: z.number(),
-    boxes: z.array(BoxSchema),
-    lines: z.array(z.strictObject({ user: z.string(), provider: z.string(), contract: z.string(), mark: MarkSchema.nullable(), path: z.string(), head: z.string() })),
-  }),
-  temporary: z.array(z.strictObject({ id: z.string(), title: z.string(), effect: z.string().nullable(), parts: z.array(z.string()), todo: z.string() })),
+  structure: StructureSchema,
+  temporary: z.array(TemporarySchema),
+  /** Every feature page that has no detail pages, or that has steps. */
+  features: z.array(FeatureRowSchema),
+  contracts: z.array(ContractRowSchema),
+  /** Why the description can't be read. */
+  problems: z.array(z.string()),
+  /** The parts whose imports the last merge could not check. */
+  notChecked: z.array(z.string()),
   /** Complete commands that a shell can run. */
   commands: z.strictObject({ request: z.string(), deleteRunData: z.string() }),
 });
 export type Dashboard = z.infer<typeof DashboardSchema>;
+
+/** What every page has. While a proposal waits, `mark` says what it does to the page. `file` is its path in the project. */
+const common = { title: z.string(), project: z.string(), mark: MarkSchema.nullable(), text: z.array(TextBlockSchema), file: z.string() };
+
+/** The content of one page of the description. */
+export const PageViewSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("Overview"), ...common,
+    rules: z.array(LineSchema), features: z.array(FeatureRowSchema), parts: z.array(RefSchema), contracts: z.array(ContractRowSchema),
+    decisions: z.array(z.strictObject({ title: z.string(), text: z.array(TextBlockSchema) })),
+  }),
+  z.strictObject({
+    kind: z.literal("Feature"), ...common,
+    status: FeatureStatusSchema.nullable(), parent: RefSchema.nullable(), details: z.array(FeatureRowSchema), diagram: DiagramViewSchema.nullable(),
+    rules: z.array(LineSchema), behaviours: z.array(BehaviourRowSchema), temporary: z.array(TemporarySchema), contracts: z.array(ContractRowSchema),
+  }),
+  z.strictObject({
+    kind: z.literal("Contract"), ...common,
+    provider: RefSchema.nullable(), users: z.array(RefSchema), structure: StructureSchema, diagram: DiagramViewSchema.nullable(),
+    /** `sends` is null for an example that is not a request with its response. */
+    examples: z.array(z.strictObject({ title: z.string(), sends: z.string().nullable(), answers: z.string() })),
+    schema: z.string(), features: z.array(FeatureRowSchema),
+  }),
+  z.strictObject({
+    kind: z.literal("Part"), ...common,
+    status: PartStatusSchema, words: z.string(), parent: RefSchema.nullable(), rules: z.array(LineSchema), behaviours: z.array(BehaviourRowSchema),
+    contracts: z.array(ContractRowSchema), modules: ModulesViewSchema.nullable(), stack: z.string(), paths: z.array(z.string()),
+    /** Whether Maket checks the imports, as a sentence. */
+    imports: z.string(),
+  }),
+]);
+export type PageView = z.infer<typeof PageViewSchema>;
 
 export const TraceLineSchema = z.strictObject({ seq: z.int(), at: z.iso.datetime(), depth: z.int(), text: z.string() });
 export type TraceLine = z.infer<typeof TraceLineSchema>;
@@ -180,3 +264,6 @@ export const HealthSchema = z.strictObject({
   waitingForOwnerMs: z.number(),
 });
 export type Health = z.infer<typeof HealthSchema>;
+
+/** What the contract local-api describes: the answers for the Build Dashboard, for one page, and about the health of the run. */
+export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema]);

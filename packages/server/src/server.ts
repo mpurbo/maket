@@ -4,9 +4,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DecisionBodySchema, LimitBodySchema } from "@maket/contracts";
-import type { Dashboard, Description, Notifier, Result } from "@maket/contracts";
+import type { Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
-import { dashboard, health, openRetries, trace } from "@maket/views";
+import { dashboard, health, openRetries, pageView, trace } from "@maket/views";
+import type { DashboardInput } from "@maket/views";
 import { cookieName, isLocal, sameToken, senderOf } from "./auth.ts";
 
 export type EventNotifier = Notifier & { subscribe(f: (text: string) => void): () => void };
@@ -84,13 +85,13 @@ const decoded = (part: string): string | null => {
 const noPages = (title: string, purpose: string): Description =>
   ({ system: { title, purpose, rules: [], risks: [], endToEnd: null, body: "" }, features: [], parts: [], contracts: [], decisions: [], words: { own: [], preferred: [] } });
 
-/** The description to show. A project that has none yet, or one that can't be read, still gets a dashboard. */
-const shown = (d: Result<Description>): Description => {
-  if (d.ok) return d.value;
+/** The description to show, and why there is none. A project that has none yet, or one that can't be read, still gets a dashboard. */
+const shown = (d: Result<Description>): Pick<DashboardInput, "shown" | "problems"> => {
+  if (d.ok) return { shown: d.value, problems: [] };
   const isEmpty = d.problems.length === 1 && d.problems[0]!.where === "system.md" && d.problems[0]!.what === "The page is missing";
   return isEmpty
-    ? noPages("This project has no description yet", "Send a request, and Maket proposes one.")
-    : noPages("The description can't be read", d.problems.map((p) => `${p.where}: ${p.what}`).join("\n"));
+    ? { shown: noPages("This project has no description yet", "Send a request, and Maket proposes one."), problems: [] }
+    : { shown: noPages("The description can't be read", ""), problems: d.problems.map((p) => `${p.where}: ${p.what}`) };
 };
 
 /** A name for a request that no earlier run of this project has used. It becomes a branch and a folder. */
@@ -136,15 +137,20 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
 
   const commandAnswer = (sent: Awaited<ReturnType<Runner["send"]>>): Answer => (sent.ok ? done : json(409, { reason: sent.reason }));
 
-  const currentDashboard = async (): Promise<Dashboard> => {
+  const currentInput = async (): Promise<DashboardInput> => {
     // All are asked in the same moment, so that the description belongs to the state.
     const [reading, snapshot, events] = [runner.views(), runner.snapshot(), runner.events(0)];
-    const { main, shown: description, required } = await reading;
-    return dashboard({
-      main: main.ok ? main.value : null, shown: shown(description), required, snapshot,
+    const { main, shown: description, required, warnings } = await reading;
+    return {
+      main: main.ok ? main.value : null, ...shown(description), required, warnings, snapshot,
       isSimulated: o.isSimulated, notice: o.notice, program: o.program, project: o.project,
       now: new Date().toISOString(), events, readiness: runner.readiness(),
-    });
+    };
+  };
+
+  const page = async (id: string): Promise<Answer> => {
+    const view = pageView(await currentInput(), id);
+    return view === null ? text(404, "This page does not exist, or it was removed.") : json(200, view);
   };
 
   const requested = async (req: IncomingMessage, by: string): Promise<Answer> => {
@@ -186,7 +192,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
 
     if (arg === null) {
       switch (name) {
-        case "dashboard": return expects("GET") ?? json(200, await currentDashboard());
+        case "dashboard": return expects("GET") ?? json(200, dashboard(await currentInput()));
         case "health": return expects("GET") ?? json(200, health(runner.events(0)));
         case "stream": {
           const refused = expects("GET");
@@ -200,6 +206,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
         default: return notFound;
       }
     }
+    if (name === "page") return expects("GET") ?? page(arg);
     if (name === "trace") return expects("GET") ?? json(200, trace(runner.events(0), arg));
     return notFound;
   };
