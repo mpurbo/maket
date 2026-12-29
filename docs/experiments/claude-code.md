@@ -38,6 +38,7 @@ Every variable that begins with `CLAUDE` or `ANTHROPIC` was removed, except `CLA
 | `cost` | two times `--resume` | **`total_cost_usd` and `modelUsage` do not begin at 0. They hold the cost of the whole conversation, also of a start that was stopped.** `usage` and `model_usage_since_last_result` hold only the new start | Tried |
 | `budget-continued` | `--resume` with a budget below the cost so far | The session finishes. So the budget counts only the new start | Tried |
 | `sandbox` | the settings below | See the next table | Tried |
+| [reader](reader.md) | `--json-schema <the result of a reader> --tools ""` | The session has only the tool `StructuredOutput`, and `structured_output` holds the result. Tried on 2026-12-29 | Tried |
 
 The schemas in these experiments did not name their standard. With `"$schema": "https://json-schema.org/draft/2020-12/schema"`, as `zod` writes it, the program refuses the schema at once, with exit code 1. The adapter leaves this field out. Tried with the adapter.
 
@@ -95,7 +96,8 @@ It can't be caused on purpose, so all of this was read.
 | It says whether it is ready | Passed | 0 |
 | A finished session reports its usage and a result that matches the schema of a build | Passed | 0.0026 |
 | A session is continued by another harness | Passed | 0.0012 |
-| A session with a model that does not exist fails and says why. Since the final review it counts as interrupted, because a person must correct the settings. The changed test, and a new one with a prompt that is too long, were not run with the real program | Passed | 0 |
+| A session with a model that does not exist is interrupted and says why, because a person must correct the settings. Run on 2026-12-29 | Passed | 0 |
+| A session with a prompt that is too long fails and says why. Run on 2026-12-29 | Passed | 0 |
 | A slow session is stopped | Passed | Not known |
 | A session that may not write changes no file | Passed | 0.0017 |
 | A building session installs a package with npm and with pnpm in the sandbox | Passed | 0.0019 |
