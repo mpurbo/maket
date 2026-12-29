@@ -1,4 +1,4 @@
-import type { Behaviour, ContractPage, Description, Event, EventData, FeaturePage, Item, OwnerDecision, PartPage, Snapshot, StandIn, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Behaviour, ContractPage, Description, Event, EventData, FeaturePage, Item, OwnerDecision, PartPage, Snapshot, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 // Written out as data, because this module may not import the module that reads pages.
 export const part = (id: string, parent: string | null = null): PartPage => ({
@@ -84,6 +84,41 @@ export const example: Description = {
   decisions: [],
   words: { own: [], preferred: [] },
 };
+
+/** The steps of two features of Maket, as in the mock-ups of milestone 3. */
+export const getProposal: Extract<Steps, { diagram: "sequence" }> = {
+  diagram: "sequence", outside: ["You", "Agent"],
+  list: [
+    { id: "send", from: "You", to: "server", text: "You send the request, with the command `request`." },
+    { id: "give", from: "server", to: "runner", text: "The server gives the request to the runner." },
+    { id: "start", from: "runner", to: "Agent", text: "The runner starts an agent with the request and the pages of the description." },
+    { id: "return", from: "Agent", to: "runner", text: "The agent returns new and changed pages, and questions for you." },
+    { id: "check", from: "runner", to: "description", text: "The runner asks the module Description to check the pages." },
+    { id: "problems", from: "description", to: "runner", text: "Description returns the problems in the pages, and what changes in the structure." },
+    { id: "again", back: "start", text: "If the pages have problems, a new agent starts. After three failed attempts, the request stops." },
+    { id: "ready", from: "runner", to: "server", text: "The runner reports that the proposal is ready." },
+    { id: "show", from: "server", to: "web", text: "The server sends the proposal and its questions." },
+    { id: "read", from: "web", to: "You", text: "The Build Dashboard shows you the questions, the diagram and the changed pages." },
+  ],
+};
+export const buildTask: Extract<Steps, { diagram: "flow" }> = {
+  diagram: "flow",
+  list: [
+    { id: "write", text: "An agent writes tests and code for the task." },
+    { id: "run", text: "Maket runs the tests without the new code, and with it." },
+    { id: "proven", no: "third", text: "Do the new tests fail without the code, and do all tests pass with it?" },
+    { id: "risk", no: "merge", text: "Does the task touch a risk area, such as code that deletes files?" },
+    { id: "review", text: "Two other agents review the code." },
+    { id: "both", no: "third", text: "Do both approve?" },
+    { id: "merge", text: "Maket adds the task to the branch of the request, and tests every part." },
+    { id: "green", no: "third", text: "Do all tests pass?" },
+    { id: "done", end: "complete", text: "The task is complete." },
+    { id: "third", no: "write", text: "Was this the third attempt?" },
+    { id: "failed", end: "failed", text: "The task has failed. Maket does not try it again." },
+  ],
+};
+/** The titles of the parts in the steps above. */
+export const titleOfPart = (id: string): string => ({ web: "Build Dashboard", server: "Server", runner: "Runner", description: "Description" })[id] ?? id;
 
 export const task = (id: string, behaviours: string[], status: TaskStatus): Snapshot["tasks"][number] =>
   ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [] });

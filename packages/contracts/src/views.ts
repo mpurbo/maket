@@ -23,6 +23,46 @@ export const TextBlockSchema = z.discriminatedUnion("kind", [
 ]);
 export type TextBlock = z.infer<typeof TextBlockSchema>;
 
+/** The steps of a page between those who act. Each is a column, and each step is a row. */
+export const SequenceViewSchema = z.strictObject({
+  kind: z.literal("sequence"),
+  lanes: z.array(z.strictObject({ title: z.string(), isOutside: z.boolean() })),
+  /** `from` and `to` are positions in `lanes`. `back` is the number of an earlier row, for a row without a number. */
+  rows: z.array(z.strictObject({
+    number: z.int().nullable(), text: LineSchema, from: z.int().nullable(), to: z.int().nullable(), back: z.int().nullable(), mark: MarkSchema.nullable(), before: LineSchema.nullable(),
+  })),
+  removed: z.array(LineSchema),
+});
+export type SequenceView = z.infer<typeof SequenceViewSchema>;
+
+/** The steps of a page as boxes, with a line to each step that can follow. */
+export const FlowViewSchema = z.strictObject({
+  kind: z.literal("flow"),
+  width: z.number(),
+  height: z.number(),
+  boxes: z.array(z.strictObject({
+    id: z.string(), text: z.string(), look: z.enum(["step", "question", "complete", "failed"]), x: z.number(), y: z.number(), width: z.number(), height: z.number(), mark: MarkSchema.nullable(),
+  })),
+  /** `x` and `y` are the upper left corner of the label. */
+  lines: z.array(z.strictObject({ from: z.string(), to: z.string(), label: z.enum(["Yes", "No"]).nullable(), path: z.string(), head: z.string(), x: z.number(), y: z.number() })),
+  /** The old text of changed steps, and the removed steps, whose `before` is empty. They stand below the picture. */
+  earlier: z.array(z.strictObject({ mark: MarkSchema, text: z.string(), before: z.string() })),
+});
+export type FlowView = z.infer<typeof FlowViewSchema>;
+
+export const DiagramViewSchema = z.discriminatedUnion("kind", [SequenceViewSchema, FlowViewSchema]);
+export type DiagramView = z.infer<typeof DiagramViewSchema>;
+
+/** The modules of a part, and what they use of each other. `note` names those that nearly every module uses. They are not drawn. */
+export const ModulesViewSchema = z.strictObject({
+  width: z.number(),
+  height: z.number(),
+  boxes: z.array(z.strictObject({ title: z.string(), to: z.string(), x: z.number(), y: z.number(), width: z.number(), height: z.number() })),
+  lines: z.array(z.strictObject({ path: z.string(), head: z.string() })),
+  note: z.string().nullable(),
+});
+export type ModulesView = z.infer<typeof ModulesViewSchema>;
+
 /** A part, or an external system, in the diagram. */
 export const BoxSchema = z.strictObject({
   id: z.string(),

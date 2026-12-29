@@ -7,7 +7,11 @@ import type { Cell } from "./status.ts";
 export const EXTERNAL = "External system";
 
 /** `main` is null when it has no description, or one that can't be read. */
-export type StructureInput = { main: Description | null; shown: Description; required: string[]; snapshot: Snapshot };
+export type StructureInput = {
+  main: Description | null; shown: Description; required: string[]; snapshot: Snapshot;
+  /** The id of one contract. Only its provider and its users are then drawn. */
+  only?: string;
+};
 
 /** What a box shows, before it has a place. */
 type Content = Omit<Box, "x" | "y" | "width" | "height" | "rows" | "uses" | "provides">;
@@ -72,12 +76,14 @@ export const structure = (i: StructureInput): Dashboard["structure"] => {
   const before = showsChanges && main !== null ? main : null;
   const changes = snapshot.proposal?.changes ?? [];
 
-  const parts = byId(topLevel(before), topLevel(shown)).map((p): Content => ({
+  const contracts = byId(before?.contracts ?? [], shown.contracts)
+    .filter((c) => i.only === undefined || c.id === i.only)
+    .flatMap((c) => drawnIn(shown.contracts.includes(c) ? shown : before!, c, showsChanges ? markOf(changes, c.id) : null));
+  const isDrawn = (id: string): boolean => i.only === undefined || contracts.some((c) => c.provider === id || c.users.includes(id));
+  const parts = byId(topLevel(before), topLevel(shown)).filter((p) => isDrawn(p.id)).map((p): Content => ({
     id: p.id, title: p.title, isExternal: false, text: p.body.trim(),
     ...(showsChanges ? changesOfPart(i, p.id) : statusOfPart(i, p.id)),
   }));
-  const contracts = byId(before?.contracts ?? [], shown.contracts)
-    .flatMap((c) => drawnIn(shown.contracts.includes(c) ? shown : before!, c, showsChanges ? markOf(changes, c.id) : null));
   const boxes = [...parts, ...contracts.flatMap((c) => (c.box === null ? [] : [c.box]))];
   const titleOf = (id: string): string => boxes.find((b) => b.id === id)?.title ?? id;
 

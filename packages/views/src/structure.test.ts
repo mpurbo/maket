@@ -130,3 +130,16 @@ test("a name that leads nowhere is left out, and the rest is drawn", () => {
   const s = now(d);
   assert.deepEqual([s.boxes.map((b) => b.id), s.lines.map((l) => [l.user, l.provider])], [["cli", "service"], [["cli", "service"]]]);
 });
+
+test("only one contract: its provider and its users", () => {
+  const d: Description = {
+    ...notes, parts: [...notes.parts, part("phone"), part("docs")],
+    contracts: [contract(), contract({ id: "sync-api", title: "Sync API", consumers: ["phone"] }), contract({ id: "clock", title: "Clock", producer: null, consumers: ["service"], stability: "external" })],
+  };
+  const only = (id: string) => structure({ main: d, shown: d, required: [], snapshot: snapshot({ change: null, proven: all }), only: id });
+  const one = only("notes-api");
+  assert.deepEqual([one.boxes.map((b) => b.id), one.lines.map((l) => [l.user, l.provider])], [["cli", "service"], [["cli", "service"]]]);
+  assert.deepEqual(boxOf(one, "service").rows.map((r) => r.contract), ["notes-api"]);
+  assert.deepEqual(only("clock").boxes.map((b) => [b.id, b.isExternal]), [["service", false], ["ext:clock", true]]);
+  assert.deepEqual(only("nothing").boxes, []);
+});

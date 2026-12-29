@@ -87,3 +87,20 @@ test("the same input gives the same picture, and an empty system gives an empty 
   assert.deepEqual(layout(rental), layout(rental));
   assert.deepEqual(layout({ boxes: [], arrows: [] }), { width: 0, height: 0, crossings: 0, boxes: [], lines: [] });
 });
+
+test("a box is high enough for the lines that leave it", () => {
+  const providers = Array.from({ length: 11 }, (_, i) => `p${i}`);
+  const l = layout(system(["a", ...providers], providers.map((p): [string, string, string[]] => [`${p}-api`, p, ["a"]])));
+  const box = l.boxes.find((b) => b.id === "a")!;
+  assert.equal(box.height, 142);
+  const starts = l.lines.map((line) => Number(/^M \S+ (\S+)/.exec(line.path)![1])).sort((a, b) => a - b);
+  assert.ok(starts[0]! >= box.y + 8 && starts.at(-1)! <= box.y + box.height - 8, `${starts} in ${box.y} to ${box.y + box.height}`);
+  assert.ok(starts.every((y, i) => i === 0 || Math.abs(y - starts[i - 1]! - 12) < 0.01));
+  assert.deepEqual(overlaps(l), []);
+});
+
+test("a box with 4 lines keeps its height of 58", () => {
+  const providers = ["p", "q", "r", "s"];
+  const l = layout(system(["a", ...providers], providers.map((p): [string, string, string[]] => [`${p}-api`, p, ["a"]])));
+  assert.equal(l.boxes.find((b) => b.id === "a")!.height, 58);
+});

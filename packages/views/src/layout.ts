@@ -14,9 +14,9 @@ export type Layout = {
 /** How many orders of the boxes are tried. More tries give a slightly better picture, and take longer. */
 export const MAX_TRIES = 600;
 
-const WIDTH = 184, GAP = 62, HEAD = 58, ROW = 26, SPACE = 26, LANE = 16;
+const WIDTH = 184, GAP = 62, HEAD = 58, ROW = 26, SPACE = 26, LANE = 16, BETWEEN = 12;
 
-type Box = { id: string; rows: string[]; isLane: false; x: number; y: number; height: number };
+type Box = { id: string; rows: string[]; isLane: false; x: number; y: number; height: number; out: number };
 /** Free space in a column for a line that passes through it. */
 type Lane = { isLane: true; x: number; y: number; height: number };
 type Node = Box | Lane;
@@ -27,8 +27,10 @@ type Segment = [Node, Node, string | null];
 
 /** Where a line ends at a node, from its top. */
 const rowOf = (n: Node, row: string | null): number => (n.isLane || row === null ? n.height / 2 : HEAD + (n.rows.indexOf(row) + 0.5) * ROW);
-/** Where a line leaves a node, from its top. */
-const outOf = (n: Node): number => (n.isLane ? n.height / 2 : HEAD / 2);
+/** The height that so many leaving lines need. Up to 4 fit beside the title. */
+const spaceFor = (leaving: number): number => (leaving > 4 ? (leaving - 1) * BETWEEN + 22 : HEAD);
+/** Where the lines leave a node, from its top. With several lines it is the middle one. */
+const outOf = (n: Node): number => (n.isLane ? n.height / 2 : n.out);
 
 const permutations = <T>(list: T[]): T[][] =>
   (list.length < 2 ? [list] : list.flatMap((x, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [x, ...rest])));
@@ -62,7 +64,10 @@ const bend = ([x1, y1]: Point, [x2, y2]: Point): string => `C ${(x1 + x2) / 2} $
 export const layout = (input: LayoutInput): Layout => {
   if (input.boxes.length === 0) return { width: 0, height: 0, crossings: 0, boxes: [], lines: [] };
 
-  const boxes = input.boxes.map(({ id, rows }): Box => ({ id, rows, isLane: false, x: 0, y: 0, height: HEAD + rows.length * ROW }));
+  const boxes = input.boxes.map(({ id, rows }): Box => {
+    const space = spaceFor(input.arrows.filter((a) => a.user === id).length);
+    return { id, rows, isLane: false, x: 0, y: 0, height: Math.max(HEAD + rows.length * ROW, space), out: space / 2 };
+  });
   const box = new Map(boxes.map((b) => [b.id, b]));
   const column = columnsOf(input);
   const columns: Node[][] = Array.from({ length: Math.max(...column.values()) + 1 }, () => []);
@@ -203,7 +208,7 @@ export const layout = (input: LayoutInput): Layout => {
       const next = a.via[0] ?? box.get(a.provider)!;
       return { a, y: next.y + rowOf(next, a.row) };
     }).sort((one, two) => one.y - two.y);
-    leaving.forEach(({ a }, i) => { a.start = [b.x + WIDTH, b.y + HEAD / 2 + (i - (leaving.length - 1) / 2) * 12]; });
+    leaving.forEach(({ a }, i) => { a.start = [b.x + WIDTH, b.y + b.out + (i - (leaving.length - 1) / 2) * BETWEEN]; });
   }
 
   return {
