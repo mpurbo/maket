@@ -803,7 +803,11 @@ Each feature, contract and part has a page, with a diagram where the steps are m
 
 **Before you try it:** find an engineer who is not a native English speaker and has never seen Maket.
 
-**Try it.** Everything here uses the simulated agent, so it costs nothing, and you can do it in your own account. Get the branch first, as in part 6, step 4, and start the example as in "Run the example" of `README.md`. If you have run it before, delete its run data first, as in step 7 there.
+There are two trials. Do both before you merge.
+
+### 8a.1 Try it with the simulated agent (own account)
+
+This costs nothing. Get the branch first, as in part 6, step 4, and start the example as in "Run the example" of `README.md`. If you have run it before, delete its run data first, as in step 7 there.
 
 | Do this | It must be true |
 |---|---|
@@ -827,9 +831,109 @@ node packages/cli/src/main.ts delete-run-data ~/tmp/maket-copy
 rm -rf ~/tmp/maket-copy
 ```
 
-**In the Maket account, before the next real request:** set the model of the reader, as "The reader check" in `README.md` says.
+### 8a.2 Try it with the real agent (Maket account)
 
-Put the marked words and sentences in `docs/feedback/milestone-3a.md`. Add a word to the word list only when it can confuse others too. Then do part 6, steps 5 to 7.
+**This is the first time that a real agent writes pages with the new instructions.** Until now, only the reader was tried with the real Claude Code. The templates, the check of the pages and the second writing ran with the simulated agent only.
+
+**1. Own account:** push the branch, so that the Maket account can get it.
+
+```bash
+cd ~/git/maket
+git push origin milestone-3a
+```
+
+**2. Maket account:** get the branch. Do this only when no request is active in any project, and stop Maket first.
+
+```bash
+cd ~/maket
+git fetch && git switch milestone-3a && git pull
+pnpm install --frozen-lockfile
+claude auth status        # expect: "loggedIn": true
+```
+
+**3. Write the settings.** This replaces the settings that were there, so keep other ones that you need:
+
+```bash
+mkdir -p /Users/Shared/maket
+mkdir -p ~/Library/Application\ Support/Maket
+cat > ~/Library/Application\ Support/Maket/settings.json <<'END'
+{ "sharedFolder": "/Users/Shared/maket", "models": { "reader": "sonnet" }, "spendingLimitUsd": 5 }
+END
+```
+
+The limit counts for each request, and it is an estimate. When it is reached, Maket waits, and you can raise it on the Build Dashboard.
+
+**4. Make a new, empty project and start Maket.** Leave this terminal window open:
+
+```bash
+mkdir -p ~/tmp/maket-pages && cd ~/tmp/maket-pages
+git init -b main && git commit --allow-empty -m "start"
+cd ~/maket
+node packages/cli/src/main.ts serve ~/tmp/maket-pages
+```
+
+**5. Send the first request** from a second terminal window. From here on, real agents work and use your plan:
+
+```bash
+echo '<the address, with its token>' > /Users/Shared/maket-address.txt
+cd ~/maket
+node packages/cli/src/main.ts request ~/tmp/maket-pages examples/notes/request.md
+```
+
+**6. Own account:** open the Build Dashboard, read the proposal, and decide. Then let it build.
+
+```bash
+open "$(cat /Users/Shared/maket-address.txt)"
+```
+
+**7. Maket account: when the request is complete, send a second one.** It changes pages that exist already, so this is the first proposal with marks on pages that a real agent wrote:
+
+```bash
+cat > ~/tmp/delete-note.md <<'END'
+Add a way to delete a note by its number. When there is no note with this number, say so.
+END
+cd ~/maket
+node packages/cli/src/main.ts request ~/tmp/maket-pages ~/tmp/delete-note.md
+```
+
+| Do this | It must be true |
+|---|---|
+| Read each proposal before you approve it | You understand every page without the code. You know what the second proposal changes, and pages that have nothing to do with it are not changed |
+| Look at how each page shows its steps | Short and simple steps are a numbered list. Many or long steps are a diagram, and you can read it |
+| Read each remark "Not clear" | It names something that is really not clear. Count the useful remarks and the others |
+| Read the pages again when both requests are complete | They say what the product does |
+
+**8. Maket account: see what the proposals needed.** This prints, for each request, every time that a proposal was written, checked or read:
+
+```bash
+node - ~/Library/Application\ Support/Maket/maket-pages-*/log.jsonl <<'END'
+const lines = require("node:fs").readFileSync(process.argv[2], "utf8").trim().split("\n");
+for (const { data: d } of lines.map((line) => JSON.parse(line))) {
+  if (d.kind === "change-requested") console.log(`\nRequest: ${d.text.trim().split("\n")[0]}`);
+  if (d.kind === "session-ended" && /^(shape|read):/.test(d.effect)) console.log(d.effect, d.outcome, d.costUsd === undefined ? "cost not known" : `${d.costUsd.toFixed(2)} dollars`);
+  if (d.kind === "proposal-checked") console.log(d.effect, d.problems.length === 0 ? "no problems" : d.problems.map((p) => `\n  - ${p.where}: ${p.what}`).join(""));
+}
+END
+```
+
+`shape` is the writing of a proposal, `check-proposal` is the check by code, and `read` is the reader. The first number is the proposal, and the second one is the attempt.
+
+| What you see | What it means |
+|---|---|
+| `shape:1:2` after a check with problems | The agent did not follow the rules for pages, and wrote again |
+| `shape:1:2` after `read:1:1` | The reader found something that was not clear. The cost of this line is the cost of the second writing, which nobody has measured before |
+| The same problem in several attempts | The instructions or the check need a correction. Put it in the feedback |
+
+When something fails, do part 7.5, with `maket-pages` in place of `maket-notes` and `milestone-3a` in place of `milestone-2`. Afterwards, delete `/Users/Shared/maket-address.txt` in the Maket account.
+
+### 8a.3 Feedback, merge, update
+
+1. **Own account:** write `docs/feedback/milestone-3a.md`. Put these things in it:
+   - the words and sentences that the other engineer marked, and your own. Add a word to the word list only when it can confuse others too;
+   - what the command of step 8 printed;
+   - how many remarks "Not clear" were useful, and if the second writing was worth its cost.
+2. Do part 6, steps 5 and 6. Repair what is wrong on this branch before you merge.
+3. **Maket account:** do part 6, step 7.
 
 ---
 

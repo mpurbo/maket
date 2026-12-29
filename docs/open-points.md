@@ -91,6 +91,7 @@ These answers on milestone 1 still count for later milestones:
 ### The reader check
 
 - **The reader finds something on almost every page,** so most proposals are written twice. What the second writing costs was not measured. (3a, 1)
+- **No real agent has written a proposal with the templates, the form check and the rewrite yet.** Only the reader was tried. Part 8a.2 of the runbook does this before the merge. (3a, 4, 5)
 - **It sees all changed pages together.** A word that is explained on another changed page counts as clear, although a person may open only one page. (3a, 5)
 - It does not see the rules in a header, and it does not start when only a schema, an example or `words.yaml` changed. (3a, 5)
 - A feature with detail pages gets only the question who uses it. A page of a decision gets no question, and only its sentences are read. (3a, 5)
