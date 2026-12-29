@@ -84,6 +84,7 @@ maket/
     decisions/
       0003-local-first-sync.md  a structural decision and its reason
     guide/                      how to operate the product
+  sources/<request>/            the source document of a request, and its coverage list; committed
   build/                        for agents and debugging; ignored by git
     tasks/                      the current tasks
     context/                    exactly what each agent was given
@@ -100,7 +101,7 @@ maket/
 
 **Written by feature, viewed by part. [owner]** Feature pages are the source for behaviour. The view by part is generated, and it is what the Build Dashboard shows first, because it answers "what is being built". A part's page holds only what belongs to the part: its stack, code paths, commands and conventions.
 
-**Features are layered.** Each page can be read alone and contains less detail than the pages below it. A script warns when a page is longer than about one screen, because it probably needs another level.
+**Features are layered.** Each page can be read alone and contains less detail than the pages below it. A script warns when a page has more than 400 words, because it probably needs another level.
 
 **Parts are layered too.** The top level is what runs or ships separately, such as an app or a backend. Below it are its modules, each with its own code paths. The Build Dashboard shows the top level, and each part can be opened. The approval of a structure (section 5) concerns the top-level parts and the contracts between them. Changes further down are shown, not asked. **[call]**
 
@@ -115,7 +116,7 @@ maket/
 - A contract marked `deployed`, such as an API used by apps that are already on people's phones, can't be broken. The old version stays until nobody uses it.
 - A contract with an outside system is marked `external` and can't be changed.
 
-**The source document.** When its proposal is approved, the description replaces the document it came from. The source is kept unchanged for reference, and tasks never read it. To make sure nothing is lost, the proposal also contains a coverage list: every requirement in the source is mapped to a behaviour or a rule, deferred, or dropped with a reason. A script checks that no requirement is missing from the list, and the owner sees what was deferred or dropped. Large content, such as session scripts, stays in its own files, and a page links to it. **[call]**
+**The source document.** When its proposal is approved, the description replaces the document it came from. The source is kept unchanged in `maket/sources/<request>/`, together with its coverage list. **[owner]** Tasks never read it. To make sure nothing is lost, the proposal also contains a coverage list: every requirement in the source is mapped to a behaviour or a rule, deferred, or dropped with a reason. A script checks that no requirement is missing from the list, and the owner sees what was deferred or dropped. Large content, such as session scripts, stays in its own files, and a page links to it. **[call]**
 
 **Status is never written in the description.** It is computed from tests and the log.
 
@@ -137,21 +138,32 @@ maket/
 |---|---|---|
 | Overview | Parts and the contracts between them | script, from the headers |
 | Part | Its modules and what they use | script, from the headers |
-| Feature with several steps, or across parts | The flow | agent |
-| Contract with an order of calls | The sequence | agent |
+| Feature or contract whose steps are not simple | The flow or the sequence | script, from the steps that an agent wrote in the header |
 
-A script checks that every diagram renders and that each name in it exists. All diagrams use one colour scheme.
+**When steps need a diagram. [owner]** This is a guideline for the agent, and not a hard rule. No check counts steps or parts.
+
+| The steps | On the page |
+|---|---|
+| About 5 or fewer, each short, with 2 or 3 parts | A numbered list in the text, and no diagram |
+| More steps, longer ones, or more parts | Text and a diagram |
+| Many parts, and the order in time matters | Text and a sequence diagram |
+
+**Nobody has to read the steps in the header. [owner]** Wherever a person reviews a page that has steps, the diagram is drawn: on the page in the Build Dashboard, and in a proposal before the approval. The terminal can't show it, so `status` prints the address of each changed page. GitHub shows only the text of a page.
+
+A script checks that every diagram can be drawn and that each name in it exists. If not, the agent corrects the steps before the owner is asked. A text never contains a diagram in another notation, because the Build Dashboard would show only its source. All diagrams use one colour scheme.
 
 **Checks**
 
-1. A script checks the form: links, repeated sentences, page length, diagrams, and the words in `words.yaml`. That list stays short. It grows only when the owner corrects a word.
-2. An agent that sees only the changed page answers a few fixed questions, such as "What happens when the network is lost?". If it can't, the page is rewritten. **[call]**
+1. **The form check.** A script checks links, repeated sentences, diagrams, and the words in `words.yaml`. That list stays short. It grows only when the owner corrects a word. A problem on a page that the proposal changes goes back to the agent. A problem on another page is only a note, so that old pages never stop a request. **[call]**
+2. **The reader check.** An agent that sees only the changed pages answers a few fixed questions, such as "What happens when something goes wrong?", and names the sentences that it does not understand. If something is not clear, the pages are rewritten once and read again. What is still not clear then is shown to the owner beside the page. This check never stops a request, and it is left out when its agent fails. **[call]**
 
 ### 4.3 The guide for operating the product
 
 `guide/` tells a person how to operate what was built: set up, configure, start, stop, check that it works, update, back up, and solve known problems. It follows the same writing rules.
 
 **The guide is tested.** When all tasks of a request are merged, the engine runs the guide's commands on a clean copy of the project. A command that fails is a failed check. Steps that need a person, such as entering a store password, are marked and queued. A script adds the list of temporary solutions that are still in use. **[call]**
+
+**Where a person follows it. [owner]** The guide of the example is safe in the owner's own account. The guide of a real product starts with a fixed warning that its programs were written by agents, and the owner chooses the account.
 
 ## 5. One loop
 
@@ -188,7 +200,7 @@ flowchart LR
 
 **Proposal.** An agent turns the request into a proposed change of the description. It asks its costly-to-undo questions in one batch. Each choice states its effect, and one is recommended. The conversation runs through the engine, like the work of any other agent, so that it works on the Build Dashboard or in a desktop app as well as in a terminal. **[call]**
 
-**The owner's decision.** Before a run starts, it waits for the owner when the proposal asks a question, adds or removes a top-level part, changes what a contract between them says, or changes a structural decision. The owner sees the diagram and the differences, not all the documents. A proposal with none of these starts at once. Section 7 covers structural changes during a run.
+**The owner's decision.** Before a run starts, it waits for the owner when the proposal asks a question, adds or removes a top-level part, changes what a contract between them says, or changes a structural decision. The owner sees the structure and every page that the proposal changes: its diagram, if it has one, and what is new, changed or removed. **[owner]** The rest of a page is one click away. A proposal with none of these starts at once. Section 7 covers structural changes during a run.
 
 - The owner sends one decision: all answers, together with the approval or with a text that requests changes. **[owner]**
 - Requested changes, or another answer than the recommended one, lead to a new proposal. The agent receives the answers, the texts and the latest proposal.
@@ -202,7 +214,7 @@ flowchart LR
 - tasks do not depend on each other in a circle;
 - no task is larger than the size limit. The starting limit is HSDD's: 8 steps and about 400 changed lines.
 
-**Build.** Each task gets its own git worktree and a new agent. A script assembles its context: the behaviours, the rules above them, the part's page, the contracts it uses and the decisions they name. It also names the behaviours of the other tasks, which the agent must not build.
+**Build.** Each task gets its own git worktree and a new agent. A script assembles its context: the behaviours, the rules above them, the part's page, the contracts it uses and the decisions they name. A decision says in its header which parts, contracts or features it is about, so code can choose it. It also names the behaviours of the other tasks, which the agent must not build.
 
 **Test first. [owner]** asked whether TDD applies throughout. It does, for the products and for Maket's own code **[call]**: every task that adds or changes behaviour starts with a failing test. Code proves it, because an agent's word is not evidence. Three kinds of task can't start with a failing test, so each has another proof:
 
@@ -220,7 +232,7 @@ flowchart LR
 4. Only allowed paths changed.
 5. No existing test was removed or weakened, unless its behaviour changed in the description.
 
-**Review.** An agent that did not write the code reviews every task that touches a risk area (section 7), and a random sample of the others. Risk areas get two independent reviews, because in the vanilla trials one review found a password defect in one run and missed the same defect in the next. The model and the harness are set per role (proposal, plan, build, review), so that a reviewer from another company can be added later.
+**Review.** An agent that did not write the code reviews every task that touches a risk area (section 7), and a random sample of the others. Risk areas get two independent reviews, because in the vanilla trials one review found a password defect in one run and missed the same defect in the next. The model and the harness are set per role (proposal, reader check, plan, build, review), so that a reviewer from another company can be added later.
 
 **Merge.** One request is active at a time, and it has its own branch. **[call]** Tasks merge into it one at a time. All checks run after each merge. A merge that breaks them is reverted, and its task is opened again.
 
@@ -253,7 +265,10 @@ A difference is a structural alert.
 2. the action required, only when the owner must decide something;
 3. failed tasks, only when there are some;
 4. the structure: a diagram of the parts and their contracts, with the status of each part. While an approval waits, the diagram shows what the proposal adds, changes and removes;
-5. temporary solutions, only when there are some.
+5. the features and the contracts, each with a link to its page. A feature shows its parts and its status;
+6. temporary solutions, only when there are some.
+
+**Each feature, contract and part has a page of its own** in the Build Dashboard. It shows the text of the page in the description, its diagram, its status and links to what belongs to it. The last line names the file in the project.
 
 The status of a part is Planned, Building, Temporary solution, Complete or No record. "No record" means that Maket has no test result, for example because the run data was deleted. The code may exist, so "Planned" would be wrong. **[call]** From milestone 4 the Build Dashboard also shows what changed in the structure since the owner last looked.
 
@@ -397,7 +412,7 @@ flowchart LR
 | Assemble the context of an agent | Write tests and code |
 | Run tests, merge, revert | Review code |
 | Compute status, changes and alerts | Read a changed page as a new reader |
-| Run the guide's commands | Draw a flow |
+| Run the guide's commands | Write the steps that a script draws |
 
 A new use of an agent needs a reason why code can't do it. The health page shows tokens per merged task and per kind of call, so that waste is visible.
 
@@ -487,7 +502,7 @@ From the first commit: **[owner]**
 - **Every failure says where it happened:** module, effect, task, and the command that repeats it.
 - **Measures:** tokens and time per merged task, tasks that pass the first time, what reviews find, defects found later and the task they came from, and hours spent waiting for the owner.
 
-New projects start with the same principles as default rules that can be edited: modular parts, pure core, contracts between parts, test first, and observability. **[call]**
+New projects start with the same principles as default rules: modular parts, pure core, contracts between parts, test first, and observability. The first proposal contains them in the overview. The request or the owner can change or remove them. **[call]**
 
 ## 12. How we know it works
 
