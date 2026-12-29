@@ -1,0 +1,5 @@
+## Nice to have
+
+These can be added later (not sure whether to be added in the future release, or in this release, but in later milestones):
+1. It's great if we can see what's happening currently in the session (the log) from the Build Dashboard, so I can monitor it from my own account too. Right now, I can go to the Maket account, and do tail to the log file: e.g. `tail -f log.jsonl`, but it's a bit incovenient, that's all. If it doesn't go to this release, at least we should mention it in the Maket document somewhere. 
+2. This is optional, I just thought that the Dashboard might need a manual "Pause" button. Then later we can "Resume". Honestly, not sure if this is really needed or not as the system seems to be smart enough to resume automatically on various failure situations (no network, claude logout, etc.)
