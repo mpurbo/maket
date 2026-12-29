@@ -53,9 +53,9 @@ const REPLAY = here("../../../adapters/harness-claude-code/src/replay.ts");
 
 /**
  * Writes settings whose program gives prepared output in place of the real agent. `plays` is the name of recorded output,
- * or the script of the example, whose steps are then played.
+ * "slow" for an agent that works for a minute, or the script of the example, whose steps are then played.
  */
-export const useAgent = (home: string, plays: "finished" | "signed-out" | "example", settings: object = {}): void => {
+export const useAgent = (home: string, plays: "finished" | "slow" | "signed-out" | "example", settings: object = {}): void => {
   const what = plays === "example" ? JSON.stringify({ script: join(EXAMPLE, "script.ts"), folder: folder("played") }) : plays;
   const file = program(join(folder("agent"), "agent"), `exec ${commandLine(process.execPath, REPLAY, what)} "$@"`);
   write(home, "settings.json", JSON.stringify({ program: file, ...settings }));

@@ -66,7 +66,13 @@ test("a service that does not answer, or not within 5 seconds, can't be reached"
   assert.equal(await reasonOf(ask({ reach: async () => false })), wanted);
   assert.equal(await reasonOf(ask({ reach: async () => { throw new Error("no network"); } })), wanted);
   const began = Date.now();
-  assert.equal(await reasonOf(ask({ reach: () => new Promise(() => {}) })), wanted);
+  // The limit of 5 seconds does not keep the process alive. In Maket, the program that asks the service does.
+  const alive = setInterval(() => {}, 1000);
+  try {
+    assert.equal(await reasonOf(ask({ reach: () => new Promise(() => {}) })), wanted);
+  } finally {
+    clearInterval(alive);
+  }
   assert.ok(Date.now() - began >= 4900);
 });
 

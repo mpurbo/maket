@@ -174,7 +174,8 @@ test("`serve` starts when the service of the agent can't be reached, and says so
 
 test("with an API key a request gets a limit of 20 dollars, `limit` changes it, and `limit none` removes it", async () => {
   const { repo, home } = emptyProject();
-  useAgent(home, "finished", { apiKey: true });
+  // An agent that ends at once gives no proposal. After three tries no request is active, and nothing has a limit.
+  useAgent(home, "slow", { apiKey: true });
   const engine = await serveAgent(repo, home, API_KEY);
   engines.push(engine);
   assert.match((await maket(home, "limit", repo, "5")).out, /No request is active/);
@@ -192,7 +193,7 @@ test("with an API key a request gets a limit of 20 dollars, `limit` changes it, 
   for (const wrong of [["ten"], ["0"], ["-5"], [""], []]) assert.equal((await maket(home, "limit", repo, ...wrong)).code, 2, wrong.join());
 });
 
-test("the setting for the battery decides whether an agent starts", async () => {
+test("the setting for the battery decides whether an agent starts", { skip: process.platform === "darwin" ? false : "Maket reads the battery only on macOS" }, async () => {
   const { repo, home } = emptyProject();
   useAgent(home, "example", { batteryPercent: 60 });
   engines.push(await serveAgent(repo, home, { TEST_BATTERY: "Now drawing from 'Battery Power' 50%; discharging" }));
