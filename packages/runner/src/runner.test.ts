@@ -796,7 +796,7 @@ test("a proposal that was sent back is not built without an approval, also when 
   const [page, title] = ["parts/service/part.md", "Notes service"];
   const text = notesFiles[page]!;
   const onlyWords: ShapeResult = { files: [{ path: "features/notes/add.md", text: notesFiles["features/notes/add.md"]!.replace("saves nothing", "keeps nothing") }], questions: [] };
-  const newPart: ShapeResult = { files: [{ path: "parts/docs/part.md", text: text.replaceAll("service", "docs").replace(title, "Docs") }], questions: [] };
+  const newPart: ShapeResult = { files: [{ path: "parts/docs/part.md", text: text.replaceAll("service", "docs").replace(title, "Docs").replace("Keeps the notes", "Shows the help") }], questions: [] };
   const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": newPart, "shape:2:1": onlyWords }) });
   const runner = await waiting(m);                       // starts, sends the request, waits until idle
   await runner.send(decide(1, { verdict: "changes-requested", text: "No new part." }));
@@ -900,6 +900,46 @@ test("a proposal with a broken page, a page outside the description or a bad que
   assert.equal(phase(runner), "closed");
 });
 
+const shapesOf = (runner: Runner): string[] => requested(runner.events(0)).filter((id) => id.startsWith("shape:"));
+const notesFor = (runner: Runner, id: string): string[] =>
+  runner.events(0).flatMap(({ data: d }) => (d.kind === "effect-requested" && d.request.kind === "run-session" && d.request.id === id ? d.request.notes : []));
+
+const FEATURE = "features/notes/feature.md";
+/** A description that an earlier version of Maket accepted, although its pages have form problems. */
+const imperfect = {
+  ...notesFiles, "notes.txt": "Remember the milk.", "words.yaml": "preferred:\n  - { write: keep, instead_of: [save] }\n",
+  "features/notes/list.md": `${notesFiles["features/notes/list.md"]!}\nSee [the plan](plan.md).\n`,
+  [FEATURE]: `${notesFiles[FEATURE]!}\nThe other half is [the list](list.md).\n`,
+};
+const onlyOneTask = { "plan:1": { tasks: [{ ...tasks[0], behaviours: ["notes.add/1"] }] } };
+
+test("form problems of pages that a proposal does not touch do not stop it", async () => {
+  const add = notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note");
+  const runner = await complete(memory({ main: imperfect, answer: answers({ "shape:1:1": shapedFrom({ "features/notes/add.md": add }), ...onlyOneTask }) }));
+  assert.deepEqual(shapesOf(runner), ["shape:1:1"]);
+  assert.equal(phase(runner), "closed");
+});
+
+test("a form problem on a page that a proposal changes goes back to the agent, also when it was there before", async () => {
+  const list = imperfect["features/notes/list.md"].replace("oldest first", "newest first");
+  const runner = await complete(memory({ main: imperfect, answer: answers({ "shape:1:1": shapedFrom({ "features/notes/list.md": list }) }) }));
+  assert.deepEqual(notesFor(runner, "shape:1:2"), ["features/notes/list.md: The link to plan.md leads nowhere"]);
+});
+
+test("a form problem that a proposal makes on another page goes back to the agent", async () => {
+  const removed = shapedFrom({ "features/notes/list.md": "" });
+  const add = shapedFrom({ "features/notes/add.md": notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note") });
+  const runner = await complete(memory({ main: imperfect, answer: answers({ "shape:1:1": removed, "shape:1:2": add, ...onlyOneTask }) }));
+  assert.deepEqual(notesFor(runner, "shape:1:2"), [`${FEATURE}: The link to list.md leads nowhere`]);
+  assert.equal(phase(runner), "closed");
+});
+
+test("when main can't be read, form problems count only on the pages that a proposal changes", async () => {
+  const main = { ...imperfect, "words.yaml": "own: []", "system.md": "no header" };
+  const runner = await complete(memory({ main, answer: answers({ "shape:1:1": shapedFrom({ "system.md": notesFiles["system.md"]! }) }) }));
+  assert.deepEqual(shapesOf(runner), ["shape:1:1"]);
+});
+
 /** The titles of the parts in the description to show, and the behaviours that must be built. */
 const shownBy = async (runner: Runner): Promise<{ main: boolean; shown: string[] | null; required: string[] }> => {
   const { main, shown, required } = await runner.views();
@@ -929,7 +969,7 @@ test("when a request is complete or has stopped, the views get main, and nothing
   const { required, ...rest } = await shownBy(await complete(memory()));
   assert.deepEqual([rest, required], [{ main: true, shown: ["cli", "service"] }, []]);
 
-  const change = shapedFrom({ "features/notes/add.md": notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note"), "parts/docs/part.md": notesFiles["parts/cli/part.md"]!.replaceAll("cli", "docs") });
+  const change = shapedFrom({ "features/notes/add.md": notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note"), "parts/docs/part.md": notesFiles["parts/cli/part.md"]!.replaceAll("cli", "docs").replace("Reads the arguments", "Finds the page") });
   // The planning fails, so the request stops after its proposal is in the description of the request.
   const planless = await complete(memory({ main: notesFiles, answer: answers({ "shape:1:1": change, "plan:1": 1, "plan:2": 1, "plan:3": 1 }) }));
   assert.equal(phase(planless), "stopped");

@@ -41,6 +41,17 @@ test("`check` names the page whose header can't be read", async () => {
   assert.match(out, /parts\/cli\/part\.md: The YAML header can't be read/);
 });
 
+test("`check` prints form problems as notes, and ends with exit code 0", async () => {
+  const project = finishedProject();
+  const page = "maket/description/features/notes/add.md";
+  appendFileSync(join(project, page), `\nSee [this](nowhere.md).\n\n${"word ".repeat(401)}\n`);
+  const { code, out } = await maket(root, "check", project);
+  assert.equal(code, 0, out);
+  assert.match(out, /^Note: features\/notes\/add\.md: The link to nowhere\.md leads nowhere$/m);
+  assert.match(out, /^Note: features\/notes\/add\.md: The page has 403 words\./m);
+  assert.match(out, /No problems/);
+});
+
 test("`check` says so when the project has no description, or does not exist", async () => {
   const empty = await maket(root, "check", folder("empty"));
   assert.equal(empty.code, 1);

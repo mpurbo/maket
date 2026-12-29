@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { Files, Problem } from "@maket/contracts";
-import { checkDescription, compareWithCode, parseDescription } from "@maket/description";
+import { checkDescription, checkForm, compareWithCode, parseDescription } from "@maket/description";
 import { createTypeScriptScanner } from "@maket/scanner-typescript";
 
 const DESCRIPTION = "maket/description";
@@ -19,16 +19,19 @@ const readPages = async (dir: string, below = ""): Promise<Files> => {
   return Object.assign({}, ...found) as Files;
 };
 
-export type Checked = { problems: Problem[]; notChecked: string[] };
+/** `notes` holds problems in how the pages are written. They stop nothing. */
+export type Checked = { problems: Problem[]; notes: Problem[]; notChecked: string[] };
 
 /** Reads and checks the description of a project, and compares it with the imports in the code. */
 export const checkProject = async (project: string): Promise<Checked> => {
-  const only = (where: string, what: string): Checked => ({ problems: [{ where, what }], notChecked: [] });
+  const only = (where: string, what: string): Checked => ({ problems: [{ where, what }], notes: [], notChecked: [] });
   if (!(await isFolder(project))) return only(project, "This folder does not exist");
   if (!(await isFolder(join(project, DESCRIPTION)))) return only(project, `This project has no description. Maket expects it in ${DESCRIPTION}`);
 
-  const parsed = parseDescription(await readPages(join(project, DESCRIPTION)));
-  if (!parsed.ok) return { problems: parsed.problems, notChecked: [] };
+  const files = await readPages(join(project, DESCRIPTION));
+  const parsed = parseDescription(files);
+  if (!parsed.ok) return { problems: parsed.problems, notes: [], notChecked: [] };
+  const { problems, warnings } = checkForm(files, parsed.value);
   const scan = await createTypeScriptScanner().scan(project, parsed.value.parts);
-  return { problems: [...checkDescription(parsed.value), ...compareWithCode(parsed.value, scan)], notChecked: scan.notChecked };
+  return { problems: [...checkDescription(parsed.value), ...compareWithCode(parsed.value, scan)], notes: [...problems, ...warnings], notChecked: scan.notChecked };
 };

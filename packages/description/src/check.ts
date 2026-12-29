@@ -1,17 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
-import type { ContractPage, Description, FeaturePage, PartPage, Problem } from "@maket/contracts";
+import type { ContractPage, Description, Problem } from "@maket/contracts";
 import { checkSteps } from "./steps.ts";
-import { partChain } from "./tree.ts";
-
-const featurePath = (f: FeaturePage): string =>
-  f.parent === null ? `features/${f.id}/feature.md` : `features/${f.parent}/${f.id.slice(f.parent.length + 1)}.md`;
-
-const partPath = (d: Description, p: PartPage): string => {
-  const above = partChain(d, p).slice(0, -1);
-  // The parent may have no page, so its name comes from the part itself.
-  const folders = above.length === 0 && p.parent !== null ? [p.parent] : above.map((a) => a.id);
-  return `parts/${[...folders, p.id].join("/")}/part.md`;
-};
+import { featurePath, partPath } from "./tree.ts";
 
 /** The values that occur more than once, each at its second place. */
 const repeated = <T>(items: T[], id: (item: T) => string): T[] =>

@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { checkDescription, parseDescription } from "@maket/description";
+import { checkDescription, checkForm, parseDescription } from "@maket/description";
 import type { Description, Files, Problem, Question, Result, ShapeResult } from "@maket/contracts";
 
 /** The description after a proposal. Pages that it does not name stay. An empty text removes a page. */
@@ -23,11 +23,24 @@ const checkQuestions = (questions: Question[]): Problem[] => questions.flatMap((
   return wrong.map((what) => ({ where: `question ${q.id}`, what }));
 });
 
-/** Reads and checks the description that a proposal leads to. */
+const keyOf = (p: Problem): string => `${p.where}: ${p.what}`;
+
+/** The form problems that a proposal is responsible for: those on a page that it changes, and those that main does not have. */
+const formProblems = (main: Files, next: Files, d: Description): Problem[] => {
+  const before = parseDescription(main);
+  const known = before.ok ? new Set(checkForm(main, before.value).problems.map(keyOf)) : null;
+  return checkForm(next, d).problems.filter((p) => main[p.where] !== next[p.where] || (known !== null && !known.has(keyOf(p))));
+};
+
+/** Reads and checks what a proposal leads to. */
 export const checkProposal = (files: Files, proposal: ShapeResult): Result<Description> => {
   const outside = proposal.files.filter((f) => isOutside(f.path)).map((f) => ({ where: f.path, what: "The page is not inside the description" }));
-  const parsed = parseDescription(withProposal(files, { ...proposal, files: proposal.files.filter((f) => !isOutside(f.path)) }));
-  const problems = [...outside, ...checkQuestions(proposal.questions), ...(parsed.ok ? checkDescription(parsed.value) : parsed.problems)];
+  const next = withProposal(files, { ...proposal, files: proposal.files.filter((f) => !isOutside(f.path)) });
+  const parsed = parseDescription(next);
+  const problems = [
+    ...outside, ...checkQuestions(proposal.questions),
+    ...(parsed.ok ? [...checkDescription(parsed.value), ...formProblems(files, next, parsed.value)] : parsed.problems),
+  ];
   return parsed.ok && problems.length === 0 ? parsed : { ok: false, problems };
 };
 
