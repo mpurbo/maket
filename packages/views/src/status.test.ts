@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Snapshot } from "@maket/contracts";
-import { notes, part, snapshot, standIn, task } from "./fixture.ts";
+import { notes, part, proposalOf, snapshot, standIn, task } from "./fixture.ts";
 import { partStatus } from "./status.ts";
 
 const all = ["notes.add/1", "notes.add/2", "notes.add/3", "notes.add/4", "notes.list/1", "notes.list/2"];
@@ -13,7 +13,7 @@ const rows: [string, Partial<Snapshot>, string[], string, string][] = [   // wha
   ["the run data was deleted", {}, [], "No record", "No record"],
   ["it was deleted, and a request changes one feature", {}, ["notes.list/1"], "No record", "Building, 0 of 1 feature"],
   ["a temporary solution is in use", { proven: all, standIns: [standIn] }, [], "Complete", "Temporary solution"],
-  ["a proposal changes a proven behaviour", { proven: all, proposal: { number: 1, changes: [], items: [] } }, ["notes.list/2"], "Building, 1 of 2 features", "Complete"],
+  ["a proposal changes a proven behaviour", { proven: all, proposal: proposalOf() }, ["notes.list/2"], "Building, 1 of 2 features", "Complete"],
   ["a task waits or has failed", { tasks: [task("a", ["notes.list/1"], "waiting"), task("b", ["notes.add/1"], "set-aside")] }, all, "Planned", "Planned"],
   ["only the end-to-end behaviour is missing", { proven: all.filter((b) => b !== "notes.add/4") }, ["notes.add/4"], "Building, 1 of 2 features", "Building, 1 of 2 features"],
 ];

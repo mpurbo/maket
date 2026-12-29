@@ -23,13 +23,13 @@ type Step = { role: string; task: string | null; attempt: number; when?: string;
 type Session = Pick<Step, "role" | "task" | "attempt">;
 
 /** Which field of the result only this role has. */
-const FIELDS = { shape: "questions", plan: "tasks", build: "standIns", review: "approved" };
+const FIELDS = { shape: "questions", read: "answers", plan: "tasks", build: "standIns", review: "approved" };
 
 /** The program does not learn its role, task and attempt from Maket. The schema, the folder and the earlier sessions tell them. */
 const newSession = (folder: string): Session => {
   const { properties } = JSON.parse(valueOf("--json-schema")!) as { properties: object };
   const role = Object.entries(FIELDS).find(([, field]) => field in properties)![0];
-  if (role === "shape" || role === "plan") return { role, task: null, attempt: 1 };
+  if (role === "shape" || role === "read" || role === "plan") return { role, task: null, attempt: 1 };
   // The folder is .../tasks/<task>/head.
   const task = basename(dirname(process.cwd()));
   const builds = readdirSync(folder).filter((file) => file.startsWith("session-")).map((file) => JSON.parse(readFileSync(join(folder, file), "utf8")) as Session)
@@ -62,7 +62,9 @@ const playScript = async ({ script, folder }: { script: string; folder: string }
   }
 
   const { script: steps } = (await import(pathToFileURL(script).href)) as { script: Step[] };
-  const step = steps.find((s) => s.role === session.role && s.task === session.task && s.attempt === session.attempt && session.prompt.includes(s.when ?? ""));
+  const step = steps.find((s) => s.role === session.role && s.task === session.task && s.attempt === session.attempt && session.prompt.includes(s.when ?? ""))
+    // A script needs no step for the reader. Then everything is clear.
+    ?? (session.role === "read" ? { ...session, result: { answers: [], unclear: [] } } : undefined);
   if (step === undefined) throw new Error(`The script has no step for ${session.role} ${session.task} ${session.attempt}.`);
   await sleep(step.delayMs ?? 0);
   for (const [path, text] of Object.entries(step.files ?? {})) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Description, StructuralChange } from "@maket/contracts";
-import { approval, contract, decided, inPhase, notes, part, question, snapshot, waitsFor } from "./fixture.ts";
+import { approval, contract, decided, inPhase, notes, part, proposalOf, question, snapshot, waitsFor } from "./fixture.ts";
 import { structure } from "./structure.ts";
 
 const all = notes.features.flatMap((f) => f.behaviours).map((b) => b.id);
@@ -67,7 +67,7 @@ test("when only a question waits, the boxes show a status", () => {
 });
 
 test("while a later proposal is written, the title says that the structure will be replaced", () => {
-  const s = structure({ main: null, shown: notes, required: all, snapshot: inPhase("shaping", { round: 2, proposal: { number: 1, changes: [], items: [] } }) });
+  const s = structure({ main: null, shown: notes, required: all, snapshot: inPhase("shaping", { round: 2, proposal: proposalOf() }) });
   assert.equal(s.title, "Structure of proposal 1, which will be replaced");
 });
 

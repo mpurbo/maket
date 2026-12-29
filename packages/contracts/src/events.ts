@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ProblemSchema, StructuralChangeSchema } from "./description.ts";
-import { BuildResultSchema, CauseSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema } from "./sessions.ts";
+import { BuildResultSchema, CauseSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema, UnclearSchema } from "./sessions.ts";
 import { NewPackageSchema, StandInSchema, TaskSchema, VerifyReportSchema } from "./tasks.ts";
 
 export const PhaseSchema = z.enum(["shaping", "waiting-for-owner", "planning", "building", "closing", "closed", "stopped"]);
@@ -183,8 +183,14 @@ export const SnapshotSchema = z.strictObject({
   decisions: z.array(OwnerDecisionSchema),
   /** Null while the request has not stopped. A log of milestone 1 does not say why it stopped, so it is null there too. */
   stopped: StoppedSchema.nullable(),
-  /** The latest valid proposal, until it is in the description. `items` holds what the owner must answer for it. */
-  proposal: z.strictObject({ number: z.int(), changes: z.array(StructuralChangeSchema), items: z.array(z.string()) }).nullable(),
+  /**
+   * The latest valid proposal, until it is in the description. `items` holds what the owner must answer for it.
+   * `unclear` is what the reader did not understand. `step` is "ready" when the reader and the rewrite are done.
+   */
+  proposal: z.strictObject({
+    number: z.int(), changes: z.array(StructuralChangeSchema), items: z.array(z.string()),
+    unclear: z.array(UnclearSchema), step: z.enum(["reading", "rewriting", "ready"]),
+  }).nullable(),
   tasks: z.array(z.strictObject({
     id: z.string(),
     title: z.string(),

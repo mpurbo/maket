@@ -42,9 +42,12 @@ export const question: Item = {
 export const approval: Item = {
   id: "approval:structure", kind: "approval", text: "", options: ["approve", "change it"], recommendation: null, blocks: true, answer: null, answeredBy: null,
 };
+/** A proposal that the reader has read, without changes to the structure. */
+export const proposalOf = (o: Partial<NonNullable<Snapshot["proposal"]>> = {}): NonNullable<Snapshot["proposal"]> =>
+  ({ number: 1, changes: [], items: [], unclear: [], step: "ready", ...o });
 /** A proposal that waits for these items. */
 export const waitsFor = (items: Item[], changes: StructuralChange[] = [], o: Partial<Snapshot> = {}): Snapshot =>
-  inPhase("waiting-for-owner", { items, proposal: { number: o.round ?? 1, changes, items: items.filter((i) => i.blocks).map((i) => i.id) }, ...o });
+  inPhase("waiting-for-owner", { items, proposal: proposalOf({ number: o.round ?? 1, changes, items: items.filter((i) => i.blocks).map((i) => i.id) }), ...o });
 /** The end of the change was refused for these reasons. */
 export const refusedEnd = (...reasons: string[]): Snapshot => inPhase("waiting-for-owner", {
   tasks: [task("a", [], "merged")],

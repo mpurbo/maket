@@ -1,13 +1,19 @@
 import type { Snapshot } from "@maket/contracts";
-import { waitOf } from "./state.ts";
+import { isRewriting, waitOf } from "./state.ts";
 import type { State } from "./state.ts";
+
+const stepOf = (s: State): NonNullable<Snapshot["proposal"]>["step"] => {
+  // A reader that waits for its start still counts.
+  const isRead = [...s.pending, ...s.held.map((h) => h.request)].some((e) => e.kind === "run-session" && e.role === "read");
+  return isRead ? "reading" : isRewriting(s) ? "rewriting" : "ready";
+};
 
 /** What the rest of Maket may see of the state. */
 export const snapshot = (s: State): Snapshot => ({
   change: s.change === null ? null : { ...s.change, phase: s.phase },
   round: s.round,
   decisions: s.decisions,
-  proposal: s.proposal === null ? null : { number: s.proposal.number, changes: s.proposal.changes, items: s.proposal.items },
+  proposal: s.proposal === null ? null : { number: s.proposal.number, changes: s.proposal.changes, items: s.proposal.items, unclear: s.proposal.unclear, step: stepOf(s) },
   stopped: s.stopped,
   tasks: s.tasks.map(({ id, title, part, behaviours, needs, status, attempts, notes }) => ({ id, title, part, behaviours, needs, status, attempts, notes })),
   items: s.items,

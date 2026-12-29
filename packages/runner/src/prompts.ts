@@ -21,7 +21,7 @@ const latestSection = (p: ShapeResult | null): string => (p === null ? "" : [
 export const shapePrompt = (i: { request: string; files: Files; notes: string[]; latest: ShapeResult | null }): string => paragraphs(
   "Change the description of this system so that it covers the request below. The description says what the system is and does. You write no code.",
   `## Request\n\n${i.request}`,
-  notesSection("Answers of the owner, and problems of the last attempt", i.notes, "Requested changes add to the request. They replace a part of it only when their text says so."),
+  notesSection("Answers of the owner, what was not clear, and problems of the last attempt", i.notes, "When another agent could not answer or understand something, make that page clear, and keep the rest of the latest proposal. Requested changes add to the request. They replace a part of it only when their text says so."),
   `## The description now\n\n${Object.keys(i.files).length === 0 ? "There is no description yet. Write all pages." : Object.entries(i.files).map(page).join("\n\n")}`,
   latestSection(i.latest),
   `## What to return

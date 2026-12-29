@@ -1,5 +1,5 @@
-import { ReviewResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, Item, OwnerDecision, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, Stopped, StructuralChange, Task, TaskStatus, Wait } from "@maket/contracts";
+import { ReadResultSchema, ReviewResultSchema } from "@maket/contracts";
+import type { Command, Effect, EventData, Fact, Item, NewItem, OwnerDecision, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, Stopped, StructuralChange, Task, TaskStatus, Unclear, Wait } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
@@ -38,8 +38,12 @@ export type State = {
   phase: Phase;
   /** The number of the proposal. A new round starts when the owner's decision needs another proposal. */
   round: number;
-  /** The latest checked proposal, until it is committed. It stays while the next one is written. `items` holds the ids of what the owner must answer for it. */
-  proposal: { number: number; result: ShapeResult; changes: StructuralChange[]; items: string[] } | null;
+  /**
+   * The latest checked proposal, until it is committed. It stays while the next one is written. `items` holds the ids of what the owner must answer for it.
+   * `queue` holds the items that are queued when the reader is done, and `unclear` what it did not understand.
+   * `isRewrite` is true when an earlier proposal of the same round was valid already.
+   */
+  proposal: { number: number; result: ShapeResult; changes: StructuralChange[]; items: string[]; queue: NewItem[]; unclear: Unclear[]; isRewrite: boolean } | null;
   /** What the owner decided for this change, one entry for each proposal. */
   decisions: OwnerDecision[];
   /** Why the change has stopped. */
@@ -97,6 +101,12 @@ export const isWaitPending = (s: State): boolean => s.pending.some((e) => e.kind
 /** The id of the notification about a wait. */
 export const noticeOf = (wait: string): string => `notify:${wait}`;
 export const waitOf = (s: State): Wait | null => (isWaitPending(s) ? s.wait : null);
+
+/** Whether the latest valid proposal belongs to the round that is written now. */
+export const hasProposal = (s: State): boolean => s.proposal?.number === s.round;
+/** Whether the agent writes this proposal again, because something in it was not clear. */
+export const isRewriting = (s: State): boolean =>
+  hasProposal(s) && [...s.pending, ...s.held.map((h) => h.request)].some((e) => e.kind === "check-proposal" || (e.kind === "run-session" && e.role === "shape"));
 
 const isActive = (s: State): boolean => s.change !== null && s.phase !== "closed" && s.phase !== "stopped";
 
@@ -301,6 +311,7 @@ export const nameOf = (e: Effect): string => {
   switch (e.kind) {
     case "run-session":
       if (e.role === "review") return `Review ${attemptIn(e.id)} of ${e.task}`;
+      if (e.role === "read") return `Reading of the proposal, attempt ${e.attempt}`;
       return e.role === "shape" ? `Proposal, attempt ${e.attempt}` : e.role === "plan" ? `Plan, attempt ${e.attempt}` : `Task ${e.task}, attempt ${e.attempt}`;
     case "check-proposal": return `Proposal, attempt ${attemptIn(e.id)}`;
     case "commit-proposal": return `Description, attempt ${attemptIn(e.id)}`;
@@ -327,6 +338,21 @@ export const resultOf = <T>(f: Fact, session: Session, schema: Schema<T>): Resul
   const parsed = schema.safeParse(f.result);
   return parsed.success ? { ok: true, value: parsed.data } : none("The result of the agent does not have the expected form.");
 };
+
+const READ_ONLY = "An agent read only the changed pages, and";
+
+/** What a reader could not answer or understand. A reader without a result says nothing. */
+const unclearIn = (f: Fact, session: Session): Unclear[] => {
+  const r = resultOf(f, session, ReadResultSchema);
+  return !r.ok ? [] : [
+    ...r.value.answers.filter((a) => a.answer === null).map((a) => ({ page: a.page, text: `${READ_ONLY} could not answer: ${a.question}` })),
+    ...r.value.unclear.map((u) => ({ page: u.page, text: `${READ_ONLY} did not understand this sentence: "${u.sentence}" ${u.why}` })),
+  ];
+};
+
+/** Keeps what the reader of the proposal said. */
+const addReading = (s: State, f: Ended, answered: Session): State =>
+  (answered.role !== "read" || f.outcome === "interrupted" || s.proposal === null ? s : { ...s, proposal: { ...s.proposal, unclear: unclearIn(f, answered) } });
 
 /** Keeps the result of a review until both reviews of the attempt have ended. A review without a result is only counted. */
 const addReview = (s: State, f: Fact, answered: Effect): State => {
@@ -357,7 +383,7 @@ const fact = (s: State, f: Fact): State => {
     case "session-ended": {
       if (answered.kind !== "run-session") return next;
       const counted = {
-        ...addBuild(addTokens(next, answered, f.tokens), f, answered, sessionOf(s, answered)),
+        ...addReading(addBuild(addTokens(next, answered, f.tokens), f, answered, sessionOf(s, answered)), f, answered),
         costUsd: s.costUsd + costOf(s, f, answered),
         priced: addPrice(s.priced, f),
         harnessFailures: failuresAfter(s, f),
@@ -371,7 +397,13 @@ const fact = (s: State, f: Fact): State => {
     case "proposal-checked":
       return answered.kind !== "check-proposal" || f.problems.length > 0
         ? next
-        : { ...next, proposal: { number: s.round, result: answered.result, changes: f.changes, items: f.items.filter((i) => i.blocks).map((i) => i.id) } };
+        : {
+          ...next,
+          proposal: {
+            number: s.round, result: answered.result, changes: f.changes, items: f.items.filter((i) => i.blocks).map((i) => i.id),
+            queue: f.items, unclear: [], isRewrite: hasProposal(s),
+          },
+        };
     case "proposal-committed":
       return { ...next, proposal: null, proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
     case "task-verified":

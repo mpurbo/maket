@@ -58,7 +58,7 @@ export const argumentsFor = (r: SessionRequest, s: ClaudeCodeSettings, session: 
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     session.isNew ? "--session-id" : "--resume", session.id,
     "--json-schema", JSON.stringify(withoutStandard(r.resultSchema)),
-    "--tools", (r.canWrite ? [...READ, ...WRITE, ...s.tools] : READ).join(","),
+    "--tools", (r.canWrite ? [...READ, ...WRITE, ...s.tools] : r.canRead === false ? [] : READ).join(","),
     ...(r.canWrite ? ["--allowedTools", ...ALLOWED, ...s.tools] : []),
     "--settings", JSON.stringify({ sandbox: sandbox(s) }),
     ...(model === undefined ? [] : ["--model", model]),

@@ -30,6 +30,7 @@ const factFor = (s: Snapshot, e: Effect, { how, cause }: Omit<Choice, "which">):
   switch (e.kind) {
     case "run-session":
       if (how === "needs more" && e.role === "build") return ended(e.id, "finished", { ...built, missing: [{ what: "A program", why: "The task needs it" }] });
+      if (how === "needs more" && e.role === "read") return ended(e.id, "finished", { answers: [], unclear: [{ page: "system.md", sentence: "It works.", why: "How?" }] });
       if (how === "is lost") return e.resume === undefined ? works : { ...ended(e.id, "interrupted"), cause: "lost" } as EventData;
       return how === "is interrupted" ? { ...ended(e.id, "interrupted"), cause: CAUSES[cause % CAUSES.length] } as EventData : e.role === "review" ? ended(e.id, "finished", { approved: false, findings: badly }) : ended(e.id, "failed");
     case "check-proposal": return how === "needs more" ? checked(e.id, { items: e.id.endsWith(":2") ? [item] : [item, approval] }) : checked(e.id, { problems: badly });

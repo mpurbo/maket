@@ -59,7 +59,7 @@ export const tasks = [
 
 export const proposal: ShapeResult = { files: [{ path: "system.md", text: "Notes" }], questions: [] };
 export const built: BuildResult = { summary: "Done", decisions: [], standIns: [] };
-const results = { shape: proposal, plan: { tasks }, build: built, review: { approved: true, findings: [] } };
+const results = { shape: proposal, read: { answers: [], unclear: [] }, plan: { tasks }, build: built, review: { approved: true, findings: [] } };
 
 export const ended = (e: string, outcome: Outcome, result: unknown = null, reason: string | null = null): EventData =>
   ({ kind: "session-ended", effect: e, outcome, result, reason, tokens: 100 });

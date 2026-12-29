@@ -27,7 +27,7 @@ const asks = but({ "check-proposal:1:1": (e) => checked(e, { changes, items: [qu
 test("a complete run asks for every effect once, in this order", () => {
   const p = play(happy);
   assert.deepEqual(requested(p.events), [
-    "shape:1:1", "check-proposal:1:1", "commit-proposal:1:1", "plan:1", "check-plan:1",
+    "shape:1:1", "check-proposal:1:1", "read:1:1", "commit-proposal:1:1", "plan:1", "check-plan:1",
     "prepare:service-notes:1", "prepare:cli-notes:1", "build:service-notes:1", "build:cli-notes:1",
     "verify:service-notes:1", "verify:cli-notes:1", "merge:service-notes:1", "merge:cli-notes:1",
     "prepare:e2e-notes:1", "build:e2e-notes:1", "verify:e2e-notes:1", "merge:e2e-notes:1", "close:1", "notify:closed",
@@ -90,6 +90,95 @@ test("proposal-checked, no problems, with items: the run waits for the owner and
   assert.equal(notifications(p).length, 1);
   assert.ok(!requested(p.events).includes("commit-proposal:1:1"));
   assert.equal(count(p, "structure-changed"), 0);
+});
+
+// The reader
+
+const hard = { answers: [{ page: "features/notes/add.md", question: "What happens when something goes wrong?", answer: null }], unclear: [] };
+const reads = (result: unknown) => (e: string) => ended(e, "finished", result);
+const text = "An agent read only the changed pages, and could not answer: What happens when something goes wrong?";
+const shaping = (p: Played) => requested(p.events).filter((id) => /^(shape|check-proposal|read|commit-proposal):/.test(id));
+const invalid = (e: string) => checked(e, { problems: [{ where: "system.md", what: "The page is missing" }] });
+
+test("what is unclear is rewritten once, and read again", () => {
+  const p = play(but({ "read:1:1": reads(hard) }));
+  assert.deepEqual(shaping(p), ["shape:1:1", "check-proposal:1:1", "read:1:1", "shape:1:2", "check-proposal:1:2", "read:1:2", "commit-proposal:1:1"]);
+  assert.deepEqual(notesOf(p, "shape:1:2"), [`features/notes/add.md: ${text}`]);
+});
+
+test("a sentence that the reader did not understand is unclear, and an answer that it found is not", () => {
+  const answers = [{ page: "system.md", question: "What does the system do, and for whom?", answer: "It saves notes." }];
+  const p = play(but({ "read:1:1": reads({ answers, unclear: [{ page: "system.md", sentence: "It seals the note.", why: "The page does not say what sealing is." }] }) }));
+  assert.deepEqual(notesOf(p, "shape:1:2"), ['system.md: An agent read only the changed pages, and did not understand this sentence: "It seals the note." The page does not say what sealing is.']);
+});
+
+test("what is still unclear after the rewrite is shown, and does not stop the request", () => {
+  const p = play(but({ "check-proposal:1:2": (e) => checked(e, { items: [question] }), "read:1:1": reads(hard), "read:1:2": reads(hard) }));
+  assert.equal(phase(p), "waiting-for-owner");
+  assert.deepEqual(snapshot(p.state).proposal?.unclear, [{ page: "features/notes/add.md", text }]);
+  assert.equal(notifications(p).length, 1);
+});
+
+test("a reader that fails, or returns something else, is left out", () => {
+  for (const fact of [(e: string) => ended(e, "failed", null, "It crashed."), reads({ wrong: true }), (e: string) => failed(e, "No folder.")]) {
+    const p = play(but({ "read:1:1": fact }));
+    assert.deepEqual([phase(p), shaping(p).at(-1)], ["closed", "commit-proposal:1:1"]);
+  }
+});
+
+test("when the rewrite fails until no attempt is left, the request goes on with the earlier proposal", () => {
+  const crash = (e: string) => ended(e, "failed", null, "It crashed.");
+  for (const last of [{ "check-proposal:1:3": invalid }, { "shape:1:3": crash }, { "check-proposal:1:3": (e: string) => failed(e, "No folder.") }]) {
+    const p = play(but({ "check-proposal:1:1": (e) => checked(e, { items: [question] }), "read:1:1": reads(hard), "check-proposal:1:2": invalid, ...last }));
+    assert.equal(phase(p), "waiting-for-owner");
+    assert.equal(snapshot(p.state).proposal?.unclear.length, 1);
+    assert.equal(snapshot(p.state).items.filter((i) => i.id === "question:storage").length, 1);
+  }
+});
+
+test("a second try of the rewrite still knows what was unclear", () => {
+  const p = play(but({ "read:1:1": reads(hard), "check-proposal:1:2": invalid }));
+  assert.deepEqual(notesOf(p, "shape:1:3"), [`features/notes/add.md: ${text}`, "system.md: The page is missing"]);
+  assert.deepEqual(shaping(p).slice(-2), ["read:1:3", "commit-proposal:1:1"]);
+});
+
+test("a proposal that needed all attempts is not rewritten", () => {
+  const p = play(but({ "check-proposal:1:1": invalid, "check-proposal:1:2": invalid, "check-proposal:1:3": (e) => checked(e, { items: [question] }), "read:1:3": reads(hard) }));
+  assert.deepEqual([phase(p), shaping(p).at(-1), snapshot(p.state).proposal?.unclear.length], ["waiting-for-owner", "read:1:3", 1]);
+});
+
+test("each new proposal of the owner can be rewritten once, and a proposal of an earlier round does not replace it", () => {
+  const second = step(play(but({ "check-proposal:1:1": (e) => checked(e, { items: [question] }), "read:1:1": reads(hard), "check-proposal:1:2": (e) => checked(e, { items: [question] }) })), decision(1, { answers: { storage: "In a file" } }));
+  const rewritten = playOn(second, but({ "read:2:1": reads(hard) }));
+  assert.deepEqual(shaping(rewritten).slice(-7), ["shape:2:1", "check-proposal:2:1", "read:2:1", "shape:2:2", "check-proposal:2:2", "read:2:2", "commit-proposal:2:1"]);
+  const bad = playOn(second, (s, e) => (e.kind === "check-proposal" ? invalid(e.id) : happy(s, e)));
+  assert.equal(phase(bad), "stopped");
+});
+
+test("a reader that is interrupted continues, and no attempt is counted", () => {
+  const p = play(interruptOnce("read:1:1"));
+  assert.deepEqual(shaping(p), ["shape:1:1", "check-proposal:1:1", "read:1:1", "read:1:1:r1", "commit-proposal:1:1"]);
+  assert.equal(phase(p), "closed");
+});
+
+test("nothing can be decided while a reader reads", () => {
+  const p = step(play(but({ "check-proposal:1:1": (e) => checked(e, { changes, items: [question, approval] }), "read:1:1": null })), decision(1, { answers: { storage: "In memory" }, verdict: "approved" }));
+  assert.deepEqual(refusals(p), ["No proposal waits for a decision."]);
+  assert.deepEqual([phase(p), snapshot(p.state).items], ["shaping", []]);
+});
+
+test("the snapshot says whether a proposal is read, is rewritten or is ready", () => {
+  const stepOf = (facts: Facts) => snapshot(play(facts).state).proposal?.step;
+  const unclear = { "read:1:1": reads(hard) };
+  assert.equal(stepOf(but({ "read:1:1": null })), "reading");
+  // It waits for the agent, and is still read.
+  assert.equal(stepOf(but({ "read:1:1": (e) => ended(e, "interrupted"), "wait:read:1:1": null })), "reading");
+  assert.equal(stepOf(but({ ...unclear, "shape:1:2": null })), "rewriting");
+  assert.equal(stepOf(but({ ...unclear, "check-proposal:1:2": null })), "rewriting");
+  assert.equal(stepOf(but({ ...unclear, "read:1:2": null })), "reading");
+  assert.equal(stepOf(asks), "ready");
+  const next = step(play(asks), decision(1, { verdict: "changes-requested", text: "No." }));
+  assert.equal(snapshot(next.state).proposal?.step, "ready");
 });
 
 test("item-answered for an unknown or already answered item is refused, and the first answer stays", () => {
@@ -664,6 +753,11 @@ test("the question about the limit is answered only by a limit", () => {
   assert.equal(spending(p)[0]!.answer, null);
 });
 
+test("a reader may use all that is free, because nothing runs beside it", () => {
+  const p = playOn(step(start, limited), but({ "read:1:1": null }));
+  assert.deepEqual(budgets(p), [16]);
+});
+
 test("the unused share of an agent opens the way for a session that was held", () => {
   // 15.5 of 16 dollars are used or reserved, so the review can't start.
   const p = playOn(step(start, limited), but({
@@ -805,7 +899,7 @@ test("a decision replaces a single answer that was given before", () => {
 });
 test("each decision stays in the notes of all later proposals, before the problems of the last attempt", () => {
   const p = playOn(decided({ answers: { storage: "In a file" } }), but({ "check-proposal:2:1": (e) => checked(e, { changes, items: [approval] }) }));
-  assert.deepEqual(snapshot(p.state).proposal, { number: 2, changes, items: ["approval:structure"] });
+  assert.deepEqual(snapshot(p.state).proposal, { number: 2, changes, items: ["approval:structure"], unclear: [], step: "ready" });
   const third = playOn(step(p, decision(2, { verdict: "changes-requested", text: "Use one part." })), but({ "check-proposal:3:1": (e) => checked(e, { problems: badly }), "shape:3:2": null }));
   assert.deepEqual(notesOf(third, "shape:3:2"), [
     "Proposal 1, question: Where should notes be stored?\nAnswer: In a file", "Proposal 2, requested changes: Use one part.", "cli-notes: The test failed",

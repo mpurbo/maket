@@ -273,12 +273,12 @@ test("a request that began without a spending limit gets one when each use is pa
   await runner.start();
   await runner.send(request);
   await runner.idle();
-  assert.deepEqual([budgets, runner.snapshot().cost.limitUsd], [[undefined], null]);
+  assert.deepEqual([budgets, runner.snapshot().cost.limitUsd], [[undefined, undefined], null]);
   paid = { limitUsd: 20 };
   await runner.send(answer("approval:structure", "approve"));
   await runner.idle();
-  assert.deepEqual([runner.snapshot().cost.limitUsd, budgets[1], phase(runner)], [20, 20, "closed"]);
-  assert.ok(budgets.slice(1).every((usd) => usd !== undefined));
+  assert.deepEqual([runner.snapshot().cost.limitUsd, budgets[2], phase(runner)], [20, 20, "closed"]);
+  assert.ok(budgets.slice(2).every((usd) => usd !== undefined));
   assert.ok(runner.snapshot().tasks.every((t) => t.attempts === 1));
 });
 
@@ -289,11 +289,11 @@ test("an owner who wants no spending limit gets none, also when each use is paid
   await runner.start();
   await runner.send(request);
   await runner.idle();
-  assert.equal(runner.snapshot().cost.limitUsd, 20);
+  assert.deepEqual([runner.snapshot().cost.limitUsd, budgets], [20, [20, 20]]);
   await runner.send({ kind: "limit-set", usd: null, by: "owner" });
   await runner.send(answer("approval:structure", "approve"));
   await runner.idle();
-  assert.deepEqual([runner.snapshot().cost.limitUsd, budgets.slice(1).every((usd) => usd === undefined), phase(runner)], [null, true, "closed"]);
+  assert.deepEqual([runner.snapshot().cost.limitUsd, budgets.slice(2).every((usd) => usd === undefined), phase(runner)], [null, true, "closed"]);
 });
 
 test("a session that runs longer than its limit is stopped", async () => {
@@ -547,7 +547,7 @@ test("a battery that is 5 points above the setting is enough, and the setting is
   assert.equal(m.requests.length, 0);
   low = 35;
   await runner.idle();
-  assert.deepEqual(m.requests.map((r) => r.id), ["shape:1:1:r1"]);
+  assert.deepEqual(m.requests.map((r) => r.id), ["shape:1:1:r1", "read:1:1"]);
   assert.deepEqual(power, { percent: 40, isOnPower: false });
 });
 
@@ -803,7 +803,7 @@ test("a proposal that was sent back is not built without an approval, also when 
   await runner.send(decide(1, { verdict: "changes-requested", text: "No new part." }));
   await runner.idle();
   assert.equal(phase(runner), "waiting-for-owner");
-  assert.deepEqual(runner.snapshot().proposal, { number: 2, changes: [], items: ["approval:structure"] });
+  assert.deepEqual(runner.snapshot().proposal, { number: 2, changes: [], items: ["approval:structure"], unclear: [], step: "ready" });
   assert.ok(!m.calls.includes("commitDescription"));
 });
 
@@ -932,6 +932,38 @@ test("a form problem that a proposal makes on another page goes back to the agen
   const add = shapedFrom({ "features/notes/add.md": notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note") });
   const runner = await complete(memory({ main: imperfect, answer: answers({ "shape:1:1": removed, "shape:1:2": add, ...onlyOneTask }) }));
   assert.deepEqual(notesFor(runner, "shape:1:2"), [`${FEATURE}: The link to list.md leads nowhere`]);
+  assert.equal(phase(runner), "closed");
+});
+
+test("the reader gets the changed pages and nothing else", async () => {
+  const add = notesFiles["features/notes/add.md"]!.replace("saves the note", "stores the note");
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": shapedFrom({ "features/notes/add.md": add, "features/notes/list.md": notesFiles["features/notes/list.md"]! }), ...onlyOneTask }) });
+  await complete(m);
+  const { role, task, canRead, canWrite, prompt } = m.requests.find((r) => r.id === "read:1:1")!;
+  assert.deepEqual([role, task, canRead, canWrite], ["read", null, false, false]);
+  assert.ok(prompt.includes("# Page features/notes/add.md (Feature)") && prompt.includes("stores the note"), prompt);
+  assert.doesNotMatch(prompt, /list\.md|Save notes/);
+  assert.ok(m.requests.filter((r) => r.role !== "read").every((r) => !("canRead" in r)));
+});
+
+test("a proposal that changes no page starts no reader", async () => {
+  const question = { id: "color", text: "Which color?", options: ["Red", "Blue"], recommendation: "Red", effects: ["It is warm.", "It is cold."] };
+  const example = { path: "contracts/notes-api/examples/list.json", text: "" };
+  for (const files of [[], [example]]) {
+    const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": { files, questions: [question] } }) });
+    const runner = await waiting(m);
+    assert.deepEqual(m.requests.map((r) => r.role), ["shape"]);
+    assert.deepEqual(factOf(runner.events(0), "read:1:1"), { effect: "read:1:1", kind: "session-ended", outcome: "finished", result: { answers: [], unclear: [] }, reason: null, tokens: 0 });
+    assert.equal(phase(runner), "waiting-for-owner");
+  }
+});
+
+test("the agent that rewrites a proposal gets the proposal and what was unclear", async () => {
+  const question = "What happens when something goes wrong?";
+  const m = memory({ answer: answers({ "read:1:1": { answers: [{ page: "features/notes/list.md", question, answer: null }], unclear: [] } }) });
+  const runner = await complete(m);
+  const { prompt } = m.requests.find((r) => r.id === "shape:1:2")!;
+  for (const part of ["## The latest proposal", `- features/notes/list.md: An agent read only the changed pages, and could not answer: ${question}`]) assert.ok(prompt.includes(part), part);
   assert.equal(phase(runner), "closed");
 });
 

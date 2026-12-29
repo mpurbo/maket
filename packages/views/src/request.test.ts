@@ -1,22 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Cause, Readiness, Snapshot } from "@maket/contracts";
-import { answered, approval, decided, inPhase, log, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
+import { answered, approval, decided, inPhase, log, proposalOf, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
 import { requestView } from "./request.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof requestView>[1]> = {}) => requestView(s, { now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o })!;
 /** The states of the five steps, each with its first letter: done, current, next, stopped, or - for "not needed". */
 const steps = (s: Snapshot): string => view(s).steps.map((x) => (x.state === "not needed" ? "-" : x.state[0]!)).join("");
 const approved = [decided({ verdict: "approved" })];
-const saved = { proposal: { number: 1, changes: [], items: [] } };
+const saved = { proposal: proposalOf() };
 const merged = [task("a", [], "merged")];
 
 const rows: [string, Snapshot, RegExp | string, RegExp | string, string][] = [   // what, snapshot, now, action, steps
   ["the first proposal is written", inPhase("shaping"), "The agent writes proposal 1.", "No action is required. You decide when the proposal is ready.", "cnnnn"],
   ["a later proposal is written", inPhase("shaping", { round: 2, ...saved, decisions: [decided({ answers: [answered("In a file", false)] })] }),
     "The agent writes proposal 2.", "No action is required. You decide when the proposal is ready. Reason for the new proposal: you answered “In a file”.", "cnnnn"],
+  ["another agent reads the proposal", inPhase("shaping", { proposal: proposalOf({ step: "reading" }) }), "Another agent checks if proposal 1 is clear.", "No action is required. You decide when the proposal is ready.", "cnnnn"],
+  ["what was not clear is rewritten", inPhase("shaping", { proposal: proposalOf({ step: "rewriting" }) }), "The agent rewrites what was not clear in proposal 1.", "No action is required. You decide when the proposal is ready.", "cnnnn"],
+  ["a later proposal is read", inPhase("shaping", { round: 2, proposal: proposalOf({ number: 2, step: "reading" }), decisions: [decided({ answers: [answered("In a file", false)] })] }),
+    "Another agent checks if proposal 2 is clear.", "No action is required. You decide when the proposal is ready. Reason for the new proposal: you answered “In a file”.", "cnnnn"],
   ["a proposal waits", waitsFor([question, approval]), "Maket waits for your decision.", "Action is required. Nothing is built before you decide.", "dcnnn"],
-  ["the approved proposal is saved", inPhase("waiting-for-owner", { proposal: { number: 1, changes: [], items: ["approval:structure"] }, items: [{ ...approval, answer: "approve" }], decisions: approved }),
+  ["the approved proposal is saved", inPhase("waiting-for-owner", { proposal: proposalOf({ items: ["approval:structure"] }), items: [{ ...approval, answer: "approve" }], decisions: approved }),
     "Maket saves the proposal in the description.", "No action is required.", "ddcnn"],
   ["a proposal is saved that needed no decision", inPhase("shaping", saved), "Maket saves the proposal in the description.", "No action is required.", "d-cnn"],
   ["the end was refused", refusedEnd("README.md: It has changes"), "Maket waits, because it could not finish the request.", "Action is required.", "d-ddc"],

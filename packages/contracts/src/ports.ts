@@ -22,6 +22,8 @@ export const SessionRequestSchema = z.strictObject({
   prompt: z.string(),
   resultSchema: z.unknown(),
   canWrite: z.boolean(),
+  /** With false, the session gets no tools at all. Without this field it can read the files in its folder. */
+  canRead: z.boolean().exactOptional(),
   timeLimitMs: z.number(),
   /** The most that this start of the session may cost. */
   budgetUsd: z.number().exactOptional(),

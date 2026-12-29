@@ -19,7 +19,7 @@ import { closeToOthers, ensureToken, exists, lockProject, PROGRAM, projectData, 
 import type { Env, LastStart } from "./config.ts";
 import { createComputer } from "./computer.ts";
 import { openRunData } from "./run-data.ts";
-import { readSettings } from "./settings.ts";
+import { modelsByRole, readSettings } from "./settings.ts";
 import { startTraces } from "./traces.ts";
 
 const PUBLIC = fileURLToPath(new URL("../../web/public", import.meta.url));
@@ -43,8 +43,7 @@ const NOT_LIMITED = "The sandbox is off, so commands of agents can reach everyth
 /** The settings of the person in the words of the adapter. */
 const claudeCodeSettings = async (env: Env): Promise<ClaudeCodeSettings> => {
   const { program, sandbox, tools, hosts, models, apiKey, traceUrl } = await readSettings(env);
-  const { proposal, ...others } = models;
-  return { program, sandbox, tools, hosts, models: { ...others, ...(proposal === undefined ? {} : { shape: proposal }) }, apiKey, traceUrl };
+  return { program, sandbox, tools, hosts, models: modelsByRole(models), apiKey, traceUrl };
 };
 
 /** Fails when a person must do something before an agent can start. A service that can't be reached is only waited for. */
@@ -93,7 +92,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       now: () => new Date(),
       limits: Number.isNaN(afterResetMs) ? {} : { afterResetMs },
       ports: {
-        harness: { shape: harness, plan: harness, build: harness, review: harness },
+        harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness },
         workspace, store, checks: createLocalChecks({ env: PACKAGE_RULES }), scanner: createTypeScriptScanner(), notifier: notifications,
         computer: createComputer({ env: o.env }),
       },

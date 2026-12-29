@@ -30,6 +30,12 @@ test("only a building session can write, and nobody skips the permission checks"
   }
 });
 
+test("a session that may not read gets no tools at all", () => {
+  const args = argumentsFor({ ...request, canWrite: false, canRead: false }, { ...plain, tools: ["WebFetch"] }, { id, isNew: true });
+  assert.equal(after(args, "--tools"), "");
+  assert.ok(!args.includes("--allowedTools"));
+});
+
 test("a new session gets its id, and an old one is continued", () => {
   const [isNew, isOld] = [true, false].map((n) => argumentsFor(request, plain, { id, isNew: n }));
   assert.deepEqual([after(isNew!, "--session-id"), isNew!.includes("--resume")], [id, false]);

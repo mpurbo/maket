@@ -24,7 +24,7 @@ export const tasks: Task[] = [
 export const shaped: ShapeResult = { files: Object.entries(notesFiles).map(([path, text]) => ({ path, text })), questions: [] };
 export const planned: PlanResult = { tasks };
 export const built: BuildResult = { summary: "Done", decisions: [], standIns: [] };
-const results: Record<Role, unknown> = { shape: shaped, plan: planned, build: built, review: { approved: true, findings: [] } };
+const results: Record<Role, unknown> = { shape: shaped, read: { answers: [], unclear: [] }, plan: planned, build: built, review: { approved: true, findings: [] } };
 
 /** The answer of one session: a result, or how the session ends. `message` is null, except when it is resumed. */
 export type Answer = (r: SessionRequest, message: string | null) => { result: unknown } | Extract<SessionEvent, { kind: "ended" }> | "hangs";
@@ -102,7 +102,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
     repo: folder("repo"), changeDir: folder("change"), log, calls, requests, resumed, continued, notifications,
     get main() { return state.main; },
     ports: {
-      harness: { shape: harness, plan: harness, build: harness, review: harness },
+      harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness },
       store: { append: async (events) => void log.push(...events), read: async () => [...log] },
       computer: { power: async () => ({ percent: null, isOnPower: true }), keepAwake: () => () => {} },
       scanner: { scan: async () => ({ imports: [], notChecked: [] }) },

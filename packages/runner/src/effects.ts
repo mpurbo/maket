@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
-import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
+import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, ReadResult, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
@@ -14,6 +14,8 @@ import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
 import { fromElsewhere, newPackages } from "./packages.ts";
 import { checkProposal, isEmpty, newBehaviours, withProposal } from "./pages.ts";
 import { buildPrompt, continueMessage, planPrompt, reviewPrompt, shapePrompt } from "./prompts.ts";
+import { plainPage, readPrompt } from "./reader.ts";
+import type { ReaderPage } from "./reader.ts";
 import { runSession } from "./session.ts";
 import type { Running } from "./session.ts";
 import { failureOf, verifyTask } from "./verify.ts";
@@ -109,6 +111,20 @@ const targetOf = (task: Task, d: Description): Pick<PartPage, "tests" | "command
 
 // Sessions
 
+/** The pages that the latest proposal adds or changes, as a person sees them. */
+const pagesToRead = async (s: Shell): Promise<ReaderPage[]> => {
+  const proposal = s.state().proposal;
+  if (proposal === null) throw new Error("There is no proposal to read.");
+  const main = await s.ports.workspace.description("main");
+  const next = withProposal(main, proposal.result);
+  const parsed = parseDescription(next);
+  if (!parsed.ok) throw new Error(`The proposal can't be read.\n${describe(parsed.problems)}`);
+  return Object.keys(next).filter((path) => next[path] !== main[path]).flatMap((path) => {
+    const page = plainPage(parsed.value, path);
+    return page === null ? [] : [{ path, ...page }];
+  });
+};
+
 const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ cwd: string; prompt: string }> => {
   const { workspace } = s.ports;
   const { notes } = e;
@@ -116,6 +132,7 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
     const prompt = shapePrompt({ request: s.state().change?.text ?? "", files: await workspace.description("main"), notes, latest: s.state().proposal?.result ?? null });
     return { cwd: s.isOpen() ? await workspace.changeDir() : s.repo, prompt };
   }
+  if (e.role === "read") return { cwd: s.repo, prompt: readPrompt(await pagesToRead(s)) };
   const description = await descriptionOfChange(s);
   if (e.role === "plan") return { cwd: await workspace.changeDir(), prompt: planPrompt({ description, behaviours: s.required(), notes }) };
   if (e.task === null) throw new Error(`The session ${e.id} has no task.`);
@@ -147,7 +164,11 @@ const needsLimit = async (s: Shell, e: EffectOf<"run-session">): Promise<boolean
   return usd !== null;
 };
 
+const NOTHING_UNCLEAR: ReadResult = { answers: [], unclear: [] };
+
 const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
+  // Without a page to read, no agent starts.
+  if (e.role === "read" && (await pagesToRead(s)).length === 0) return { effect: e.id, kind: "session-ended", outcome: "finished", result: NOTHING_UNCLEAR, reason: null, tokens: 0 };
   // The session is held, and starts at once with its share.
   if (await needsLimit(s, e)) return { effect: e.id, kind: "session-ended", outcome: "interrupted", cause: "budget", result: null, reason: "Each use is paid now, so the request gets a spending limit first.", tokens: 0 };
   const low = await lowBattery(s);
@@ -158,7 +179,7 @@ const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
   // The file holds what the agent receives now.
   await files.context(e.id, resume?.message ?? prompt);
   const end = await runSession(s.ports.harness[e.role], {
-    id: e.id, role: e.role, task: e.task, attempt: e.attempt, cwd, prompt, canWrite: e.role === "build", timeLimitMs: s.limits.sessionMs,
+    id: e.id, role: e.role, task: e.task, attempt: e.attempt, cwd, prompt, canWrite: e.role === "build", ...(e.role === "read" ? { canRead: false } : {}), timeLimitMs: s.limits.sessionMs,
     ...(e.budgetUsd === undefined ? {} : { budgetUsd: e.budgetUsd }), ...s.traceParent(e.id),
   }, resume, s, ({ session: id, command }) => s.tell({ effect: e.id, kind: "session-started", session: id, ...(command === undefined ? {} : { command }) }));
   await files.result(e.id, end);

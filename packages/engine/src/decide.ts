@@ -1,7 +1,7 @@
 import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Command, Effect, EventData, Fact, Missing, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
 import { gate, holdBack, release, repeated } from "./hold.ts";
-import { apply, attemptIn, HARNESS, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, noticeOf, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
+import { apply, attemptIn, HARNESS, hasProposal, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, noticeOf, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
 export const MAX_PARALLEL = 2;
@@ -41,8 +41,11 @@ const notesOf = (d: OwnerDecision): string[] => [
   ...(d.verdict === "changes-requested" ? [`Proposal ${d.proposal}, requested changes: ${d.text ?? "The owner did not write what should change."}`] : []),
 ];
 
+/** What the reader did not understand in the proposal that is rewritten. Each attempt of the rewrite must know it. */
+const unclearOf = (s: State): string[] => (hasProposal(s) ? s.proposal!.unclear.map((u) => `${u.page}: ${u.text}`) : []);
+
 const shape = (attempt: number, problems: string[]): Step => (s) =>
-  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...s.decisions.flatMap(notesOf), ...problems] });
+  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...s.decisions.flatMap(notesOf), ...unclearOf(s), ...problems] });
 
 const STOPPED: Record<Stopped["step"], string> = {
   proposal: "the agent could not write a valid proposal",
@@ -55,9 +58,6 @@ const stop = (step: Stopped["step"], problems: string[]): Decided => both(
   notify("stopped", `The request has stopped, because ${STOPPED[step]} in ${MAX_ATTEMPTS} attempts.\n${lines(problems)}`),
 );
 
-const shapeAgain = (failed: number, problems: string[]): Step =>
-  failed >= MAX_ATTEMPTS ? () => stop("proposal", problems) : shape(failed + 1, problems);
-
 const commit = (attempt: number): Step => (s) =>
   s.proposal === null ? nothing : ask({ id: `commit-proposal:${s.round}:${attempt}`, kind: "commit-proposal", result: s.proposal.result });
 
@@ -66,13 +66,28 @@ const accept: Step = (s) => both(
   commit(1)(s),
 );
 
-const proposalChecked = (f: Extract<Fact, { kind: "proposal-checked" }>, attempt: number): Step => (s) => {
-  if (f.problems.length > 0) return shapeAgain(attempt, f.problems.map(say))(s);
-  const queued = emit(...f.items.map((item): EventData => ({ kind: "item-queued", item })));
-  return f.items.some((i) => i.blocks)
+/** The reader is done, so the owner is asked. When nothing must be decided, the proposal is accepted at once. */
+const present: Step = (s) => {
+  const queue = s.proposal?.queue ?? [];
+  const queued = emit(...queue.map((item): EventData => ({ kind: "item-queued", item })));
+  return queue.some((i) => i.blocks)
     ? both(queued, phase("waiting-for-owner"), notify(`waiting:${s.round}`, `Maket waits for your decision on proposal ${s.round}.`))
     : both(queued, accept(s));
 };
+
+/** A rewrite that fails does not stop the request, because the proposal before it was valid. */
+const shapeAgain = (failed: number, problems: string[]): Step => (s) => {
+  if (failed < MAX_ATTEMPTS) return shape(failed + 1, problems)(s);
+  return hasProposal(s) ? present(s) : stop("proposal", problems);
+};
+
+const proposalChecked = (f: Extract<Fact, { kind: "proposal-checked" }>, attempt: number): Step => (s) => (f.problems.length > 0
+  ? shapeAgain(attempt, f.problems.map(say))(s)
+  : ask({ id: `read:${s.round}:${attempt}`, kind: "run-session", role: "read", task: null, attempt, notes: [] }));
+
+/** What is unclear is rewritten once. A reader that failed found nothing unclear. */
+const readingEnded = (attempt: number): Step => (s) =>
+  (s.proposal !== null && s.proposal.unclear.length > 0 && !s.proposal.isRewrite && attempt < MAX_ATTEMPTS ? shape(attempt + 1, []) : present)(s);
 
 // Planning
 
@@ -253,6 +268,7 @@ const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step =
         ? ask({ id: `check-proposal:${s.round}:${session.attempt}`, kind: "check-proposal", result: r.value })
         : shapeAgain(session.attempt, r.problems.map(say))(s);
     }
+    case "read": return readingEnded(session.attempt)(s);
     case "plan": {
       const r = resultOf(f, session, PlanResultSchema);
       return r.ok

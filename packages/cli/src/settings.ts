@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
+import type { Role } from "@maket/contracts";
 import { dataHome, readText } from "./config.ts";
 import type { Env } from "./config.ts";
 
@@ -15,7 +16,7 @@ const schemaFor = (home: string) => {
     sandbox: z.boolean().default(true),
     tools: z.array(text).default([]),
     hosts: z.array(text).default([]),
-    models: z.strictObject({ proposal: text.exactOptional(), plan: text.exactOptional(), build: text.exactOptional(), review: text.exactOptional() }).default({}),
+    models: z.strictObject({ proposal: text.exactOptional(), reader: text.exactOptional(), plan: text.exactOptional(), build: text.exactOptional(), review: text.exactOptional() }).default({}),
     apiKey: z.boolean().default(false),
     spendingLimitUsd: z.number().positive().nullable().optional(),
     sharedFolder: path.refine((p) => isAbsolute(p), "Write the full path").nullable().default(null),
@@ -29,6 +30,10 @@ const DEFAULT_LIMIT_USD = 20;
 
 /** `program` is null when the adapter knows the name. `spendingLimitUsd` is null when nothing limits the cost. */
 export type Settings = z.output<ReturnType<typeof schemaFor>>;
+
+/** The settings use the words of the owner, and the code its own names for the roles. */
+export const modelsByRole = ({ proposal, reader, ...others }: Settings["models"]): Partial<Record<Role, string>> =>
+  ({ ...others, ...(proposal === undefined ? {} : { shape: proposal }), ...(reader === undefined ? {} : { read: reader }) });
 
 export const settingsFile = (env: Env): string => join(dataHome(env), "settings.json");
 

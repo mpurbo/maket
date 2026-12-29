@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ProblemSchema } from "./description.ts";
 import { StandInSchema, TaskSchema } from "./tasks.ts";
 
-export const RoleSchema = z.enum(["shape", "plan", "build", "review"]);
+export const RoleSchema = z.enum(["shape", "read", "plan", "build", "review"]);
 export type Role = z.infer<typeof RoleSchema>;
 
 /** `interrupted` means that something stopped the agent that is not its fault. `Cause` says what. */
@@ -32,6 +32,17 @@ export const ShapeResultSchema = z.strictObject({
 });
 export type ShapeResult = z.infer<typeof ShapeResultSchema>;
 
+/** `answer` is null when the pages do not say it. `unclear` holds sentences that the reader did not understand. */
+export const ReadResultSchema = z.strictObject({
+  answers: z.array(z.strictObject({ page: z.string(), question: z.string(), answer: z.string().nullable() })),
+  unclear: z.array(z.strictObject({ page: z.string(), sentence: z.string(), why: z.string() })),
+});
+export type ReadResult = z.infer<typeof ReadResultSchema>;
+
+/** Something that a reader could not understand. `page` is a path below maket/description. */
+export const UnclearSchema = z.strictObject({ page: z.string(), text: z.string() });
+export type Unclear = z.infer<typeof UnclearSchema>;
+
 export const PlanResultSchema = z.strictObject({ tasks: z.array(TaskSchema) });
 export type PlanResult = z.infer<typeof PlanResultSchema>;
 
@@ -52,6 +63,7 @@ export type ReviewResult = z.infer<typeof ReviewResultSchema>;
 /** The JSON Schema that a harness gets for the result of each role. */
 export const resultSchemas: Record<Role, unknown> = {
   shape: z.toJSONSchema(ShapeResultSchema),
+  read: z.toJSONSchema(ReadResultSchema),
   plan: z.toJSONSchema(PlanResultSchema),
   build: z.toJSONSchema(BuildResultSchema),
   review: z.toJSONSchema(ReviewResultSchema),

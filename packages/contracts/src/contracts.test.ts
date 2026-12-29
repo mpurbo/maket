@@ -13,7 +13,7 @@ test("an unknown key is refused", () => {
 });
 
 test("each role has a JSON Schema for its result", () => {
-  assert.deepEqual(Object.keys(resultSchemas).sort(), ["build", "plan", "review", "shape"]);
+  assert.deepEqual(Object.keys(resultSchemas).sort(), ["build", "plan", "read", "review", "shape"]);
   assert.equal((resultSchemas.review as { type: string }).type, "object");
 });
 
@@ -51,7 +51,7 @@ test("the result of a build can name what is missing", () => {
 });
 
 test("the port of a harness knows a budget, a parent trace, the end of the sign-in and the cause of an end", () => {
-  const request = { id: "plan:1", role: "plan", task: null, attempt: 1, cwd: "/tmp", prompt: "Plan", resultSchema: {}, canWrite: false, timeLimitMs: 1, budgetUsd: 2, traceParent: "00-1-2-01" };
+  const request = { id: "plan:1", role: "plan", task: null, attempt: 1, cwd: "/tmp", prompt: "Plan", resultSchema: {}, canWrite: false, canRead: false, timeLimitMs: 1, budgetUsd: 2, traceParent: "00-1-2-01" };
   assert.deepEqual(SessionRequestSchema.parse(request), request);
   assert.deepEqual(ReadinessSchema.parse({ ready: true, signInEndsAt: "2027-01-08T00:00:00.000Z" }), { ready: true, signInEndsAt: "2027-01-08T00:00:00.000Z" });
   for (const event of [{ kind: "started", session: "s-1", command: "agent --resume s-1" }, { kind: "ended", outcome: "interrupted", cause: "budget", until: "2026-12-27T15:00:00.000Z" }]) {

@@ -1,4 +1,4 @@
-import { posix } from "node:path";
+import * as posix from "node:path/posix";
 import type { Behaviour, Description, Files, Problem, Rule, Steps, Words } from "@maket/contracts";
 import { featurePath, partPath } from "./tree.ts";
 

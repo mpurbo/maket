@@ -13,7 +13,7 @@ const freeUsd = (s: State): number | null =>
 /** The most that a session which starts now may cost. A task leaves half, because another one can run beside it. */
 export const share = (s: State, role: Role): number | null => {
   const free = freeUsd(s);
-  return free === null || role === "shape" || role === "plan" ? free : free / 2;
+  return free === null || role === "shape" || role === "read" || role === "plan" ? free : free / 2;
 };
 
 /** Why no session may start: Maket waits for the harness, the owner must say "try again", or the spending limit is reached. */

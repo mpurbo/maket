@@ -70,11 +70,14 @@ const momentInPhase = (s: Snapshot, events: Event[]): Moment => {
     case "waiting-for-owner": {
       if (refusedEnd(s) !== null) return { step: COMPLETE, now: "Maket waits, because it could not finish the request.", action: ACTION };
       if (isWaiting(s)) return { step: DECISION, now: "Maket waits for your decision.", action: "Action is required. Nothing is built before you decide." };
-      // The run has no phase of its own for this moment.
-      if (s.proposal?.number === s.round) return { step: PLAN, now: "Maket saves the proposal in the description.", action: NO_ACTION };
+      // The run has no phase of its own for these moments.
+      const step = s.proposal?.number === s.round ? s.proposal.step : null;
+      if (step === "ready") return { step: PLAN, now: "Maket saves the proposal in the description.", action: NO_ACTION };
       const last = s.decisions.at(-1);
       const cause = last === undefined ? "" : ` Reason for the new proposal: ${causeOf(last)}${last.verdict === null ? "." : ""}`;
-      return { step: PROPOSAL, now: `The agent writes proposal ${s.round}.`, action: `${NO_ACTION} You decide when the proposal is ready.${cause}` };
+      const now = step === "reading" ? `Another agent checks if proposal ${s.round} is clear.`
+        : step === "rewriting" ? `The agent rewrites what was not clear in proposal ${s.round}.` : `The agent writes proposal ${s.round}.`;
+      return { step: PROPOSAL, now, action: `${NO_ACTION} You decide when the proposal is ready.${cause}` };
     }
     case "planning": return { step: PLAN, now: "The agent divides the proposal into tasks.", action: NO_ACTION };
     case "building": return { step: BUILD, ...buildMoment(s) };
