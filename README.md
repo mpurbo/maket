@@ -6,7 +6,7 @@ The name is Indonesian for an architect's scale model.
 
 ## Status
 
-**Milestone 2** is built. One run goes from a request to tested code in the main branch of your project. The agent is Claude Code, or a simulated agent that returns prepared results from a script.
+**Milestone 3a** is built. One run goes from a request to tested code in the main branch of your project, and each feature, contract and part has a page that you can read. The agent is Claude Code, or a simulated agent that returns prepared results from a script.
 
 - Design: [docs/superpowers/specs/2026-12-24-maket-design.md](docs/superpowers/specs/2026-12-24-maket-design.md)
 - Maket's description of itself: [maket/description/system.md](maket/description/system.md)
@@ -159,7 +159,51 @@ cd ~/maket
 node packages/cli/src/main.ts request ~/projects/my-product examples/notes/request.md
 ```
 
-An agent now writes a proposal, which takes some minutes. Then you decide on the Build Dashboard. Nothing is built before you approve the structure.
+An agent now writes a proposal, which takes some minutes. Another agent reads it, as "The reader check" describes. Then you decide on the Build Dashboard. Nothing is built before you approve the structure.
+
+### What you can read on the Build Dashboard
+
+The Build Dashboard shows the request, the action required and the structure. Its links lead to these pages:
+
+| Page | What it shows |
+|---|---|
+| Overview | What the system does, its rules, features, parts, contracts and decisions |
+| Feature | What a user can do, the steps, and the behaviours with their status. Steps that are many or long are a diagram |
+| Contract | Who provides it and who uses it, the rules for the data, and examples |
+| Part | What it does, the modules in it, its contracts, and where its code is |
+| Run health | Tokens and time for each task, what the reviews found, and how long Maket waited for you. This is not a page of the description |
+
+A proposal lists each page that it changes, and marks what is new, changed or removed. The terminal can't show a diagram, so `status` prints the address of each changed page.
+
+### The reader check
+
+Before you see a proposal, another agent reads the changed pages. It sees nothing else, and it says what is not clear. Then the proposal is written again once, and the pages are read again. What is still not clear stands beside the page, under "Not clear". It is a remark for you, and never stops a request.
+
+Set the model `sonnet` for it. In [an experiment](docs/experiments/reader.md), it found most of the sentences that a person had marked, and `haiku` was not steady enough. Without this setting, the reader uses the default model of Claude Code, which can cost more:
+
+```json
+{ "models": { "reader": "sonnet" } }
+```
+
+**What it costs:** one reading of one or two pages cost at most 3 cents with `sonnet`, and took 4 to 16 seconds. A proposal has at most two readings. The experiment found something on almost every page, so expect that most proposals are written twice. The second writing costs more than both readings. Nobody has measured it yet.
+
+### Follow an agent while it works
+
+The Build Dashboard does not show yet what an agent does at the moment. The account in which Maket runs has two files that grow during the work. Both hold JSON, one entry in each line. Leave `tail` with Ctrl+C.
+
+What Maket does, with `my-product` as the name of the project folder:
+
+```bash
+tail -f ~/Library/Application\ Support/Maket/my-product-*/log.jsonl
+```
+
+What the agent does that wrote something last:
+
+```bash
+tail -f "$(ls -t ~/.claude/projects/*/*.jsonl | head -1)"
+```
+
+The second command also finds your own sessions of Claude Code, when you use it in the same account.
 
 ### When Maket waits
 
@@ -195,7 +239,7 @@ The task waits until you press **Try again.** When something is still missing th
 
 ### Stop Maket and start it again
 
-Stop it with Ctrl+C. Closing the terminal window also stops it. When you start it again with the same command, it continues where it stopped. After a restart of the Mac, sign in to the account and start it again.
+Stop it with Ctrl+C. Closing the terminal window also stops it. When you start it again with the same command, it continues where it stopped. So Ctrl+C is also the way to pause a request: the agents stop, and after the next start they continue the work that they began. After a restart of the Mac, sign in to the account and start it again.
 
 ### What it costs
 
@@ -230,7 +274,7 @@ A change counts from the next start of an agent, and you do not have to start Ma
 |---|---|---|
 | `spendingLimitUsd` | `null`, or `20` with `apiKey` | The most that the agents may spend for a new request, in dollars. At the limit no agent starts, and the Build Dashboard asks you for a higher limit |
 | `sharedFolder` | `null` | The full path of a folder that exists. When a request is complete, Maket copies the files of main to a folder there with the name of the project, and replaces the copy of the request before. Use it with a separate account, to read the product from your own. Make the folder in the account in which Maket runs, for example with `mkdir -p /Users/Shared/maket`. **When you start the product in your own account, the code that agents wrote can reach your files.** The folder must not hold the project itself. Maket uses nothing from there |
-| `models` | `{}` | The model for `proposal`, `plan`, `build` and `review`. For example `{ "review": "opus" }`. What is left out uses the default of Claude Code |
+| `models` | `{}` | The model for `proposal`, `reader`, `plan`, `build` and `review`. For example `{ "reader": "sonnet" }`, which is recommended. What is left out uses the default of Claude Code |
 | `sandbox` | `true` | Limits the shell commands of agents, as "Choose where Maket runs" says. With `false`, they can reach everything that the account can reach |
 | `hosts` | `[]` | More internet addresses that the commands of building agents may reach, for example `["api.example.com"]`. The registries of npm, Python and Rust are always allowed |
 | `tools` | `[]` | More tools of Claude Code that building agents may use, for example `["WebFetch"]` |
@@ -274,7 +318,7 @@ cd ~/maket
 node packages/cli/src/main.ts request ~/tmp/maket-notes examples/notes/request.md
 ```
 
-**4. Make your decision on the Build Dashboard.** Answer the question about storage. With the recommended answer, press **Approve**. With the other answer, press **Send answer**: the agent then writes a second proposal, and you approve that one.
+**4. Make your decision on the Build Dashboard.** Answer the question about storage. With the recommended answer, press **Approve**. With the other answer, press **Send answer**: the agent then writes a second proposal, and you approve that one. It has a remark "Not clear" on purpose, so that you see what the reader check does.
 
 **5. Watch the build.** It takes less than half a minute.
 

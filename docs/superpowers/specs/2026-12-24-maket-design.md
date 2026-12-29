@@ -38,7 +38,7 @@ So Maket has two jobs of equal importance: build without supervision, and keep a
 - Team ownership, sync meetings, milestones and progress reports.
 - A desktop app, Telegram, other harnesses than Claude Code, and maintain mode. Section 13 says how the first project prepares for them.
 - Deploying or publishing anything.
-- Projects spread over several repositories. A part's page has a `repo` field from the start, but the first version accepts one repository only. **[call]**
+- Projects spread over several repositories. A part's page can have the field `repo`, but the first version accepts one repository only. **[call]**
 
 **Maket has failed, even if it runs, when**
 
@@ -155,7 +155,7 @@ A script checks that every diagram can be drawn and that each name in it exists.
 **Checks**
 
 1. **The form check.** A script checks links, repeated sentences, diagrams, and the words in `words.yaml`. That list stays short. It grows only when the owner corrects a word. A problem on a page that the proposal changes goes back to the agent. A problem on another page is only a note, so that old pages never stop a request. **[call]**
-2. **The reader check.** An agent that sees only the changed pages answers a few fixed questions, such as "What happens when something goes wrong?", and names the sentences that it does not understand. If something is not clear, the pages are rewritten once and read again. What is still not clear then is shown to the owner beside the page. This check never stops a request, and it is left out when its agent fails. **[call]**
+2. **The reader check.** An agent that sees only the changed pages answers a few fixed questions, such as "What happens when something goes wrong?", and names the sentences that it does not understand. If something is not clear, the pages are rewritten once and read again. What is still not clear then is shown to the owner beside the page. This check never stops a request, and it is left out when its agent fails. **[call]** An experiment compared the reader with the places that the owner had marked. It chose the prompt and the recommended model. The reader finds something on almost every page, so most proposals are written twice. See [docs/experiments/reader.md](../../experiments/reader.md).
 
 ### 4.3 The guide for operating the product
 
@@ -414,7 +414,7 @@ flowchart LR
 | Compute status, changes and alerts | Read a changed page as a new reader |
 | Run the guide's commands | Write the steps that a script draws |
 
-A new use of an agent needs a reason why code can't do it. The health page shows tokens per merged task and per kind of call, so that waste is visible.
+A new use of an agent needs a reason why code can't do it. The view of run health shows tokens per merged task and per kind of call, so that waste is visible.
 
 ### 8.3 When something fails
 
@@ -489,7 +489,7 @@ So the engine relies on none of the optional ones:
 
 The engine is a local service with an API on `localhost`, protected by a token. The CLI and the Build Dashboard use only that API, and so will every later client. Each command records who sent it.
 
-**The Build Dashboard** runs in an ordinary browser. It opens with the content of section 6. Later milestones add views of features, contracts, the guide, the queue, the conversation, and run health.
+**The Build Dashboard** runs in an ordinary browser. It opens with the content of section 6. From there, links lead to the overview, to each feature, contract and part, and to run health. Later milestones add the guide, the queue and the conversation.
 
 **Every command that Maket shows works when it is copied. [owner]** It contains the full path of the program and of the project.
 

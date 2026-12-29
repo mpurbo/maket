@@ -1,16 +1,17 @@
-# Open points after milestone 2
+# Open points after milestone 3a
 
 This page collects what is still open: questions for the owner, known limits, and notes for later milestones. It began with the build of milestone 1. Each later milestone removed what it solved, and added its own points.
 
-The number in brackets is the task of the plan where the point came up. "1b" or "2" stands before the tasks of milestones 1b and 2.
+The number in brackets is the task of the plan where the point came up. "1b", "2" or "3a" stands before the tasks of the later milestones.
 
 - Plan of milestone 1: `docs/superpowers/plans/2026-12-24-milestone-1.md`
 - Plan of milestone 1b: `docs/superpowers/plans/2026-12-26-milestone-1b.md`. Its list 2 says what happened to each point of milestone 1.
 - Plan of milestone 2: `docs/superpowers/plans/2026-12-27-milestone-2.md`. Its list 2 says what happened to each point of milestone 1b.
+- Plan of milestones 3a and 3b: `docs/superpowers/plans/2026-12-29-milestone-3.md`. Its list 2 says what happened to each point of milestone 2. The details of 3a are in `docs/superpowers/plans/2026-12-29-milestone-3a.md`.
 
 ## Questions for the owner
 
-There is no new question from milestone 2.
+There is no new question from milestone 3a.
 
 ## Answers of the owner
 
@@ -43,18 +44,16 @@ These answers on milestone 1 still count for later milestones:
 - **The notification about an agent that can't be started believes one answer.** When the check fails by chance, for example while Claude Code is updated, the owner gets one notification too many. When the agent then fails three times in a row, there is a second one, because a button must be pressed. (2)
 - Notifications reach the owner only while the Build Dashboard is open in a tab. (2)
 - Only a sign-in with `claude.ai` counts as a plan. With another way to sign in, the Build Dashboard does not say that a plan covers the cost, and there is no spending limit until the owner sets one, although each use may cost money. (2, 12, final review)
-- After the final review, two real sessions were not repeated, because the plan allows real sessions only in tasks 1 and 4: a model that does not exist, and a prompt that is too long. Both are in `adapters/harness-claude-code/src/real.ts` and should cost nothing. (2, final review)
 
 ### Time, battery and traces
 
-- The page `health` counts only the time in which a proposal waited for the owner. The line "Time" of the Build Dashboard also counts the time in which a task waited for "Try again" or for a higher spending limit. So the two numbers differ. (2, 12)
 - While Maket waits for the battery, it shows the level at which the wait began. (2, 10)
 - "To repeat it" works only until the next attempt of the task begins, because each attempt gets a new folder. A merge that was refused has no such line. (2, 14)
 - A step that ends in the moment in which Maket crashes is missing in the traces. The log has it. (2, 14)
 
 ### The shared folder
 
-- The separate account protects the owner's files only as long as the product is not started in the owner's own account. The guide of milestone 3 and part 10.8 of the runbook start it there, so decide how this should be done. (2, 15)
+- The separate account protects the owner's files only as long as the product is not started in the owner's own account. The guide of a real product will begin with a warning, and the owner chooses the account. Milestone 3b builds this. (2, 15)
 - Files with `export-ignore` in `.gitattributes` are not in the copy. (2, 13)
 
 ### Run data
@@ -74,15 +73,29 @@ These answers on milestone 1 still count for later milestones:
 ### Reading imports
 
 - The scanner does not see `require()`, `import("x").T` inside a type, path aliases from `tsconfig.json`, or `#name` imports. A forbidden import that is written in one of these ways passes. (2)
-- A part with a file that can't be read is listed as "imports not checked". Only `check` prints this note. The Build Dashboard does not show it yet, although the design asks for it. (2, 10)
+- A part with a file that can't be read is listed as "imports not checked". The command `check` prints this note, and the page of the part shows it. (2, 10)
 
 ### The description
 
 - Whether a changed contract "breaks" its users is a rough rule: a changed schema, a changed or removed example, a changed producer, or a removed part or contract. Milestone 4 adds a real compatibility check. (3)
-- A decision is given to a task only when the text of its part, a contract or a rule names the id of the decision. (4)
-- A project without a description, or with one that can't be read, gets a Build Dashboard whose title says so. The problems are in the text below it, because there is no field for problems. Milestone 3 should add one. (12)
-- Maket's own description has no feature pages, so its own diagram shows parts without features. (14)
 - The Build Dashboard believes the agent about temporary solutions. When an agent says that it replaced one, the entry leaves the list, and no test proves it. (1b, 3)
+
+- **GitHub shows the text of a page, but no diagram.** The steps are in the header, and only the Build Dashboard draws them. (3a, plan)
+- A task does not get the steps of its feature or contract, only the text, the behaviours and the rules. (3a, 2)
+- The form check does not find a repeated sentence whose code between backticks is different. A word to avoid is found only in the form that the list has, so a plural must be in the list too. (3a, 3)
+- A project with a file `words.yaml` that can't be read stops at a request, also when the file is older than this meaning. The message names the file and the field. (3a, 2)
+- Maket's own `words.yaml` leaves out "change", "link", "item" and "session", although `docs/terms.md` replaces them. They also have an ordinary meaning, and the check can't tell the difference. (3a, 11)
+- Maket's own features say "No record", because no request has built them. Their tests exist, and a test compares the ids. (3a, 11)
+
+### The reader check
+
+- **The reader finds something on almost every page,** so most proposals are written twice. What the second writing costs was not measured. (3a, 1)
+- **It sees all changed pages together.** A word that is explained on another changed page counts as clear, although a person may open only one page. (3a, 5)
+- It does not see the rules in a header, and it does not start when only a schema, an example or `words.yaml` changed. (3a, 5)
+- A feature with detail pages gets only the question who uses it. A page of a decision gets no question, and only its sentences are read. (3a, 5)
+- The questions for contracts and parts were not tried with the real agent, and no model stronger than `sonnet` was tried. (3a, 1)
+- Without the setting `models.reader`, it uses the default model of the agent, which can cost more than needed. (3a, 5)
+- A reader that is interrupted waits like every other agent. So a spending limit, or a crash that repeats three times, also asks the owner while the pages are read. (3a, 5)
 
 ### Proof that tests failed first
 
@@ -107,8 +120,14 @@ These answers on milestone 1 still count for later milestones:
 
 - **Drawing in the browser has no automatic test.** The content, the positions in the diagram and the rules of the buttons are tested. The drawing was checked by hand in Chrome, in a light and a dark version. (1b, 9)
 - A browser keeps at most six connections to one address, and each open tab of the Build Dashboard uses one. A seventh tab waits until another one is closed. (1b, 9)
-- When another browser tab or the terminal decides, a text that was half typed under "Request changes" is not shown for the next proposal. (1b, final review)
-- The Build Dashboard does not explain the word "contract", and it names the features of a new part only after a click. A new reader noticed both. (1b, 12)
+- **A flow has one column beside the main one.** A flow with many side ways has long lines. (3a, 7)
+- A long text in a sequence is not reported. The limit of 90 characters counts only for the boxes of a flow. (3a, 2)
+- Features and detail pages are listed in the order of their file names, and not in the order in which a person needs them. (3a, 11)
+- A new title of a contract or a part is shown as a change only on its own page, and not on the pages that name it. (3a, 8)
+- When only `words.yaml` changes, the proposal shows the words, but there is no page to open. (3a, 8)
+- A text that was half typed under "Request changes" stays in the browser tab after an approval, until the tab is closed. (3a, 9)
+- The list of what the reviews found was tested, but not looked at in the browser with real findings, because the example has none. (3a, 10)
+- The Build Dashboard does not show what an agent does at the moment. `README.md` says how to follow it in the terminal. Milestone 3b builds this. (3a, plan)
 - The token is part of the address that `serve` prints, so it stays in the history of the terminal and of the browser. (final review)
 
 ## Notes for later milestones
@@ -118,14 +137,11 @@ These answers on milestone 1 still count for later milestones:
 - An adapter reports in `usage` only what this start of the session used, also when it continues an earlier one. Claude Code reports a total of the whole conversation, so its adapter uses another field. (2, 1)
 - **What was tried with the sandbox of macOS (`sandbox-exec`), with reading the home folder forbidden:** shell commands were stopped. `swift test` needs `--disable-sandbox`, because Swift starts a sandbox of its own and macOS does not allow one inside another. `xcodebuild test` built the code, but the tests did not finish in 10 minutes. Without the sandbox they took about 35 seconds. A program started with `simctl spawn` read and wrote the home folder. An agent that runs such commands itself will have the same problems in its sandbox. Test commands that Maket starts have no sandbox. (2026-12-25)
 
-### Milestone 3: pages of the description, and more on the Build Dashboard
+### Milestone 3b: the conversation, source documents and the guide
 
-- Add a field for problems to the Build Dashboard, and show "imports not checked" there. (2, 12)
-- The diagram shows top-level parts only. A feature page that has only end-to-end behaviours belongs to no part, so the Build Dashboard does not show it. (11)
-- The health view counts all sessions in "tokens per merged task", also those for proposals and plans. (11)
-- The time spent waiting for the owner ends when work starts again. A wait that is not over counts until the last event, because the views have no clock. (11)
-- What the owner says about the Build Dashboard in `docs/feedback/milestone-1b.md` goes into the plan of this milestone.
-- The field `repo` on the page of a part is in the design, but not in the code. (1b, plan)
+- Its tasks are in `docs/superpowers/plans/2026-12-29-milestone-3.md`. The detailed plan follows after the owner has tried 3a.
+- What the owner and the other engineer say about the pages in `docs/feedback/milestone-3a.md` goes into that plan.
+- "Tokens for each merged task" in run health counts all agents, also those for proposals, readings and plans. (1, 11)
 
 ### Milestone 4: the full build loop
 

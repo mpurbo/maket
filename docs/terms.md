@@ -13,6 +13,8 @@ The Build Dashboard, the command line, the messages and the documents use these 
 | Contract | What one part offers to other parts, for example an API | link |
 | Feature | Something that a user can do | |
 | Behaviour | One sentence about a feature that a test can prove | |
+| Steps | What happens in a feature or with a contract, in order. A page has them as a numbered list, or as a diagram when they are many or long | |
+| Reader check | Another agent reads the changed pages of a proposal before you do, and says what is not clear | |
 | Action required | The questions and approvals that Maket waits for | what needs you, item |
 | Your decision | Your answers, together with your approval or the changes that you request | |
 | Task | One piece of the build. One agent works on it | |
@@ -23,6 +25,7 @@ The Build Dashboard, the command line, the messages and the documents use these 
 | Usage limit | How much your plan for the agent allows in some hours or days. It is reset by itself, and Maket waits for that | |
 | Spending limit | The most that the agents may spend for one request. You set it, and only you can raise it | |
 | Sandbox | The limits for the shell commands of an agent: which folders they can change, and which internet addresses they can reach. It does not limit the tests that Maket starts | |
+| Run health | How the work goes: the tokens and the time for each task, what the reviews found, and how long Maket waited for you | |
 | Run data | What Maket stores about a project outside the project: the log, your decisions and the working folders | |
 
 ## Words for status

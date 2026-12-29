@@ -12,14 +12,15 @@ Follow the parts in order. Each part says what to do, what you should see, and w
 | 6 | The steps that every later milestone follows | read once, then use for parts 6b to 12 |
 | 6b | Milestone 1b: a clear Build Dashboard | Claude, with your review of mock-ups first |
 | 7 | Milestone 2: the real Claude Code | Claude, with your review |
-| 8 | Milestone 3: pages that people can read | Claude, with your review, and one other engineer |
+| 8a | Milestone 3a: pages that people can read | Claude, with your review, and one other engineer |
+| 8b | Milestone 3b: the conversation, source documents and the guide | Claude, with your review |
 | 9 | Milestone 4: the full build loop | Claude, with your review |
 | 10 | The first real product | Maket |
 | 11 | Milestone 5: intake | Claude, then Maket |
 | 12 | Milestone 6: adopt | Claude, then Maket |
 | 13 | After milestone 6 | |
 
-Parts 8 to 13 are less exact than parts 1 to 5, because each plan depends on what you learn from the milestone before it. The last task of every milestone corrects this runbook.
+Parts 8b to 13 are less exact than parts 1 to 5, because each plan depends on what you learn from the milestone before it. The last task of every milestone corrects this runbook.
 
 **The new macOS account is needed from part 5 on, not earlier.** Milestones 1 and 1b use a simulated agent, which returns prepared results from a script, so they run in your own account.
 
@@ -318,10 +319,10 @@ If you use one account, you still need both folders. A session that changes Make
 Start a session with the command of part 2. Paste this, with the right numbers:
 
 ```text
-Plan milestone 3 of Maket. Follow part 6, step 1, and part 8 of RUNBOOK.md.
+Plan milestone 3b of Maket. Follow part 6, step 1, and part 8b of RUNBOOK.md.
 ```
 
-Milestone 1b is part 6b, milestone 2 is part 7, milestone 3 is part 8, milestone 4 is part 9, milestone 5 is part 11, and milestone 6 is part 12.
+Milestone 1b is part 6b, milestone 2 is part 7, milestone 3a is part 8a, milestone 3b is part 8b, milestone 4 is part 9, milestone 5 is part 11, and milestone 6 is part 12.
 
 **Rules for the planning session:**
 
@@ -354,7 +355,7 @@ Read the two lists and the headings of the tasks. You don't need to read the tes
 For each session of the plan, start a new one with the command of part 2 and paste this, with the right numbers:
 
 ```text
-Build session 1 of milestone 3. Follow part 6, step 3 of RUNBOOK.md.
+Build session 1 of milestone 3b. Follow part 6, step 3 of RUNBOOK.md.
 ```
 
 **Rules for the building session:**
@@ -423,9 +424,8 @@ The milestone table does not mention these parts of the design. The last column 
 
 | Requirement | Design section | Milestone |
 |---|---|---|
-| The coverage list: every requirement of a source document is kept, deferred or dropped with a reason | 4.1 | 3 |
-| The answers "you didn't need to tell me" and "you should have told me" | 7 | 3 |
-| The field `repo` on the page of a part. The design says that it is there from the start, but the code does not have it | 2 | 3 |
+| The coverage list: every requirement of a source document is kept, deferred or dropped with a reason | 4.1 | 3b |
+| The answers "you didn't need to tell me" and "you should have told me" | 7 | 3b |
 | The import check for languages other than TypeScript | 6 | 4 |
 | Comparing a proposal with the owner's earlier answers and rules | 7 | 4 |
 | The limit of about 400 changed lines for a task. The code checks only the limit of 8 steps | 8.3 | 4 |
@@ -695,7 +695,7 @@ Stop the service with Ctrl+C. It keeps the notes in `~/.notes/notes.jsonl`.
 
 **Do not leave out the port.** The product uses 4747 when you name no other, and Maket uses that port already. Without `NOTES_URL`, the command line tool then talks to Maket and prints an error that does not say so.
 
-These commands are for the run of 2026-12-28. An agent can choose other file names in another run. Then look in `maket/description/parts` in the folder of the product. The product has no guide of its own yet. That is part of milestone 3.
+These commands are for the run of 2026-12-28. An agent can choose other file names in another run. Then look in `maket/description/parts` in the folder of the product. The product has no guide of its own yet. That is part of milestone 3b.
 
 The example is small. If a request is complete before you have tried everything, delete its run data with the command of part 3, but in the Maket account and in `~/maket`. Then send the request again.
 
@@ -797,33 +797,61 @@ This works only after a request that is not complete. A complete request is in m
 
 ---
 
-## Part 8: Milestone 3, pages that people can read
+## Part 8a: Milestone 3a, pages that people can read
 
-**Before you plan:**
+Each feature, contract and part has a page, with a diagram where the steps are many or long. Another agent reads each proposal before you do. The plan is `docs/superpowers/plans/2026-12-29-milestone-3a.md`.
 
-- Write in `docs/feedback` which words and pages were unclear in milestones 1b and 2. This is the most important input.
-- Find an engineer who is not a native English speaker and has never seen Maket.
+**Before you try it:** find an engineer who is not a native English speaker and has never seen Maket.
 
-**Plan it** with the text of step 1.
+**Try it.** Everything here uses the simulated agent, so it costs nothing, and you can do it in your own account. Get the branch first, as in part 6, step 4, and start the example as in "Run the example" of `README.md`. If you have run it before, delete its run data first, as in step 7 there.
 
-**The plan must contain:**
+| Do this | It must be true |
+|---|---|
+| Run the example again with the answer "In memory". Read the Build Dashboard, one feature and one contract | You can say which parts exist and what passes between them, without reading code |
+| Give the overview and one feature page to the other engineer. Explain nothing | They can explain both. They mark each word or sentence that they read twice. This is test S5 |
+| Begin the example again, and choose "In a file" | Proposal 2 shows what the reader did not understand, under "Not clear" beside the page "List all notes". You can approve it all the same |
+| Open "Run health" after the request is complete | You can say how long Maket worked and how long it waited for you |
 
-- Before the tasks: simple mock-ups of a feature page, a contract page and the conversation about a request, with the content of the example. They use the terms and the style of milestone 1b. Show them to the owner and wait for the answer.
-- The page templates, the diagrams that milestone 1b did not make, the word check and the reader check of design section 4.2.
+**Maket's own pages have a flow and a sequence,** which the example does not have, because its steps are few. They are also good pages for the other engineer. Look at them in a copy, because Maket reads the branch `main`, and the pages are not there before the merge. Stop the example first, and run this in the folder of Maket:
+
+```bash
+git clone . ~/tmp/maket-copy
+git -C ~/tmp/maket-copy switch -C main
+node packages/cli/src/main.ts serve ~/tmp/maket-copy --simulated-agent examples/notes/script.ts
+```
+
+Open "Get a proposal" and "Build a task". Every feature says "No record", because no request has built it. Do not send a request there: the script belongs to the example. Afterwards, stop it with Ctrl+C and delete the copy:
+
+```bash
+node packages/cli/src/main.ts delete-run-data ~/tmp/maket-copy
+rm -rf ~/tmp/maket-copy
+```
+
+**In the Maket account, before the next real request:** set the model of the reader, as "The reader check" in `README.md` says.
+
+Put the marked words and sentences in `docs/feedback/milestone-3a.md`. Add a word to the word list only when it can confuse others too. Then do part 6, steps 5 to 7.
+
+---
+
+## Part 8b: Milestone 3b, the conversation, source documents and the guide
+
+**Before you plan:** write the feedback of part 8a. The tasks of 3b are already in `docs/superpowers/plans/2026-12-29-milestone-3.md`, which you have reviewed.
+
+**Plan it** with the text of step 1. **The plan must contain:**
+
 - The conversation that turns a request or a source document into a proposed description, with the coverage list.
-- The operator guide, and the check that runs its commands on a clean copy.
-- What milestone 2 added to the Build Dashboard: why Maket waits, what an agent is missing, the time and the cost. The new pages use the same words for them.
+- The guide for operating the product, and the check that runs its commands on a clean copy.
+- What each running agent does at the moment, on the Build Dashboard.
+- The same words as before for why Maket waits, what an agent is missing, the time and the cost.
+
+**Where you follow the guide:** the guide of the example is safe in your own account. The guide of a real product begins with a warning that agents wrote its programs, and you choose the account each time.
 
 **Try it:**
 
 | Do this | It must be true |
 |---|---|
-| Run the example again. Read the Build Dashboard, one feature and one contract | You can say which parts exist and what passes between them, without reading code |
-| Give the overview and one feature page to the other engineer. Explain nothing | They can explain both. They mark each word or sentence that they read twice. This is test S5 |
-| Follow the guide in your own account, and do only what it says | The example runs. This is test S6 |
-| Give Maket a source document of one or two pages with 10 requirements | All 10 are in the coverage list |
-
-Put the marked words and sentences in the feedback. Add a word to the word list only when it can confuse others too.
+| Follow the guide of the example in your own account, and do only what it says | The example runs. This is test S6 |
+| Give Maket a source document of one or two pages with 10 requirements. This needs the real agent in the Maket account. Set a limit of 5 dollars for this request | All 10 are in the coverage list |
 
 ---
 
@@ -929,7 +957,7 @@ While request 2 runs, do each of these once:
 
 - the first user journey works in the simulator of the first platform;
 - the Build Dashboard lists every temporary solution that is still in use;
-- you can follow the guide in your own account and run the product;
+- you can follow the guide and run the product, in the account that you choose. Its programs were written by agents, so read the warning at the beginning of the guide;
 - the description has fewer words than the code (test S8). Run this in the product, with the folder of the requirements in place of `context`:
 
 ```bash
