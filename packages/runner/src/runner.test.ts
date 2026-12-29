@@ -12,6 +12,7 @@ import { createRunner } from "./index.ts";
 import { answers, built, decide, memory, planned, runnerFor, shaped, tasks, waiting } from "./memory.ts";
 import type { Memory } from "./memory.ts";
 import { buildPrompt } from "./prompts.ts";
+import { INSTRUCTIONS } from "./templates.ts";
 import type { Options, Runner } from "./index.ts";
 
 const request: Command = { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" };
@@ -932,6 +933,24 @@ test("a form problem that a proposal makes on another page goes back to the agen
   const runner = await complete(memory({ main: imperfect, answer: answers({ "shape:1:1": removed, "shape:1:2": add, ...onlyOneTask }) }));
   assert.deepEqual(notesFor(runner, "shape:1:2"), [`${FEATURE}: The link to list.md leads nowhere`]);
   assert.equal(phase(runner), "closed");
+});
+
+test("a sentence of the instructions on a page goes back to the agent", async () => {
+  const sentence = "Write a behaviour as one full sentence that names who acts and on what condition.";
+  assert.ok(INSTRUCTIONS.includes(sentence));
+  const copied = notesFiles["parts/cli/part.md"]!.replace("Reads the arguments", `${sentence} Reads the arguments`);
+  const runner = await complete(memory({ answer: answers({ "shape:1:1": shapedFrom({ ...notesFiles, "parts/cli/part.md": copied }) }) }));
+  assert.deepEqual(notesFor(runner, "shape:1:2"), [`parts/cli/part.md: This sentence comes from the instructions for the agent: "${sentence}"`]);
+});
+
+test("only a project without a description gets the default rules", async () => {
+  const promptWith = async (main: Record<string, string>): Promise<string> => {
+    const m = memory({ main });
+    await waiting(m);
+    return m.requests.find((r) => r.id === "shape:1:1")!.prompt;
+  };
+  assert.match(await promptWith({}), /id: modular-parts/);
+  assert.doesNotMatch(await promptWith(notesFiles), /modular-parts/);
 });
 
 test("when main can't be read, form problems count only on the pages that a proposal changes", async () => {

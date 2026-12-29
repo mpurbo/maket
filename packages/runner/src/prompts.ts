@@ -1,6 +1,7 @@
 import type { Description, Files, ShapeResult, StandIn, Task } from "@maket/contracts";
 import { rulesFor } from "@maket/description";
 import { buildContext, MAX_STEPS } from "@maket/planning";
+import { pagesSection } from "./templates.ts";
 
 const paragraphs = (...parts: string[]): string => `${parts.filter((p) => p !== "").join("\n\n")}\n`;
 const list = (items: string[]): string => items.map((i) => `- ${i}`).join("\n");
@@ -30,15 +31,7 @@ export const shapePrompt = (i: { request: string; files: Files; notes: string[];
 - Each option of a question has an effect in \`effects\`, in the same order: one sentence that says what the person gets or loses.
 - Write the proposal for the answers of the owner. Where a question is open, write it for the answer that you recommend. A later answer replaces an earlier one.
 - The latest proposal is not part of the description yet. Return every page that differs from the description now, not only what differs from the latest proposal.`,
-  `## Pages
-
-- \`system.md\`: title, purpose, rules, risks (area and paths) and end_to_end (paths, tests, commands).
-- \`features/<feature>/feature.md\` and \`features/<feature>/<detail>.md\`: title, contracts, rules and behaviours. A behaviour has an id, a part and one sentence that a test can prove. The part is null when only an end-to-end test can prove it.
-- \`parts/<part>/part.md\`: title, stack, paths, tests, uses, commands (test, check) and rules.
-- \`contracts/<contract>/contract.md\`: title, producer, consumers and stability, with \`schema.json\` and \`examples/<name>.json\` beside it.
-- \`decisions/<id>.md\`: title, and the reason as text.
-
-Each page starts with these fields as YAML between two lines of ---. A test command writes a JUnit report to the file named in $MAKET_REPORT. Maket runs the test command of every part after each merge. For a part that has no files yet it must succeed without tests.`,
+  pagesSection(Object.keys(i.files).length === 0),
 );
 
 export const planPrompt = (i: { description: Description; behaviours: string[]; notes: string[] }): string => {

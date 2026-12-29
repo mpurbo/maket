@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import { checkDescription, checkForm, parseDescription } from "@maket/description";
 import type { Description, Files, Problem, Question, Result, ShapeResult } from "@maket/contracts";
+import { INSTRUCTIONS } from "./templates.ts";
 
 /** The description after a proposal. Pages that it does not name stay. An empty text removes a page. */
 export const withProposal = (files: Files, proposal: ShapeResult): Files => {
@@ -29,7 +30,7 @@ const keyOf = (p: Problem): string => `${p.where}: ${p.what}`;
 const formProblems = (main: Files, next: Files, d: Description): Problem[] => {
   const before = parseDescription(main);
   const known = before.ok ? new Set(checkForm(main, before.value).problems.map(keyOf)) : null;
-  return checkForm(next, d).problems.filter((p) => main[p.where] !== next[p.where] || (known !== null && !known.has(keyOf(p))));
+  return checkForm(next, d, INSTRUCTIONS).problems.filter((p) => main[p.where] !== next[p.where] || (known !== null && !known.has(keyOf(p))));
 };
 
 /** Reads and checks what a proposal leads to. */
