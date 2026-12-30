@@ -118,6 +118,16 @@ test("a test command that is stopped, writes no report or fails without a failed
   assert.equal(await finished(`${command}; exit 1`), false);
 });
 
+test("a test command that succeeds and writes no report says so, and one that fails or is stopped does not", async () => {
+  const project = inProject("silent", `test("a", () => {});`);
+  const silent = async (c: string, limit = timeLimitMs): Promise<boolean> => (await checks.tests({ dir: project, command: c, timeLimitMs: limit })).isWithoutReport === true;
+  // The form that a real agent wrote for a part that has no tests yet.
+  assert.equal(await silent(`if find missing -name "*.test.ts" 2>/dev/null | grep -q .; then ${command}; fi`), true);
+  assert.equal(await silent(command), false);
+  assert.equal(await silent("exit 1"), false);
+  assert.equal(await silent("sleep 300", 200), false);
+});
+
 test("the output says why a test failed, also when the command writes that only to the report", async () => {
   const project = inProject("reasons", `test("a", () => { throw new Error("Expected 2 lines"); });`);
   assert.match((await checks.tests({ dir: project, command, timeLimitMs })).output, /a[\s\S]*Expected 2 lines/);

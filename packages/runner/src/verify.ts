@@ -34,6 +34,7 @@ const howToRepeat = (dir: string, command: string): string =>
 export const failureOf = (command: string, run: TestRun, dir: string | null): string | null => {
   const failed = run.tests.filter((t) => !t.passed).map((t) => t.name);
   const repeat = dir === null ? "" : howToRepeat(dir, command);
+  if (run.isWithoutReport === true) return `The test command succeeded, but wrote no report to the file in $MAKET_REPORT: ${command}\n${endOf(run.output)}${repeat}`;
   if (!run.finished) return `The test command did not finish: ${command}\n${endOf(run.output)}${repeat}`;
   return failed.length === 0 ? null : `These tests fail: ${failed.join("; ")}\nThe command was: ${command}\n${endOf(run.output)}${repeat}`;
 };

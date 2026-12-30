@@ -133,6 +133,10 @@ test("a test command that does not finish is one problem with the output", async
   assertOne(await problems({ head: run({}, { finished: false }) }), /run-tests[\s\S]*The output/);
 });
 
+test("a test command that succeeds and writes no report is a problem that names the missing report", async () => {
+  assertOne(await problems({ head: run({}, { finished: false, isWithoutReport: true, output: "" }) }), /succeeded, but wrote no report to the file in \$MAKET_REPORT: run-tests/);
+});
+
 test("a check command that fails is a problem with the output", async () => {
   assertOne(await problems({ check: false }), /run-check[\s\S]*The check output/);
 });

@@ -388,6 +388,26 @@ test("the run ends closed, with each task merged once, when the engine is killed
   assert.deepEqual(readLog(log).map((e) => e.seq), readLog(log).map((_, i) => i + 1));
 });
 
+test("[request.build/8] parts are merged one after the other when their test commands do nothing without tests", async () => {
+  const { repo, home } = emptyProject();
+  const script = join(folder("guarded"), "script.ts");
+  // The form that a real agent wrote: without a test file the command succeeds, and writes no report.
+  writeFileSync(script, `
+    import { script as steps } from ${JSON.stringify(pathToFileURL(join(EXAMPLE, "script.ts")).href)};
+    const guarded = (f) => ({ ...f, text: f.text.replace(/test: '(.* "([a-z0-9]+)[/].*)'/g, (_, command, dir) => \`test: 'if find \${dir} -name "*.test.ts" 2>/dev/null | grep -q .; then \${command}; fi'\`) });
+    export const script = steps.map((s) => (s.role === "shape" ? { ...s, result: { ...s.result, files: s.result.files.map(guarded) } } : s));
+  `);
+  const engine = await serve(repo, home, "--simulated-agent", script);
+  engines.push(engine);
+  await sendRequest(engine);
+  await decideAll(engine, await until(() => dashboardOf(engine), (d) => d.decision !== null, "a decision"));
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  const events = readLog((await projectData(repo, env(home))).log).map((e) => e.data);
+  assert.deepEqual(events.filter((d) => d.kind === "merge-refused"), []);
+  assert.ok(isComplete(end), end.request?.now);
+  for (const part of ["service", "cli"]) assert.match(readFileSync(join(repo, `maket/description/parts/${part}/part.md`), "utf8"), /if find /);
+});
+
 test("Ctrl+C ends a check that would run for minutes, and the next start repeats it", async () => {
   const { repo, home } = emptyProject();
   // The fraction makes the command different from every other one on this computer.

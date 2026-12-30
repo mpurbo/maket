@@ -90,8 +90,8 @@ These answers on milestone 1 still count for later milestones:
 
 ### The reader check
 
-- **The reader finds something on almost every page,** so most proposals are written twice. What the second writing costs was not measured. (3a, 1)
-- **No real agent has written a proposal with the templates, the form check and the rewrite yet.** Only the reader was tried. Part 8a.2 of the runbook does this before the merge. (3a, 4, 5)
+- **The reader finds something on almost every page,** so most proposals are written twice. In the first real run, the first writing cost 0.26 dollars, the second one 0.17, and each reading less than 0.05. (3a, 1, first real run)
+- **A real agent has written only one proposal with the templates, the form check and the rewrite.** The check found no problem in it. A proposal that changes existing pages was not written yet. Part 8a.2 of the runbook does this before the merge. (3a, first real run)
 - **It sees all changed pages together.** A word that is explained on another changed page counts as clear, although a person may open only one page. (3a, 5)
 - It does not see the rules in a header, and it does not start when only a schema, an example or `words.yaml` changed. (3a, 5)
 - A feature with detail pages gets only the question who uses it. A page of a decision gets no question, and only its sentences are read. (3a, 5)
@@ -115,6 +115,8 @@ These answers on milestone 1 still count for later milestones:
 ### The run
 
 - The rule for "which tasks are ready" and the entry of a temporary solution exist twice: in the engine, and in planning and attention. A module may not import another module. A test in the runner compares them. (6)
+- **Each attempt of a task starts without the work of the one before.** When a merge is refused, the code is built and reviewed again, also when both reviewers had approved it. The new agent gets the reasons of all earlier attempts, but it can still build something worse. (3a, first real run)
+- A new attempt of a plan or a proposal gets only the reasons of the last attempt, and not of the ones before it. A task gets all of them. (3a, first real run)
 - After a request is complete, its branch `maket/<request>` stays in the project until the run data is deleted. (7)
 - When the main branch has commits that the request lacks, Maket can't complete the request, and shows the git commands that solve it. The owner runs them. (7)
 - The log grows without limit, and holds each proposal three times. (final review)

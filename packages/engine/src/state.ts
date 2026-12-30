@@ -7,12 +7,14 @@ export type Session = Extract<Effect, { kind: "run-session" }>;
  * `reviews` holds the reviews of the current attempt that have ended.
  * `standIns` are in use, and the ones in `replaced` are gone, only after the merge.
  * `failedReviews` holds the number of a review, 1 or 2, once for each time that it gave no result.
+ * `notes` holds why the last attempt failed, and `earlierNotes` why the ones before it failed.
  * `denied` holds what the agent was not allowed to do in the current attempt, and `session` is its last session.
  */
 export type TaskState = Task & {
   status: TaskStatus;
   attempts: number;
   notes: string[];
+  earlierNotes: string[];
   reviews: { approved: boolean; notes: string[] }[];
   standIns: StandIn[];
   replaced: string[];
@@ -425,7 +427,7 @@ const addStandIns = (known: StandIn[], added: StandIn[]): StandIn[] =>
 const taskChanged = (s: State, { task: id, status, notes, isRepeat }: Extract<EventData, { kind: "task-changed" }>): State => {
   const changed = updateTask(s, id, (t) => ({
     ...t, status, notes,
-    ...(status !== "preparing" ? {} : isRepeat === true ? fresh : { ...fresh, attempts: t.attempts + 1, denied: [] }),
+    ...(status !== "preparing" ? {} : isRepeat === true ? fresh : { ...fresh, attempts: t.attempts + 1, denied: [], earlierNotes: [...t.earlierNotes, ...t.notes] }),
   }));
   const task = changed.tasks.find((t) => t.id === id);
   return status !== "merged" || task === undefined ? changed : {
@@ -472,7 +474,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
       // An item that is asked again replaces the earlier one.
       return { ...idle, items: [...s.items.filter((i) => i.id !== e.item.id), { ...e.item, answer: e.item.kept ?? null, answeredBy: null }] };
     case "tasks-accepted":
-      return { ...idle, tasks: e.tasks.map((t) => ({ ...t, status: "waiting", attempts: 0, notes: [], denied: [], ...fresh })) };
+      return { ...idle, tasks: e.tasks.map((t) => ({ ...t, status: "waiting", attempts: 0, notes: [], earlierNotes: [], denied: [], ...fresh })) };
     case "task-changed":
       return taskChanged(idle, e);
     case "structure-changed":

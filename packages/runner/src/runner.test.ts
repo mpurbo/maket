@@ -721,6 +721,14 @@ test("the prompt of a later attempt holds the problems of the one before", async
   assert.match(m.requests.find((r) => r.id === "build:cli-notes:2")!.prompt, /\[notes\.list\/2\] one per line/);
 });
 
+test("the prompt of a later attempt says that the work of the earlier ones is gone", () => {
+  const parsed = parseDescription(notesFiles);
+  assert.ok(parsed.ok);
+  const promptWith = (notes: string[]): string => buildPrompt({ task: tasks[0]!, description: parsed.value, notes, standIns: [], others: [] });
+  assert.match(promptWith(["a.ts: No check"]), /## Problems of earlier attempts\n\n[^\n]*deleted[^\n]*\n\n- a\.ts: No check/);
+  assert.doesNotMatch(promptWith([]), /earlier attempts/);
+});
+
 test("the prompt of the planning session names every behaviour that has no code yet", async () => {
   const m = memory();
   await complete(m);
@@ -1198,6 +1206,27 @@ test("[request.build/6] a merge is refused when the tests of any part fail", asy
   // The merged files are gone when somebody reads this, so there is nothing to repeat.
   assert.doesNotMatch(refused!.problems[0]!.what, /To repeat it/);
   assert.equal(phase(runner), "closed");
+});
+
+/** The test command of the command line tool succeeds and writes no report after a merge. */
+const silentAfterMerge = (m: Memory): Memory => {
+  const run = m.ports.checks.tests;
+  m.ports = { ...m.ports, checks: { ...m.ports.checks, tests: async (i) => (i.dir === m.changeDir && i.command.includes("cli/test") ? { finished: false, isWithoutReport: true, tests: [], output: "" } : run(i)) } };
+  return m;
+};
+const refusedMerges = (runner: Runner): string[] => runner.events(0).flatMap(({ data: d }) => (d.kind === "merge-refused" ? d.problems.map((p) => `${p.where}: ${p.what}`) : []));
+
+test("[request.build/8] a part that has no tests yet does not stop the merge of another part", async () => {
+  const runner = await complete(silentAfterMerge(memory()));
+  assert.deepEqual(refusedMerges(runner), []);
+  assert.equal(phase(runner), "closed");
+});
+
+test("a merge is refused when a part has tests and its command writes no report", async () => {
+  const m = silentAfterMerge(memory());
+  mkdirSync(join(m.changeDir, "cli/test"), { recursive: true });
+  writeFileSync(join(m.changeDir, "cli/test/a.test.ts"), "");
+  assert.match(refusedMerges(await complete(m))[0]!, /^cli: The test command succeeded, but wrote no report/);
 });
 
 test("[request.build/7] the change is not closed when the end-to-end tests fail", async () => {

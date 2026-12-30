@@ -924,7 +924,22 @@ END
 | `shape:1:2` after `read:1:1` | The reader found something that was not clear. The cost of this line is the cost of the second writing, which nobody has measured before |
 | The same problem in several attempts | The instructions or the check need a correction. Put it in the feedback |
 
-When something fails, do part 7.5, with `maket-pages` in place of `maket-notes` and `milestone-3a` in place of `milestone-2`. Afterwards, delete `/Users/Shared/maket-address.txt` in the Maket account.
+When something fails, do part 7.5, with `maket-pages` in place of `maket-notes` and `milestone-3a` in place of `milestone-2`.
+
+**Repeat it after a fix.** First push the fix in your own account. Then, in the Maket account, stop Maket with Ctrl+C and run this. Type `maket-pages` when it asks for the name:
+
+```bash
+cd ~/maket
+git switch milestone-3a && git pull
+pnpm install --frozen-lockfile
+git log --oneline -5      # the fix must be in this list
+node packages/cli/src/main.ts delete-run-data ~/tmp/maket-pages
+node packages/cli/src/main.ts serve ~/tmp/maket-pages
+```
+
+Continue with step 5, because the address has a new token. An agent writes a new proposal, so read it again. When the first request was complete before, its code stays in main, and you continue with step 7.
+
+When everything is complete, delete `/Users/Shared/maket-address.txt` in the Maket account.
 
 ### 8a.3 Feedback, merge, update
 

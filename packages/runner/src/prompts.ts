@@ -73,7 +73,7 @@ export const buildPrompt = (i: { task: Task; description: Description; notes: st
 ${list(i.standIns.map((s) => `[${s.id}] ${s.title ?? `Used instead of ${s.insteadOf}`}. To replace it: ${s.todo}`))}
 
 When your task makes one of them unnecessary, remove it and put its id in \`replaced\`.`,
-  notesSection("Problems of the last attempt", i.notes),
+  notesSection("Problems of earlier attempts", i.notes, "The work of the earlier attempts is deleted, and you start again without it. Your work must have none of these problems, also when a later attempt had solved one already. A file that is named here may not exist now."),
   `## How to work
 
 - ${i.task.part === null ? "Write the tests of the behaviours. The parts exist already, so the tests can pass at once." : "Write the failing test first. Then write the code that makes it pass. Maket runs the tests without your code, and they must fail there.\n- When an earlier task of this request has built one of your behaviours already, do not build it again. Make sure that its tests prove it. Maket then runs them on the code from before the request, and they must fail there."}

@@ -154,9 +154,12 @@ const mergeNext: Step = (s) => {
     : both(taskTo(next, "merging"), ask({ id: `merge:${next.id}:${next.attempts}`, kind: "merge-task", task: next.id }));
 };
 
+/** Why all earlier attempts failed. A new attempt starts without their work, so a problem that one of them solved can come back. */
+const reasonsFor = (t: TaskState): string[] => [...new Set([...t.earlierNotes, ...t.notes])];
+
 /** Continues the session of a task in the same folder, after something was missing. */
 const continueTask = (t: TaskState): Step => (s) => both(taskTo(t, "building"), ask({
-  id: repeated(s, `build:${t.id}:${t.attempts}`), kind: "run-session", role: "build", task: t.id, attempt: t.attempts, notes: t.notes,
+  id: repeated(s, `build:${t.id}:${t.attempts}`), kind: "run-session", role: "build", task: t.id, attempt: t.attempts, notes: reasonsFor(t),
   ...(t.session === null ? {} : { resume: { session: t.session, because: "missing" } }),
 }));
 
@@ -335,7 +338,7 @@ const onFact = (f: Fact): Step => (s) => {
         : both(emit({ kind: "tasks-accepted", tasks: f.tasks }), phase("building"));
     case "task-prepared":
       return task === null ? nothing : both(taskTo(task, "building"), ask({
-        id: buildId(s, task, effect), kind: "run-session", role: "build", task: task.id, attempt: task.attempts, notes: task.notes,
+        id: buildId(s, task, effect), kind: "run-session", role: "build", task: task.id, attempt: task.attempts, notes: reasonsFor(task),
       }));
     case "task-verified":
       if (task === null) return nothing;

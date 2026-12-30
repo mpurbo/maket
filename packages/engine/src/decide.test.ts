@@ -308,6 +308,14 @@ test("[request.build/4] verification is not ok, or the merge is refused: a new a
   }
 });
 
+test("[request.build/4] the third attempt gets the reasons of both earlier ones, each reason once", () => {
+  const refuses = (...whats: string[]) => (e: string): EventData => ({ kind: "merge-refused", effect: e, problems: whats.map((what) => ({ where: "service", what })) });
+  const p = play(but({ "merge:cli-notes:1": refuses("No check", "Slow"), "merge:cli-notes:2": refuses("Slow", "No report"), "build:cli-notes:3": null }));
+  assert.deepEqual(notesOf(p, "build:cli-notes:3"), ["service: No check", "service: Slow", "service: No report"]);
+  // The owner sees why the last attempt failed.
+  assert.deepEqual(taskOf(p, "cli-notes").notes, ["service: Slow", "service: No report"]);
+});
+
 test("[request.build/5] a task that fails three times is set aside, and the independent task is still merged", () => {
   const p = play(alwaysFail("cli-notes"));
   assert.deepEqual(statusOf(p), [["service-notes", "merged"], ["cli-notes", "set-aside"], ["e2e-notes", "waiting"]]);

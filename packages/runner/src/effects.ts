@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -270,9 +270,18 @@ const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
   };
 };
 
-/** `isKept` says whether the files stay in the folder, so that a person can repeat a failure there. */
-const runTests = async (s: Shell, dir: string, command: string, where: string, isKept: boolean): Promise<Problem[]> => {
-  const what = failureOf(command, await s.ports.checks.tests({ dir, command, timeLimitMs: s.limits.commandMs }), isKept ? dir : null);
+const hasFiles = async (dir: string, patterns: string[]): Promise<boolean> =>
+  (await readdir(dir, { recursive: true })).some((file) => patterns.some((pattern) => matches(file, pattern)));
+
+/**
+ * `files` holds the patterns of the test files. While none exists, a command that succeeds needs no report: a part can be merged before another one is built.
+ * `isKept` says whether the files stay in the folder, so that a person can repeat a failure there.
+ */
+const runTests = async (s: Shell, i: { dir: string; command: string; files: string[]; where: string; isKept: boolean }): Promise<Problem[]> => {
+  const { dir, command, files, where, isKept } = i;
+  const run = await s.ports.checks.tests({ dir, command, timeLimitMs: s.limits.commandMs });
+  if (run.isWithoutReport === true && !(await hasFiles(dir, files))) return [];
+  const what = failureOf(command, run, isKept ? dir : null);
   return what === null ? [] : [{ where, what }];
 };
 
@@ -283,7 +292,8 @@ const checkMerged = async (s: Shell, dir: string): Promise<{ problems: Problem[]
   const problems: Problem[] = [];
   // One after the other, because two parts may use the same port or file.
   for (const command of commands) {
-    problems.push(...await runTests(s, dir, command, description.parts.filter((p) => p.commands.test === command).map((p) => p.id).join(", "), false));
+    const parts = description.parts.filter((p) => p.commands.test === command);
+    problems.push(...await runTests(s, { dir, command, files: parts.flatMap((p) => p.tests), where: parts.map((p) => p.id).join(", "), isKept: false }));
   }
   const scan = await s.ports.scanner.scan(dir, description.parts);
   return { problems: [...problems, ...compareWithCode(description, scan)], notChecked: scan.notChecked };
@@ -316,7 +326,7 @@ const copyOfMain = async (s: Shell): Promise<Pick<Extract<Fact, { kind: "change-
 const close = async (s: Shell, e: EffectOf<"close-change">): Promise<Fact> => {
   const { workspace } = s.ports;
   const { endToEnd } = (await descriptionOfChange(s)).system;
-  const problems = endToEnd === null ? [] : await runTests(s, await workspace.changeDir(), endToEnd.commands.test, "end to end", true);
+  const problems = endToEnd === null ? [] : await runTests(s, { dir: await workspace.changeDir(), command: endToEnd.commands.test, files: endToEnd.tests, where: "end to end", isKept: true });
   if (problems.length > 0) return { effect: e.id, kind: "close-refused", problems };
   const closed = await workspace.closeChange();
   return "commit" in closed

@@ -92,6 +92,8 @@ export const TestRunSchema = z.strictObject({
   finished: z.boolean(),
   tests: z.array(z.strictObject({ name: z.string(), passed: z.boolean() })),
   output: z.string(),
+  /** The command succeeded, but wrote no report. This is right only when there are no tests yet. */
+  isWithoutReport: z.literal(true).exactOptional(),
 });
 export type TestRun = z.infer<typeof TestRunSchema>;
 

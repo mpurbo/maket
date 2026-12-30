@@ -131,7 +131,11 @@ export const createLocalChecks = (o: { env?: Record<string, string>; now?: () =>
       // A command that fails although no test failed has another problem, such as a file that can't be read.
       // Many test commands write the reason of a failure only to the report.
       const reasons = failuresIn(report).map((f) => `${f.name}\n${f.reason.slice(0, MAX_REASON)}\n`);
-      return { finished: !stopped && report.trim() !== "" && (exitCode === 0 || tests.some((t) => !t.passed)), tests, output: [output, ...reasons].join("\n").trim().slice(-MAX_OUTPUT) };
+      const hasReport = report.trim() !== "";
+      return {
+        finished: !stopped && hasReport && (exitCode === 0 || tests.some((t) => !t.passed)), tests, output: [output, ...reasons].join("\n").trim().slice(-MAX_OUTPUT),
+        ...(!stopped && !hasReport && exitCode === 0 ? { isWithoutReport: true } : {}),
+      };
     },
   };
 };

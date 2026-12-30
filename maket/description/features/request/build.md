@@ -18,10 +18,11 @@ behaviours:
   - { id: 1, part: runner, text: "If a new test passes without the new code, and also on the code from before the request, Maket does not accept the task." }
   - { id: 2, part: runner, text: "If an earlier task of the request has already built a behaviour, its tests must fail on the code from before the request." }
   - { id: 3, part: engine, text: "If a task touches a risk area, Maket merges it only after two other agents have approved it." }
-  - { id: 4, part: engine, text: "If a test fails or a review does not approve, a new agent tries again and gets the reasons." }
+  - { id: 4, part: engine, text: "If a test fails or a review does not approve, a new agent tries again, and gets the reasons of all earlier attempts." }
   - { id: 5, part: engine, text: "After three failed attempts, Maket does not try the task again, and continues with the tasks that do not need it." }
   - { id: 6, part: runner, text: "If the tests of any part fail after a merge, Maket refuses the merge and names the failed test." }
   - { id: 7, part: runner, text: "If the tests of all parts together fail at the end, the main branch stays as it is, and Maket shows you the failed test." }
+  - { id: 8, part: runner, text: "A part that has no tests yet does not stop the merge of a task of another part." }
 ---
 
 One agent works on a task, in a folder of its own. Maket accepts the task only when its tests prove the new behaviour, and then merges it into the branch of the request.
