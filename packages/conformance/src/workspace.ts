@@ -257,6 +257,32 @@ export const workspaceConformance = (make: () => Promise<{ workspace: Workspace;
     assert.deepEqual(await workspace.closeChange(), merged);
   });
 
+  test("workspace: a clean copy has the head of the request, and none of the files that a task left", async () => {
+    const { workspace } = await open();
+    await workspace.commitDescription({ "system.md": "1" }, "Describe");
+    await build(workspace, "a", { "a.txt": "merged\n", ".gitignore": "left.txt\n" });
+    assert.ok("commit" in await workspace.mergeTask("a", accept));
+    await write(await workspace.changeDir(), { "left.txt": "x", "new.txt": "x" });
+    await build(workspace, "b", { "b.txt": "not merged\n" });
+    const { dir } = await workspace.cleanCopy();
+    assert.equal(await readFile(join(dir, "a.txt"), "utf8"), "merged\n");
+    assert.equal(await readFile(join(dir, "maket/description/system.md"), "utf8"), "1");
+    assert.deepEqual(["left.txt", "new.txt", "b.txt"].filter((f) => existsSync(join(dir, f))), []);
+    assert.notEqual(dir, await workspace.changeDir());
+  });
+
+  test("workspace: a second clean copy is clean again, and closing removes it", async () => {
+    const { workspace, repo } = await open();
+    await build(workspace, "a", { "a.txt": "merged\n" });
+    await workspace.mergeTask("a", accept);
+    const first = await workspace.cleanCopy();
+    await write(first.dir, { "a.txt": "changed\n", "node_modules/x/index.js": "x" });
+    const { dir } = await workspace.cleanCopy();
+    assert.deepEqual([await readFile(join(dir, "a.txt"), "utf8"), existsSync(join(dir, "node_modules"))], ["merged\n", false]);
+    assert.ok("commit" in await workspace.closeChange());
+    assert.deepEqual([existsSync(dir), existsSync(join(repo, "a.txt"))], [false, true]);
+  });
+
   test("workspace: a copy of main holds what is in main, and replaces the copy before", async () => {
     const { workspace, repo } = await open();
     const shared = join(repo, "..", "shared");

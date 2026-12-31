@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { basename } from "node:path";
 import { test } from "node:test";
-import type { Command, Effect, Event, GuideResult, StandIn } from "@maket/contracts";
+import type { Checks, Command, Effect, Event, Followed, GuideResult, StandIn } from "@maket/contracts";
 import { WITHOUT_GUIDE } from "@maket/contracts";
 import { GUIDE, parseDescription } from "@maket/description";
 import { notesFiles } from "../../description/src/fixture.ts";
@@ -72,6 +73,58 @@ test("a step without a command is a failed attempt, and the next agent reads why
   const second = m.requests.find((r) => r.id === "guide:2")!;
   assert.match(second.prompt, /## Why earlier attempts failed\n\n- guide, step 2: The step has no command/);
   assert.equal(phase(runner), "closed");
+});
+
+/** The guide fails once in this way, and works the next time. */
+const failsWith = async (failed: Followed, guide: GuideResult = operates): Promise<{ runner: Runner; m: Memory; followed: Parameters<Checks["follow"]>[0][] }> => {
+  const followed: Parameters<Checks["follow"]>[0][] = [];
+  const m = memory({
+    answer: answers({ "guide:1": guide }),
+    ports: ({ ports: { checks } }) => ({ checks: { ...checks, follow: async (i) => (followed.push(i) === 1 ? failed : { ok: true }) } }),
+  });
+  return { m, followed, runner: await run(m) };
+};
+
+test("the commands of the guide run on a clean copy, without the steps for a person", async () => {
+  const { m, followed, runner } = await failsWith({ ok: true });
+  assert.deepEqual(followed.map(({ dir, steps }) => [basename(dir), steps]), [["copy", [
+    { run: "node service/src/main.ts", expect: "listens", stays: true }, { run: "node cli/src/main.ts list", expect: null, stays: false },
+  ]]]);
+  assert.equal(m.calls.filter((c) => c === "cleanCopy").length, 1);
+  assert.deepEqual([phase(runner), guideIn(m)!.checked!.passed], ["closed", true]);
+});
+
+test("each way in which a step fails has its own reason", async () => {
+  const rows: [Extract<Followed, { ok: false }>, string, string][] = [
+    [{ ok: false, index: 0, why: "ended", output: "bye\n" }, "`node service/src/main.ts` ended, but it must keep running. It printed:\nbye", "The command ended, but it must keep running. It printed:\nbye"],
+    [{ ok: false, index: 0, why: "late", output: "" }, "`node service/src/main.ts` was not ready in time. It printed nothing.", "The command was not ready in time. It printed nothing."],
+    [{ ok: false, index: 1, why: "failed", output: "no\n" }, "`node cli/src/main.ts list` ended with an error. It printed:\nno", "The command ended with an error. It printed:\nno"],
+    [{ ok: false, index: 0, why: "other text", output: "Listens\n" }, '`node service/src/main.ts` did not print "listens". It printed:\nListens', "Listens"],
+    [{ ok: false, index: 0, why: "other text", output: " \n" }, '`node service/src/main.ts` did not print "listens". It printed nothing.', "The command printed nothing."],
+  ];
+  for (const [failed, what, saw] of rows) {
+    const { runner, m } = await failsWith(failed);
+    const fact = factOf(runner.events(0), "check-guide:1");
+    assert.ok(fact?.kind === "guide-checked");
+    assert.deepEqual([fact.problems, fact.failed], [[{ where: `guide, step ${failed.index + 1}`, what }], { step: failed.index + 1, saw }]);
+    assert.ok(m.requests.find((r) => r.id === "guide:2")!.prompt.includes(what.split("\n")[0]!));
+    assert.equal(phase(runner), "closed");
+  }
+});
+
+test("a step for a person is not run but counted, so the number of the failed step is that of the page", async () => {
+  const guide: GuideResult = { ...operates, start: [{ text: "Allow it.", run: "sudo true", person: true }, ...operates.start] };
+  const { runner, followed } = await failsWith({ ok: false, index: 1, why: "failed", output: "x" }, guide);
+  assert.deepEqual(followed[0]!.steps.map((s) => s.run), ["node service/src/main.ts", "node cli/src/main.ts list"]);
+  const fact = factOf(runner.events(0), "check-guide:1");
+  assert.deepEqual(fact?.kind === "guide-checked" && fact.failed?.step, 3);
+});
+
+test("only the end of a long output is kept", async () => {
+  const { runner } = await failsWith({ ok: false, index: 1, why: "failed", output: `begin${"x".repeat(3000)}end` });
+  const fact = factOf(runner.events(0), "check-guide:1");
+  assert.ok(fact?.kind === "guide-checked");
+  assert.ok(fact.problems[0]!.what.length < 2200 && fact.problems[0]!.what.endsWith("xend") && !fact.problems[0]!.what.includes("begin"));
 });
 
 test("without a checked guide, the last one is saved with the step that failed", async () => {

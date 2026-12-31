@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -48,6 +49,24 @@ program(join(bin, "caffeinate"), "exit 0");
 export const env = (home: string): NodeJS.ProcessEnv => ({
   ...process.env, PATH: `${bin}${delimiter}${process.env["PATH"]}`, MAKET_HOME: home, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: "1", NOTES_DELAY_MS: "0",
 });
+
+/** A port that nothing uses now. It is below the ports that the system gives to other programs, so that none of them takes it later. */
+const freePort = async (): Promise<number> => {
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
+    const server = createServer();
+    const isFree = await new Promise<boolean>((done) => server.once("error", () => done(false)).listen(port, "127.0.0.1", () => done(true)));
+    if (!isFree) continue;
+    await new Promise((done) => server.close(done));
+    return port;
+  }
+};
+
+/** What `maket serve` sees. The commands of the guide get a port of their own, because several tests run at the same time. */
+const serveEnv = async (home: string): Promise<NodeJS.ProcessEnv> => {
+  const port = await freePort();
+  return { ...env(home), MAKET_CHECK_ENV: JSON.stringify({ NOTES_PORT: String(port), NOTES_URL: `http://127.0.0.1:${port}` }) };
+};
 
 const REPLAY = here("../../../adapters/harness-claude-code/src/replay.ts");
 
@@ -156,20 +175,20 @@ export const commandsIn = (out: string, name: string): string[] =>
 export type Engine = { child: ChildProcess; url: string; token: string; printed(): string; stop(): Promise<void> };
 
 /** Starts `maket serve` with the script of the example, and waits for the address that it prints. */
-export const serve = (repo: string, home: string, option = "--simulated-agent", script = join(EXAMPLE, "script.ts")): Promise<Engine> =>
-  addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0", option, script], { env: env(home), stdio: ["ignore", "pipe", "pipe"] }));
+export const serve = async (repo: string, home: string, option = "--simulated-agent", script = join(EXAMPLE, "script.ts")): Promise<Engine> =>
+  addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0", option, script], { env: await serveEnv(home), stdio: ["ignore", "pipe", "pipe"] }));
 
 /** Starts `maket serve` with the agent of the settings. */
-export const serveAgent = (repo: string, home: string, more: Record<string, string> = {}): Promise<Engine> =>
-  addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0"], { env: { ...env(home), ...more }, stdio: ["ignore", "pipe", "pipe"] }));
+export const serveAgent = async (repo: string, home: string, more: Record<string, string> = {}): Promise<Engine> =>
+  addressOf(spawn(process.execPath, [MAIN, "serve", repo, "--port", "0"], { env: { ...await serveEnv(home), ...more }, stdio: ["ignore", "pipe", "pipe"] }));
 
 /** The variable that the setting `apiKey` needs. No program reads this key. */
 export const API_KEY = { ANTHROPIC_API_KEY: "not-a-key" };
 
 /** Starts the engine with a line that Maket printed. */
-export const serveWith = (home: string, line: string): Promise<Engine> =>
+export const serveWith = async (home: string, line: string): Promise<Engine> =>
   // "exec" gives the process of the engine the id of the shell, so that it can be stopped.
-  addressOf(spawn("sh", ["-c", `exec ${line}`], { env: env(home), stdio: ["ignore", "pipe", "pipe"] }));
+  addressOf(spawn("sh", ["-c", `exec ${line}`], { env: await serveEnv(home), stdio: ["ignore", "pipe", "pipe"] }));
 
 const addressOf = async (child: ChildProcessByStdio<null, Readable, Readable>): Promise<Engine> => {
   let printed = "";

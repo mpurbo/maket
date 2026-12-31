@@ -84,6 +84,8 @@ export interface Workspace {
   closeChange(): Promise<{ commit: string } | { problems: Problem[] }>;
   /** The folder that holds the head of the change. */
   changeDir(): Promise<string>;
+  /** The head of the change in a new folder, without anything that git does not know. The next call removes the folder. */
+  cleanCopy(): Promise<{ dir: string }>;
   /** Copies the files of main to a folder with the name of the project in the folder `shared`. A folder there that Maket did not make is not changed. */
   copyMain(shared: string): Promise<{ folder: string } | { problem: string }>;
 }
@@ -99,9 +101,17 @@ export type TestRun = z.infer<typeof TestRunSchema>;
 
 type CommandInput = { dir: string; command: string; timeLimitMs: number };
 
+/** How the steps of a guide went. `index` counts from 0, and `output` is what the step printed that failed. */
+export type Followed = { ok: true } | { ok: false; index: number; why: "ended" | "failed" | "late" | "other text"; output: string };
+
 export interface Checks {
   run(input: CommandInput): Promise<{ ok: boolean; output: string }>;
   tests(input: CommandInput): Promise<TestRun>;
+  /**
+   * Runs the steps of a guide in this order. A step is good when it ends without an error and prints `expect`.
+   * One that `stays` is good when it has printed `expect` and still runs. It ends after the last step, or when Maket ends.
+   */
+  follow(input: { dir: string; steps: { run: string; expect: string | null; stays: boolean }[]; timeLimitMs: number }): Promise<Followed>;
   /** Ends every command that runs, with its children. No command starts afterwards. */
   stopAll(): Promise<void>;
 }

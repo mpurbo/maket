@@ -342,6 +342,13 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
 
     changeDir: async () => changeDir(await current()),
 
+    cleanCopy: async () => {
+      const c = await current();
+      const dir = join(c.folder, "copy");
+      await addWorktree(c, dir, await headOf(c));
+      return { dir };
+    },
+
     copyMain: (shared) => copyMain(o.repo, shared),
   };
 };

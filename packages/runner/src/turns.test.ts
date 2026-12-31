@@ -21,6 +21,7 @@ test("two checks never run at the same time, also when the first one fails", asy
   const checks = inTurns({
     run: ({ command }) => job(command, { ok: true, output: "" }),
     tests: ({ command }) => job(command, { finished: true, tests: [], output: "" }),
+    follow: ({ steps }) => job(steps[0]!.run, { ok: true }),
     stopAll: async () => {},
   });
   const ends = await Promise.allSettled([checks.tests(input("broken")), checks.run(input("a")), checks.tests(input("b")), checks.run(input("c"))]);
@@ -38,6 +39,7 @@ test("stopping ends the check that runs, and refuses those that wait and every l
       return { ok: false, output: "stopped" };
     },
     tests: async () => assert.fail("This check waited, so it must not run"),
+    follow: async () => assert.fail("This check waited, so it must not run"),
     stopAll: async () => end(),
   };
   const checks = inTurns(slow);
@@ -49,4 +51,27 @@ test("stopping ends the check that runs, and refuses those that wait and every l
   await refused;
   await assert.rejects(checks.run(input("c")), /stopping/);
   assert.deepEqual(started, ["a"]);
+});
+
+test("no test command starts between two steps of a guide", async () => {
+  const order: string[] = [];
+  const note = async <T>(what: string, value: T): Promise<T> => {
+    order.push(what);
+    return value;
+  };
+  const checks = inTurns({
+    run: ({ command }) => note(command, { ok: true, output: "" }),
+    tests: ({ command }) => note(command, { finished: true, tests: [], output: "" }),
+    follow: async ({ steps }) => {
+      for (const { run } of steps) {
+        order.push(run);
+        await pause(5);
+      }
+      return { ok: true };
+    },
+    stopAll: async () => {},
+  });
+  const step = (run: string) => ({ run, expect: null, stays: false });
+  await Promise.all([checks.tests(input("tests of a task")), checks.follow({ dir: "/", steps: [step("one"), step("two")], timeLimitMs: 1000 }), checks.tests(input("tests of a merge"))]);
+  assert.deepEqual(order, ["tests of a task", "one", "two", "tests of a merge"]);
 });

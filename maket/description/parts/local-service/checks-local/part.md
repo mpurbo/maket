@@ -11,4 +11,4 @@ commands:
   test: 'node --test --test-reporter=junit --test-reporter-destination="$MAKET_REPORT" "adapters/checks-local/**/*.test.ts"'
 ---
 
-Runs the test and check commands of a project on this computer, stops them at their time limit, and reads the JUnit report.
+Runs the test and check commands of a project on this computer, stops them at their time limit, and reads the JUnit report. It also follows the steps of a guide, and ends the programs that they start, even when Maket was killed.

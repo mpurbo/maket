@@ -85,7 +85,8 @@ export const serve = async (o: ServeOptions): Promise<void> => {
     const workspace = createGitWorkspace({ repo: o.project, dataDir: data.dir, ...(change === undefined ? {} : { change }) });
     const id = (await createGitProject(o.project).id()) ?? "";
     const notifications = createEventNotifier();
-    // Only for tests.
+    // Only for tests. Several of them follow the same guide at the same time, and each one needs its own port.
+    const checkEnv = JSON.parse(o.env["MAKET_CHECK_ENV"] ?? "{}") as Record<string, string>;
     const afterResetMs = Number(o.env["MAKET_AFTER_RESET_MS"] ?? NaN);
     const runner = createRunner({
       repo: o.project,
@@ -93,7 +94,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       limits: Number.isNaN(afterResetMs) ? {} : { afterResetMs },
       ports: {
         harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness, guide: harness },
-        workspace, store, checks: createLocalChecks({ env: PACKAGE_RULES }), scanner: createTypeScriptScanner(), notifier: notifications,
+        workspace, store, checks: createLocalChecks({ env: { ...PACKAGE_RULES, ...checkEnv } }), scanner: createTypeScriptScanner(), notifier: notifications,
         computer: createComputer({ env: o.env }),
       },
       batteryPercent: async () => {

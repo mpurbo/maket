@@ -10,7 +10,8 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { ConversationViewSchema, CoverageViewSchema, DashboardSchema, EventSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
-import type { Dashboard, Effect, Event, Task } from "@maket/contracts";
+import type { Dashboard, Description, Effect, Event, Task } from "@maket/contracts";
+import { parseDescription } from "@maket/description";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../description/src/fixture.ts";
 import { projectData } from "./config.ts";
@@ -486,6 +487,74 @@ test("Ctrl+C ends a check that would run for minutes, and the next start repeats
   await once(second.child, "exit");
   assert.deepEqual([second.child.exitCode, existsSync((await projectData(repo, env(home))).addressFile)], [0, false]);
   assert.deepEqual(await running(), []);
+});
+
+/** The guide that Maket saved in the main branch. */
+const guideOnMain = (repo: string) => {
+  const { value } = parseDescription({ ...notesFiles, "guide/guide.md": git(repo, "show", "main:maket/description/guide/guide.md") }) as { value: Description };
+  assert.ok(value.guide !== undefined);
+  return value.guide;
+};
+
+test("the example has a checked guide in main", async () => {
+  const { repo } = await completeProject();
+  const guide = guideOnMain(repo);
+  assert.deepEqual([guide.checked?.passed, guide.warning, guide.temporary.map((t) => t.title)], [true, false, ["Notes are stored in memory"]]);
+  assert.equal(git(repo, "log", "-1", "--format=%s", "main"), "Guide: how to operate Notes");
+});
+
+/** The script of the example, with one guide for each attempt. `change` is code that gets the good guide as \`g\`, and gives the list of guides. */
+const scriptWithGuides = (change: string): string => {
+  const file = join(folder("script"), "script.ts");
+  writeFileSync(file, `
+    import { script as steps } from ${JSON.stringify(pathToFileURL(join(EXAMPLE, "script.ts")).href)};
+    const guides = (g) => ${change};
+    export const script = steps.flatMap((s) => (s.role === "guide" ? guides(s.result).map((result, i) => ({ ...s, attempt: i + 1, result })) : [s]));
+  `);
+  return file;
+};
+
+test("a guide that fails twice is corrected", async () => {
+  const { repo, home } = emptyProject();
+  const { log } = await projectData(repo, env(home));
+  const engine = await serve(repo, home, "--simulated-agent", scriptWithGuides(`[
+    { ...g, start: [{ ...g.start[0], run: "node service/main.ts" }] },
+    { ...g, test: [g.test[0], { ...g.test[1], expect: "1: Buy milk" }] },
+    g,
+  ]`));
+  engines.push(engine);
+  await sendRequest(engine);
+  await decideAll(engine, await until(() => dashboardOf(engine), (d) => d.decision !== null, "a decision"));
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
+  const checks = readLog(log).flatMap((e) => (e.data.kind === "guide-checked" ? [e.data] : []));
+  assert.deepEqual(checks.map((c) => c.failed?.step ?? null), [1, 3, null]);
+  assert.match(checks[0]!.problems[0]!.what, /^`node service\/main\.ts` ended, but it must keep running\. It printed:\n[^]*Cannot find module/);
+  assert.match(checks[1]!.problems[0]!.what, /^`node cli\/src\/main\.ts list` did not print "1: Buy milk"\. It printed:\n1 Buy milk/);
+  assert.equal(guideOnMain(repo).checked?.passed, true);
+});
+
+test("the engine is killed during the check of the guide: its service ends, and the request is completed", async () => {
+  const { repo, home } = emptyProject();
+  const mark = join(folder("mark"), "port.txt");
+  // Only the first check waits here.
+  const script = scriptWithGuides(`[{ ...g, test: [{ text: "Wait.", run: ${JSON.stringify(`test -e ${mark} || { echo "$NOTES_PORT" > ${mark}; sleep 60; }`)} }, ...g.test] }]`);
+  const first = await serve(repo, home, "--simulated-agent", script);
+  engines.push(first);
+  await sendRequest(first);
+  await decideAll(first, await until(() => dashboardOf(first), (d) => d.decision !== null, "a decision"));
+  await until(async () => existsSync(mark) && readFileSync(mark, "utf8") !== "", (isThere) => isThere, "the check of the guide");
+  const address = `http://127.0.0.1:${readFileSync(mark, "utf8").trim()}/notes`;
+  assert.equal((await fetch(address)).status, 200);
+  first.child.kill("SIGKILL");
+  await once(first.child, "exit");
+  await until(() => fetch(address).then(() => false, () => true), (isGone) => isGone, "the end of the service", 5);
+
+  const second = await serve(repo, home, "--simulated-agent", script);
+  engines.push(second);
+  const end = await until(() => dashboardOf(second), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
+  assert.equal(guideOnMain(repo).checked?.passed, true);
 });
 
 test("git status in the project shows nothing of Maket while a request runs", async () => {

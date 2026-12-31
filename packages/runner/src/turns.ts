@@ -18,6 +18,8 @@ export const inTurns = (checks: Checks): Checks => {
   return {
     run: (input) => inTurn(() => checks.run(input)),
     tests: (input) => inTurn(() => checks.tests(input)),
+    // All steps in one turn, because the next step needs what the last one started.
+    follow: (input) => inTurn(() => checks.follow(input)),
     stopAll: () => {
       isStopped = true;
       return checks.stopAll();

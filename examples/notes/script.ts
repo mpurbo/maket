@@ -135,7 +135,7 @@ const cliWithMistake = { ...cli, "cli/src/notes.ts": cli["cli/src/notes.ts"].rep
 
 const operates: GuideResult = {
   title: "Operate Notes", intro: "How to start the notes service, use it and stop it. You need Node 22.18 or later.",
-  start: [{ text: "Start the notes service.", run: "node service/src/main.ts", expect: "The notes service listens on http://127.0.0.1:4318", stays: true }],
+  start: [{ text: "Start the notes service.", run: "node service/src/main.ts", expect: "The notes service listens on http://127.0.0.1", stays: true }],
   test: [
     { text: "Save a note. The tool prints its id.", run: `node cli/src/main.ts add "Buy milk"`, expect: "1" },
     { text: "List all notes.", run: "node cli/src/main.ts list", expect: "1 Buy milk" },

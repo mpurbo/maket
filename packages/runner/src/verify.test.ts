@@ -30,6 +30,7 @@ const verify = (runs: Partial<Runs> = {}, o: Partial<Pick<VerifyInput, "task" | 
       assert.ok(prepared !== undefined, `No run is prepared for ${dir}`);
       return prepared;
     },
+    follow: async () => ({ ok: true }),
     stopAll: async () => {},
   };
   return verifyTask({
@@ -168,7 +169,7 @@ test("the command that repeats a failure runs in a shell and fails in the same w
     const { status, stdout } = spawnSync("sh", ["-c", line.replace("To repeat it: ", "")], { cwd: tmpdir(), encoding: "utf8" });
     return [status, stdout];
   };
-  const checks: Checks = { run: async () => ({ ok: false, output: "It's broken" }), tests: async () => run({ "old": false }), stopAll: async () => {} };
+  const checks: Checks = { run: async () => ({ ok: false, output: "It's broken" }), tests: async () => run({ "old": false }), follow: async () => ({ ok: true }), stopAll: async () => {} };
   const report = await verifyTask({ task, target: { ...target, commands: { test: command, check: command } }, changed: [], headDir: dir, baseDir: dir, baseWithTestsDir: dir, earlierBase: null, checks, timeLimitMs: 1000 });
   const failures = report.problems.map((p) => p.what).filter((w) => /^(The check command failed|These tests fail)/.test(w));
   assert.deepEqual(failures.map(repeated), [[3, "It's brokento maket-report.xml\n"], [3, "It's brokento maket-report.xml\n"]]);

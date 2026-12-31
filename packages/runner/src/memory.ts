@@ -127,6 +127,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
       notifier: { notify: async (text) => void notifications.push(text) },
       checks: {
         stopAll: async () => {},
+        follow: async () => ({ ok: true }),
         run: async () => ({ ok: true, output: "" }),
         // The folder of a task has its name. Its behaviours work there, fail on the base with its tests, and are not tested on the base.
         tests: async ({ dir }) => {
@@ -159,6 +160,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
           return called("closeChange", { commit: "main-1" });
         },
         changeDir: async () => m.changeDir,
+        cleanCopy: async () => called("cleanCopy", { dir: folder("copy") }),
         copyMain: async (shared) => called(`copyMain ${shared}`, { folder: `${shared}/notes` }),
       },
     },

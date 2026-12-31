@@ -4,14 +4,14 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
-import { checkCoverage, checkGuide, compareWithCode, coverageText, GUIDE, guideText, pageChanges, parseDescription, structuralChanges } from "@maket/description";
+import { checkCoverage, compareWithCode, coverageText, GUIDE, guideText, pageChanges, parseDescription, structuralChanges } from "@maket/description";
 import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, ProposedDecision, Readiness, ReadResult, Role, Scanner, SessionRequest, ShapeResult, StandIn, StructuralChange, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { questionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
 import { answerPrompt } from "./answer.ts";
 import type { Awake } from "./awake.ts";
-import { guidePrompt } from "./guide.ts";
+import { checkOnCopy, guidePrompt } from "./guide.ts";
 import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
 import { fromElsewhere, newPackages } from "./packages.ts";
 import { checkProposal, isEmpty, newBehaviours, withProposal } from "./pages.ts";
@@ -347,13 +347,6 @@ const merge = async (s: Shell, e: { id: string; task: string }): Promise<Fact> =
 
 // The guide
 
-/** Follows the guide of an agent. The number of the step that failed stands at the end of the place of its problem. */
-const guideChecked = async (e: EffectOf<"check-guide">): Promise<Fact> => {
-  const problems = checkGuide(e.result);
-  const [step, saw] = [/step (\d+)$/.exec(problems[0]?.where ?? "")?.[1], problems[0]?.what];
-  return { effect: e.id, kind: "guide-checked", problems, ...(step === undefined || saw === undefined ? {} : { failed: { step: Number(step), saw } }) };
-};
-
 const commitGuide = async (s: Shell, e: EffectOf<"commit-guide">): Promise<Fact> => {
   const { workspace } = s.ports;
   const files = await workspace.description("change");
@@ -450,7 +443,7 @@ const carry = async (s: Shell, e: Effect): Promise<Fact> => {
       return { effect: e.id, kind: "task-prepared" };
     case "verify-task": return verify(s, e);
     case "merge-task": return merge(s, { id: e.id, task: e.task });
-    case "check-guide": return guideChecked(e);
+    case "check-guide": return { effect: e.id, kind: "guide-checked", ...(await checkOnCopy(s, e.result)) };
     case "commit-guide": return commitGuide(s, e);
     case "close-change": return close(s, e);
     case "wait-for-harness": return waitUntilReady(s, e);
