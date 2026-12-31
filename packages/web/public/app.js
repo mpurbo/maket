@@ -1,4 +1,5 @@
 // The Build Dashboard. It draws what the local API gives: the dashboard, or one page of the description.
+import { agentsNodes, writeTimes } from "./agents.js";
 import { coverageGroupNodes, coverageNodes } from "./coverage.js";
 import { changesBody, feedbackBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
 import { markNode, structure as structureNode } from "./diagrams.js";
@@ -30,7 +31,9 @@ const draw = (id, data, make) => {
 
   for (const details of section.querySelectorAll("details")) details.open = open.includes(details.id);
   section.querySelectorAll(".scroll").forEach((scroll, i) => { scroll.scrollLeft = scrolled[i] ?? 0; });
-  const again = focused?.id ? byId(focused.id) : null;
+  // The line that opens a text has no id, but the text has one.
+  const opened = focused?.tagName === "SUMMARY" ? byId(focused.parentElement.id)?.querySelector("summary") ?? null : null;
+  const again = focused?.id ? byId(focused.id) : opened;
   again?.focus({ preventScroll: true });
   if (again !== null && cursor !== null) again.setSelectionRange(...cursor);
 };
@@ -45,14 +48,30 @@ const stepNodes = (request, isWaiting) => h("ol", { class: "steps" }, request.st
   state === "failed" ? h("span", { class: "small" }, "A task failed") : null,
 )));
 
-const taskNodes = ({ complete, all, current }) => [
+const taskNodes = ({ complete, all }) => [
   h("div", { class: "bar" }, h("span", { style: { width: `${all === 0 ? 0 : (complete / all) * 100}%` } })),
   h("p", {}, `${complete} of ${all} tasks complete`),
-  current.length === 0 ? null : h("ul", { class: "tasks" }, current.map((t) => h("li", {},
-    `In progress: “${t.title}”, attempt ${t.attempt} of ${t.attempts}`,
-    t.reasons.length === 0 ? null : onDemand(`why:${t.title}`, "Show why the last attempt failed", output(t.reasons)),
-  ))),
 ];
+
+/** The tasks that have begun. They stand here while nothing runs, for example during a wait. */
+const currentNodes = (current) => h("ul", { class: "tasks" }, current.map((t) => h("li", {},
+  `In progress: “${t.title}”, attempt ${t.attempt} of ${t.attempts}`,
+  t.reasons.length === 0 ? null : onDemand(`why:${t.title}`, "Show why the last attempt failed", output(t.reasons)))));
+
+/** What the agents do now. The request holds it, but it is drawn alone, because it changes much more often. */
+const agentsNode = h("section", { "id": "agents", "aria-label": "What the agents do now" });
+let agents = { rows: [], limitMinutes: 0 };
+let current = [];
+const drawAgents = () => {
+  if (!agentsNode.isConnected) return;
+  draw("agents", agents.rows.length === 0 && current.length === 0 ? null : { agents, current: agents.rows.length === 0 ? current : [] },
+    () => (agents.rows.length === 0 ? currentNodes(current) : agentsNodes(agents, Date.now())));
+};
+const drawTimes = () => {
+  const list = agentsNode.querySelector(".live");
+  if (list !== null) writeTimes(list, agents, Date.now());
+};
+
 
 const decidedNodes = (decided) => h("div", { class: "sent" },
   h("p", { class: "quiet" }, "What you decided:"),
@@ -82,6 +101,7 @@ const requestNodes = ({ request, wait, isWaiting, command: line }) => {
     h("div", { class: `moment ${lookOf(request, isWaiting)}` }, h("p", { class: "now-line", role: "status" }, request.now), h("p", { class: "now-more" }, request.action)),
     wait === null ? null : h("p", { class: "notice wait" }, wait),
     request.tasks === null ? null : taskNodes(request.tasks),
+    agentsNode,
     request.time === null ? null : h("p", { class: "quiet" }, timeText(request.time)),
     request.cost === null ? null : h("p", { class: "quiet" }, costText(request.cost)),
     request.problems.length === 0 ? null : h("div", {}, h("p", { class: "quiet" }, "Problems of the last attempt:"), output(request.problems)),
@@ -339,6 +359,9 @@ const render = (d) => {
   // The text depends on the time of now, so it is part of what is compared.
   const wait = request === null || request.wait === null ? null : waitText(request.wait);
   draw("request", { request, wait, isWaiting: decision !== null || isStuck, command: commands.request }, requestNodes);
+  agents = d.agents;
+  current = request?.tasks?.current ?? [];
+  drawAgents();
   if (isStuck) draw("action", { retries, raise, request: about, deleteRunData: commands.deleteRunData }, retryNodes);
   else draw("action", decision === null ? null : { decision, structure: approves ? structure : null, request: about }, decisionNodes);
   draw("failed", d.failed.length === 0 ? null : { failed: d.failed, deleteRunData: commands.deleteRunData }, failedNodes);
@@ -412,23 +435,38 @@ const load = async () => {
   renderView(data);
 };
 
-let loading = null;
-let isOutdated = false;
-/** Loads the dashboard. A call during a load leads to one more load, so that the newest state is always shown last. */
-const refresh = () => {
-  isOutdated = true;
-  loading ??= (async () => {
-    try {
-      while (isOutdated) {
-        isOutdated = false;
-        await load();
+/** Makes a function that does `job`. A call during the job leads to one more, so that the newest state is always shown last. */
+const oneAtATime = (job) => {
+  let running = null;
+  let isOutdated = false;
+  return () => {
+    isOutdated = true;
+    running ??= (async () => {
+      try {
+        while (isOutdated) {
+          isOutdated = false;
+          await job();
+        }
+      } finally {
+        running = null;
       }
-    } finally {
-      loading = null;
-    }
-  })();
-  return loading;
+    })();
+    return running;
+  };
 };
+
+/** Loads what the open view shows. */
+const refresh = oneAtATime(load);
+
+/** Loads only what the agents do now. When this fails, the next load of the whole dashboard says why. */
+const refreshAgents = oneAtATime(async () => {
+  if (route.view !== "dashboard") return;
+  const response = await fetch("/api/agents").catch(() => null);
+  const view = response?.ok ? await response.json().catch(() => null) : null;
+  if (view === null) return;
+  agents = view;
+  drawAgents();
+});
 
 /** Shows the view of the address. The Build Dashboard stays in the document, so that nothing that was typed or opened is lost. */
 const openView = () => {
@@ -481,6 +519,7 @@ const listen = () => {
   const stream = new EventSource("/api/stream");
   stream.addEventListener("open", refreshSoon);
   stream.addEventListener("changed", refreshSoon);
+  stream.addEventListener("agents", () => void refreshAgents());
   stream.addEventListener("notify", (event) => {
     if (canNotify() && Notification.permission === "granted") new Notification("Maket", { body: JSON.parse(event.data) });
   });
@@ -505,3 +544,5 @@ void refresh();
 listen();
 // The times and the end of the sign-in change without an event.
 setInterval(refreshSoon, 60_000);
+// How long ago an agent reported something.
+setInterval(drawTimes, 5000);

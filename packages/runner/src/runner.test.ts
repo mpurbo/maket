@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { itemsBeforeRun, standInItem } from "@maket/attention";
-import type { Command, Covered, Event, EventData, Fact, Harness, SessionEvent, ShapeResult } from "@maket/contracts";
+import type { Command, Covered, Event, EventData, Fact, Harness, LiveWork, SessionEvent, ShapeResult } from "@maket/contracts";
 import { parseDescription } from "@maket/description";
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
@@ -974,6 +974,70 @@ test("a task gets the temporary solutions in use, and the ones that it replaces 
   assert.ok(!promptOf("build:service-notes:1").includes("## Temporary solutions in use"));
   assert.match(promptOf("build:service-notes:1"), /title and an effect/);
   assert.deepEqual([runner.snapshot().standIns, runner.snapshot().items.filter((i) => i.kind === "stand-in")], [[], []]);
+});
+
+// What each agent does now
+
+const REPORT = "Runs a very special command";
+/** The same harness, but each start of a session reports something. */
+const reporting = (h: Harness): Harness => {
+  const say = async function* (events: AsyncIterable<SessionEvent>): AsyncIterable<SessionEvent> {
+    for await (const e of events) {
+      yield e;
+      if (e.kind === "started") yield { kind: "activity", summary: REPORT };
+    }
+  };
+  return { ...h, run: (r) => say(h.run(r)), resume: (r, id, message) => say(h.resume(r, id, message)) };
+};
+const allReport = ({ ports }: Memory): Pick<Memory["ports"], "harness"> => {
+  const harness = reporting(ports.harness.build);
+  return { harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness } };
+};
+
+test("nothing of the live view is in the log, or in a file", async () => {
+  const m = memory({ ports: allReport });
+  const seen: string[] = [];
+  const runner = runnerFor(m);
+  runner.onLive(() => seen.push(...runner.live().flatMap((w) => w.reports.map((r) => r.text))));
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+  assert.ok(seen.includes(REPORT));
+  assert.ok(m.log.length > 0 && !JSON.stringify(m.log).includes(REPORT));
+  const files = readdirSync(m.repo, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => readFileSync(join(f.parentPath, f.name), "utf8"));
+  assert.ok(files.length > 0 && files.every((text) => !text.includes(REPORT)));
+});
+
+test("the live view holds what runs now, also when a session continues, and nothing when all has ended", async () => {
+  const m = memory({
+    ports: allReport,
+    answer: (r, message) => (r.id === "build:cli-notes:1" ? { kind: "ended", outcome: "interrupted", reason: "Lost the network", cause: "network" }
+      // The first result of the plan has the wrong form, so the session is continued once.
+      : r.role === "plan" && message === null ? { result: {} } : answers()(r, message)),
+  });
+  const seen: LiveWork[] = [];
+  const runner = runnerFor(m);
+  runner.onLive(() => { throw new Error("A broken subscriber"); });
+  const leave = runner.onLive(() => seen.push(...runner.live()));
+  await runner.start();
+  await runner.send(request);
+  await runner.idle();
+  await runner.send(answer("approval:structure", "approve"));
+  await runner.idle();
+  assert.equal(phase(runner), "closed");
+  const most = (id: string): number => Math.max(...seen.filter((w) => w.effect.id === id).map((w) => w.reports.length));
+  assert.deepEqual([most("build:cli-notes:1"), most("build:cli-notes:1:r1"), most("plan:1"), most("merge:cli-notes:1")], [1, 1, 2, 0]);
+  assert.ok(seen.every((w) => !Number.isNaN(Date.parse(w.since))));
+  assert.deepEqual(runner.live(), []);
+
+  const before = seen.length;
+  leave();
+  await runner.send({ ...request, change: "c2" });
+  await runner.idle();
+  assert.equal(seen.length, before);
 });
 
 // The description

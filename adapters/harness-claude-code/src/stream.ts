@@ -1,8 +1,10 @@
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Cause, SessionEvent } from "@maket/contracts";
 
-/** What is known from the lines so far. `messages` holds the new tokens of each message, for a session that ends without a result. */
-export type Reading = { messages: Record<string, number>; limitedUntil: string | null; isLimited: boolean; lastError: string | null };
-export const begin: Reading = { messages: {}, limitedUntil: null, isLimited: false, lastError: null };
+/** What is known from the lines so far. `cwd` is the working folder of the session. `messages` holds the new tokens of each message, for a session that ends without a result. */
+export type Reading = { cwd: string; messages: Record<string, number>; limitedUntil: string | null; isLimited: boolean; lastError: string | null };
+export const begin = (cwd: string): Reading => ({ cwd, messages: {}, limitedUntil: null, isLimited: false, lastError: null });
 
 type Data = Record<string, unknown>;
 
@@ -23,6 +25,7 @@ const parse = (line: string): Data | null => {
 
 /** How much is kept of a refused action, and of the error output of a program. */
 const MAX_ACTION = 200;
+const MAX_REPORT = 200;
 const MAX_REASON = 2000;
 
 /** Errors that only a person can solve, and errors that end by themselves. */
@@ -101,6 +104,42 @@ const resultEvents = (r: Reading, result: Data): SessionEvent[] => {
   return [...used, isFinished ? { kind: "ended", outcome: "finished", result: result["structured_output"] ?? null } : errorEnd(r, result)];
 };
 
+/** The path without symbolic links. The last parts of a path that does not exist yet stay as they are. */
+const realPath = (path: string): string => {
+  try {
+    return realpathSync(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realPath(parent), basename(path));
+  }
+};
+
+/** A path below the working folder as a relative one, and another path as it is. The working folder itself gives an empty text. */
+const shownPath = (path: string, cwd: string): string => {
+  const below = (from: string, to: string): string | null => {
+    const way = relative(from, to);
+    return way === ".." || way.startsWith(`..${sep}`) || isAbsolute(way) ? null : way;
+  };
+  const full = resolve(cwd, path);
+  return below(cwd, full) ?? below(realPath(cwd), realPath(full)) ?? path;
+};
+
+/** What the agent does with a tool, in one line. */
+const reportOf = (cwd: string, tool: Data): SessionEvent[] => {
+  const name = textIn(tool["name"]);
+  if (name === null) return [];
+  const input = dataIn(tool["input"]);
+  const [file, command, pattern, path] = [input["file_path"], input["command"], input["pattern"], input["path"]].map(textIn);
+  const about = (): string => {
+    if (name === "Read" && file) return `Reads ${shownPath(file, cwd)}`;
+    if ((name === "Write" || name === "Edit") && file) return `Changes ${shownPath(file, cwd)}`;
+    if (name === "Bash" && command) return `Runs ${command}`;
+    if ((name === "Grep" || name === "Glob") && pattern) return `Searches for ${pattern} in ${(path ? shownPath(path, cwd) : "") || "the project"}`;
+    return name === "StructuredOutput" ? "Writes its result" : `Uses ${name}`;
+  };
+  return [{ kind: "activity", summary: about().replace(/\s*[\r\n]+\s*/g, " ").trim().slice(0, MAX_REPORT) }];
+};
+
 type Read = { reading: Reading; events: SessionEvent[]; isOver: boolean };
 
 const limitReached = (r: Reading, until: string | null): Read => ({
@@ -115,9 +154,12 @@ export const readLine = (r: Reading, line: string): Read => {
   const known = (reading: Reading): Read => ({ reading, events: [], isOver: false });
   switch (data?.["type"]) {
     case "assistant": {
-      const { id, usage } = dataIn(data["message"]);
+      const { id, usage, content } = dataIn(data["message"]);
       const lastError = textIn(data["error"]);
-      return known({ ...r, lastError, messages: typeof id === "string" ? { ...r.messages, [id]: newTokens(dataIn(usage)) } : r.messages });
+      return {
+        ...known({ ...r, lastError, messages: typeof id === "string" ? { ...r.messages, [id]: newTokens(dataIn(usage)) } : r.messages }),
+        events: listIn(content).map(dataIn).filter((c) => c["type"] === "tool_use").flatMap((c) => reportOf(r.cwd, c)),
+      };
     }
     case "rate_limit_event": {
       const info = dataIn(data["rate_limit_info"]);

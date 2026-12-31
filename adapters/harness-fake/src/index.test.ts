@@ -26,6 +26,7 @@ const play = async (events: AsyncIterable<SessionEvent>): Promise<SessionEvent[]
 
 harnessConformance("fake", async (scenario): Promise<{ harness: Harness; request: SessionRequest }> => {
   switch (scenario) {
+    case "uses a tool":
     case "finishes": return { harness: createFakeHarness([step]), request: request() };
     case "fails": return { harness: createFakeHarness([{ ...step, outcome: "failed", reason: "The model gave up." }]), request: request() };
     case "is slow": return { harness: createFakeHarness([{ ...step, delayMs: 60_000 }]), request: request() };
@@ -117,4 +118,13 @@ test("a missing step for a proposal is named with the word that the owner knows"
   assert.ok(end?.kind === "ended");
   assert.match(end.reason!, /proposal, attempt 1/);
   assert.doesNotMatch(end.reason!, /shape/);
+});
+
+test("a step reports what the agent does during its wait, and then each file", async () => {
+  const seen: [string, number][] = [];
+  const began = Date.now();
+  const harness = createFakeHarness([{ ...step, reports: ["Reads a.ts", "Runs npm test"], delayMs: 200, files: { "a.ts": "1", "b.ts": "2" } }]);
+  for await (const e of harness.run(request())) if (e.kind === "activity") seen.push([e.summary, Date.now() - began]);
+  assert.deepEqual(seen.map(([text]) => text), ["Reads a.ts", "Runs npm test", "Changes a.ts", "Changes b.ts"]);
+  assert.ok(seen[0]![1] < 90 && seen[1]![1] >= 90 && seen[2]![1] >= 190, JSON.stringify(seen));
 });

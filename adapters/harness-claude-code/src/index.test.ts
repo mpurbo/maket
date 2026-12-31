@@ -30,7 +30,7 @@ const eventsOf = async (events: AsyncIterable<SessionEvent>): Promise<SessionEve
 };
 
 harnessConformance("claude-code", async (scenario) => {
-  const recorded = { "finishes": "finished", "fails": "failed", "is slow": "slow", "cannot write": "writes" }[scenario];
+  const recorded = { "finishes": "finished", "fails": "failed", "is slow": "slow", "cannot write": "writes", "uses a tool": "activity" }[scenario];
   return { harness: harnessWith([REPLAY, recorded]), request: request({ canWrite: scenario !== "cannot write" }) };
 });
 
@@ -46,7 +46,7 @@ test("the output of a program becomes the events of a session, and the program h
     let hasEnded = false;
     void program.ended.then(() => { hasEnded = true; });
     const events: SessionEvent[] = [];
-    for await (const e of play(program, { kind: "started", session: "s-1" }, () => false)) {
+    for await (const e of play(program, { kind: "started", session: "s-1" }, () => false, root)) {
       events.push(e);
       if (e.kind === "ended") assert.ok(hasEnded, name);
     }

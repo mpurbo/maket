@@ -50,11 +50,38 @@ export const waitText = ({ text, until }: NonNullable<Request["wait"]>, now = ne
 export const signInText = (signIn: Dashboard["signIn"]): string | null => (signIn === null || !signIn.isSoon ? null
   : `The sign-in of the agent ends on ${new Date(signIn.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Sign in again in the account where Maket runs.`);
 
+/** How long ago a report came. */
+export const agoText = (ms: number): string => {
+  if (ms < 5000) return "just now";
+  return ms < 60_000 ? `${Math.floor(ms / 1000)} seconds ago` : `${count(Math.floor(ms / 60_000), "minute")} ago`;
+};
+
+/** What stands at an agent that has reported nothing for 5 minutes, or null. */
+export const silentText = (ms: number, limitMinutes: number): string | null => (ms < 5 * 60_000 ? null
+  : `No report for ${count(Math.floor(ms / 60_000), "minute")}. Maket stops an agent after ${count(limitMinutes, "minute")}.`);
+
+/** What each agent does now, with its last report only. */
+const agentLines = ({ rows, limitMinutes }: Dashboard["agents"], now: number): string[] => (rows.length === 0 ? [] : [
+  `${withCount(rows.some((r) => r.isAgent) ? "What the agents do now" : "What Maket does now", rows.length)}:`,
+  ...rows.flatMap(({ title, detail, isAgent, since, reports, reasons }) => {
+    const worked = duration(now - Date.parse(since));
+    const last = reports.at(-1);
+    const quietMs = now - Date.parse(last?.at ?? since);
+    const silent = isAgent ? silentText(quietMs, limitMinutes) : null;
+    return [
+      `- ${title}: ${detail === null ? "Working" : `${detail}, working`} for ${worked}`,
+      ...(last === undefined ? [] : [`  ${last.text} (${agoText(quietMs)})`]),
+      ...(silent !== null ? [`  ${silent}`] : isAgent && last === undefined ? ["  No report yet"] : []),
+      ...(reasons.length === 0 ? [] : ["  Why the last attempt failed:", ...reasons.map((r) => indent(r, "    "))]),
+    ];
+  }),
+]);
+
 const STATES: Record<Request["steps"][number]["state"], string> = {
   "done": "done", "current": "now", "next": "", "not needed": "not needed", "stopped": "stopped", "failed": "a task failed",
 };
 
-const requestLines = ({ request, commands }: Dashboard, address: Address): string[] => {
+const requestLines = ({ request, agents, commands }: Dashboard, address: Address, now: number): string[] => {
   if (request === null) return ["Request", "  No request yet. Write your request in a file. Then run:", indent(commands.request)];
   const isOver = request.steps.at(-1)?.state === "done" || request.steps.some((s) => s.state === "stopped");
   const { tasks } = request;
@@ -64,7 +91,9 @@ const requestLines = ({ request, commands }: Dashboard, address: Address): strin
     `  ${request.now}`,
     ...(request.wait === null ? [] : [indent(waitText(request.wait))]),
     ...(tasks === null ? [] : [`  ${tasks.complete} of ${tasks.all} tasks complete`]),
-    ...(tasks?.current ?? []).flatMap((t) => [
+    ...agentLines(agents, now).map((line) => indent(line)),
+    // The tasks that have begun stand here while nothing runs, for example during a wait.
+    ...(agents.rows.length > 0 ? [] : tasks?.current ?? []).flatMap((t) => [
       `  - ${t.title}, attempt ${t.attempt} of ${t.attempts}`,
       ...(t.reasons.length === 0 ? [] : ["    Why the last attempt failed:", ...t.reasons.map((r) => indent(r, "      "))]),
     ]),
@@ -277,11 +306,11 @@ const temporaryLines = ({ temporary }: Dashboard): string[] => [
 ];
 
 /** What the Build Dashboard shows, in the same order, as text for a terminal. A section without content is left out. */
-export const dashboardText = (d: Dashboard, command: Command, address: Address): string => {
+export const dashboardText = (d: Dashboard, command: Command, address: Address, now = new Date()): string => {
   const sections: string[][] = [
     [d.purpose === "" ? d.title : `${d.title}: ${d.purpose}`, ...(d.simulated === null ? [] : [d.simulated]), ...(d.notice === null ? [] : [d.notice]), ...[signInText(d.signIn)].filter((t) => t !== null)],
     d.problems.length === 0 ? [] : ["The description has problems:", ...d.problems.map((p) => indent(p))],
-    requestLines(d, address),
+    requestLines(d, address, now.getTime()),
     d.decision === null ? [] : decisionLines(d, d.decision, command, address),
     d.retries.length === 0 && d.raise === null ? [] : retryLines(d, command),
     d.failed.length === 0 ? [] : failedLines(d),

@@ -1,0 +1,52 @@
+{
+  "rows": [
+    {
+      "id": "build:cli-notes:2",
+      "title": "Builds “Add and list notes from the terminal”",
+      "detail": "Attempt 2 of 3",
+      "isAgent": true,
+      "since": "2026-12-24T10:20:00.000Z",
+      "reports": [
+        {
+          "at": "2026-12-24T10:20:09.000Z",
+          "text": "Reads cli/src/notes.ts"
+        },
+        {
+          "at": "2026-12-24T10:20:31.000Z",
+          "text": "Changes cli/src/notes.ts"
+        },
+        {
+          "at": "2026-12-24T10:20:40.000Z",
+          "text": "Runs node --test cli/test/notes.test.ts"
+        }
+      ],
+      "reasons": [
+        "cli: These tests fail: [notes.list/2] notes list prints one note per line"
+      ]
+    },
+    {
+      "id": "review:service-notes:1:1",
+      "title": "Reviews “Save and list notes in the service”",
+      "detail": "Review 1 of 2",
+      "isAgent": true,
+      "since": "2026-12-24T10:20:12.000Z",
+      "reports": [
+        {
+          "at": "2026-12-24T10:20:20.000Z",
+          "text": "Reads service/src/store.ts"
+        }
+      ],
+      "reasons": []
+    },
+    {
+      "id": "verify:e2e-notes:1",
+      "title": "Maket checks “Test the tool and the service together”",
+      "detail": null,
+      "isAgent": false,
+      "since": "2026-12-24T10:20:38.000Z",
+      "reports": [],
+      "reasons": []
+    }
+  ],
+  "limitMinutes": 45
+}

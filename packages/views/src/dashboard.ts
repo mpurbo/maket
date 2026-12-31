@@ -1,5 +1,6 @@
 import { commandLine } from "@maket/contracts";
-import type { Dashboard, Description, Item, Problem, Snapshot } from "@maket/contracts";
+import type { Dashboard, Description, Item, LiveWork, Problem, Snapshot } from "@maket/contracts";
+import { agentsView } from "./agents.ts";
 import { decisionView } from "./decision.ts";
 import { decidedAlone, subject } from "./origins.ts";
 import { contractRow, featureRows } from "./refs.ts";
@@ -16,6 +17,9 @@ export type DashboardInput = Around & {
   /** The behaviours that the open request must build. */
   required: string[];
   snapshot: Snapshot;
+  /** What runs now, and how long an agent may work. */
+  live: LiveWork[];
+  sessionMs: number;
   /** The pages of a proposal that are too long. */
   warnings: Problem[];
   /** Why the description can't be read, or an empty list. */
@@ -102,6 +106,7 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     notice: snapshot.change === null ? i.notice : null,
     signIn: signInOf(i),
     request: requestView(snapshot, i),
+    agents: agentsView(snapshot, i.live, i.sessionMs),
     decision: decisionView(i),
     retries: openRetries(snapshot).map((item) => retryOf(snapshot, item)),
     raise: raiseOf(snapshot),

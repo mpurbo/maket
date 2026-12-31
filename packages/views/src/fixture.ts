@@ -147,7 +147,7 @@ export const titleOfPart = (id: string): string => ({ web: "Build Dashboard", se
 
 /** What the views get. Without other values, it is the small description, and nothing has happened. */
 export const inputOf = (o: Partial<DashboardInput> = {}): DashboardInput => ({
-  main: notes, shown: notes, required: [], snapshot: snapshot(), warnings: [], problems: [], isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/my notes",
+  main: notes, shown: notes, required: [], snapshot: snapshot(), live: [], sessionMs: 45 * 60_000, warnings: [], problems: [], isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/my notes",
   now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o,
 });
 
@@ -155,7 +155,7 @@ export const task = (id: string, behaviours: string[], status: TaskStatus): Snap
   ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [], decisions: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, coverage: null, decided: [], feedback: [], ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, failures: [], tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, coverage: null, decided: [], feedback: [], ...o });
 
 /** The snapshot in a phase of the change. */
 export const inPhase = (phase: NonNullable<Snapshot["change"]>["phase"], o: Partial<Snapshot> = {}): Snapshot =>

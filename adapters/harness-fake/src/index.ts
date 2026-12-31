@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Cause, Harness, Outcome, Role, SessionEvent, SessionRequest } from "@maket/contracts";
 
 /**
- * What one session does: it waits, writes its files and ends. `outcome` is "finished" when it is left out.
+ * What one session does: it waits, writes its files and ends. It gives its `reports` during the wait, with the same time after each. `outcome` is "finished" when it is left out.
  * A step with `when` fits only when the prompt contains this text, or all of these texts. A step with `once` no longer fits after it was played.
  * The first step that fits is played. `cause` and `until` say why the session was interrupted, and until when.
  */
@@ -24,6 +24,8 @@ export type FakeStep = {
   /** What the session cost, in dollars. */
   costUsd?: number;
   delayMs?: number;
+  /** What the agent says that it does, for example "Reads cli/src/notes.ts". */
+  reports?: string[];
 };
 
 const isOutside = (path: string): boolean => isAbsolute(path) || normalize(path).split(sep)[0] === "..";
@@ -63,7 +65,14 @@ export const createFakeHarness = (steps: FakeStep[]): Harness => {
     }
     played.add(step);
     // Stopping the session ends the wait early.
-    await sleep(step.delayMs ?? 0, undefined, { signal }).catch(() => {});
+    const [reports, delayMs] = [step.reports ?? [], step.delayMs ?? 0];
+    const wait = (ms: number): Promise<void> => sleep(ms, undefined, { signal }).catch(() => {});
+    if (reports.length === 0) await wait(delayMs);
+    for (const summary of reports) {
+      if (signal.aborted) break;
+      yield { kind: "activity", summary };
+      await wait(delayMs / reports.length);
+    }
     if (signal.aborted) return yield end("stopped", "The session was stopped.");
 
     const files = step.files ?? {};
@@ -72,7 +81,7 @@ export const createFakeHarness = (steps: FakeStep[]): Harness => {
     if (Object.keys(files).length > 0) {
       if (request.canWrite) {
         await writeFiles(request.cwd, files);
-        yield { kind: "activity", summary: `Wrote ${Object.keys(files).join(", ")}` };
+        for (const path of Object.keys(files)) yield { kind: "activity", summary: `Changes ${path}` };
       } else {
         yield { kind: "denied", action: `Write ${Object.keys(files).join(", ")}` };
       }

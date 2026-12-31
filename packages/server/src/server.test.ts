@@ -5,7 +5,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { ConversationViewSchema, CoverageViewSchema, DashboardSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
+import { AgentsViewSchema, ConversationViewSchema, CoverageViewSchema, DashboardSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Covered, Dashboard, SessionEvent } from "@maket/contracts";
 import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
@@ -15,6 +15,7 @@ import { built, memory, milestone1bLog, milestone1Log, milestone2Log, milestone3
 import { createEventNotifier, startServer } from "./index.ts";
 
 const TOKEN = "a-secret-token";
+const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 const publicDir = mkdtempSync(join(tmpdir(), "maket-web-"));
 writeFileSync(join(publicDir, "index.html"), "<!doctype html><title>Maket</title>");
@@ -77,7 +78,7 @@ const requestChange = async (s: Started): Promise<void> => {
 
 test("a request without the token gets 401", async () => {
   const { port } = await start();
-  for (const path of ["/", "/app.js", "/api/dashboard", "/api/health", "/api/stream"]) {
+  for (const path of ["/", "/app.js", "/api/dashboard", "/api/agents", "/api/health", "/api/stream"]) {
     assert.equal((await call(port, path)).status, 401, path);
   }
   assert.equal((await call(port, "/api/dashboard", { headers: { authorization: "Bearer wrong" } })).status, 401);
@@ -183,6 +184,51 @@ test("the stream delivers `changed` after a command, and `notify` with the text 
   }
 });
 
+test("50 reports in a moment give at most 2 events, and the last state is told", async () => {
+  let release = (): void => {};
+  const released = new Promise<void>((done) => { release = done; });
+  let report = (): void => {};
+  const mayReport = new Promise<void>((done) => { report = done; });
+  const s = await start(({ ports }) => {
+    const busy = {
+      ...ports.harness.shape,
+      run: async function* (): AsyncIterable<SessionEvent> {
+        yield { kind: "started", session: "s-1" };
+        await mayReport;
+        for (let i = 1; i <= 50; i += 1) yield { kind: "activity", summary: `Reads file ${i}` };
+        await released;
+        yield { kind: "ended", outcome: "failed", reason: "Enough" };
+      },
+    };
+    return { harness: { ...ports.harness, shape: busy } };
+  });
+  await post(s.port, "/api/requests", { text: "Save notes" });
+  const controller = new AbortController();
+  const response = await fetch(`${s.url}/api/stream`, { headers: bearer, signal: controller.signal });
+  let seen = "";
+  const reading = (async () => { for await (const text of response.body!.pipeThrough(new TextDecoderStream())) seen += text; })().catch(() => {});
+  const told = (): number => seen.split("event: agents\n").length - 1;
+  const lastReport = async (): Promise<string | undefined> => {
+    const answer = await call(s.port, "/api/agents", { headers: bearer });
+    return AgentsViewSchema.parse(JSON.parse(answer.text)).rows[0]?.reports.at(-1)?.text;
+  };
+  try {
+    while (!seen.includes("connected")) await pause(5);
+    report();
+    while (told() === 0) await pause(5);
+    await pause(1300);
+    assert.equal(told(), 2);
+    assert.equal(await lastReport(), "Reads file 50");
+    assert.equal((await dashboardOf(s)).agents.rows[0]?.title, "Writes proposal 1");
+    await pause(1100);
+    assert.equal(told(), 2);
+  } finally {
+    controller.abort();
+    release();
+    await reading;
+  }
+});
+
 test("a path that leaves the folder of the page gives 404", async () => {
   const { port } = await start();
   for (const path of ["/..%2f..%2fpackage.json", "/../../package.json", "/%2e%2e/package.json", "/missing.js", "/api/unknown", "/sub/app.js", "/%E0%A4%A"]) {
@@ -216,7 +262,7 @@ test("the dashboard can show the recorded logs of milestone 1", async () => {
     await runner.idle();
     const { main, shown: description, required, warnings } = await runner.views();
     assert.ok(description.ok);
-    const d = dashboard({ main: main.ok ? main.value : null, shown: description.value, required, warnings, problems: [], snapshot: runner.snapshot(), isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/notes", now: new Date().toISOString(), events: runner.events(0), readiness: runner.readiness() });
+    const d = dashboard({ main: main.ok ? main.value : null, shown: description.value, required, warnings, problems: [], snapshot: runner.snapshot(), live: runner.live(), sessionMs: runner.sessionMs, isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/notes", now: new Date().toISOString(), events: runner.events(0), readiness: runner.readiness() });
     assert.deepEqual(DashboardSchema.parse(d), d);
     await runner.stop();
     return d;
@@ -532,7 +578,7 @@ test("the dashboard holds the time of the request, and the end of the sign-in", 
 test("an address that sends a command accepts only its method, no other website and no client without the token", async () => {
   const s = await start();
   const cookie = await signIn(s.port);
-  for (const path of ["/api/requests", "/api/decisions", "/api/questions", "/api/retry", "/api/limit"]) {
+  for (const path of ["/api/requests", "/api/decisions", "/api/questions", "/api/feedback", "/api/retry", "/api/limit"]) {
     assert.equal((await post(s.port, path, { text: "Save notes" }, { cookie, origin: "https://example.com" })).status, 403, path);
     assert.equal((await post(s.port, path, {}, {})).status, 401, path);
     assert.equal((await call(s.port, path, { headers: bearer })).status, 405, path);

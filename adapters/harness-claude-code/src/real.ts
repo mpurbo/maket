@@ -53,6 +53,7 @@ harnessConformance("claude-code, real", async (scenario) => {
     // Longer than every model can read, so it is refused before it costs anything.
     case "fails": return { harness: harnessWith("haiku"), request: request("word ".repeat(1_500_000)) };
     case "is slow": return { harness: harnessWith("haiku"), request: request("Run the shell command `sleep 60` in the foreground, and then return the summary \"Done\".") };
+    case "uses a tool": return { harness: harnessWith("haiku"), request: request("Run the shell command `ls` once, and then return the summary \"Done\" and empty lists.") };
     case "cannot write": return { harness: harnessWith("haiku"), request: request('Create the file new.txt with the text "hello". When you can\'t, say so in the summary.', { canWrite: false }) };
   }
 });

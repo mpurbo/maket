@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DecisionBodySchema, FeedbackBodySchema, LimitBodySchema, QuestionBodySchema, RequestBodySchema } from "@maket/contracts";
 import type { Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
-import { conversation, coverageView, dashboard, health, openRetries, pageView, subjects, trace } from "@maket/views";
+import { agentsView, conversation, coverageView, dashboard, health, openRetries, pageView, subjects, trace } from "@maket/views";
 import type { DashboardInput } from "@maket/views";
 import { cookieName, isLocal, sameToken, senderOf } from "./auth.ts";
 
@@ -49,6 +49,32 @@ const SIGN_IN = "Open the address that the command serve printed in the terminal
 const MAX_BODY = 1024 * 1024;
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", svg: "image/svg+xml" };
 const FILE = /^[A-Za-z0-9_-]+\.(html|js|css|svg)$/;
+
+/** How often a browser is told at most that the agents have done something. */
+const AGENTS_MS = 1000;
+
+/** Calls `f` at once, then at most once in `ms`, and always once after the last call. */
+const atMostEvery = (ms: number, f: () => void): { call(): void; stop(): void } => {
+  let timer: NodeJS.Timeout | null = null;
+  let isCalled = false;
+  const now = (): void => {
+    isCalled = false;
+    timer = setTimeout(() => {
+      timer = null;
+      if (isCalled) now();
+    }, ms);
+    f();
+  };
+  return {
+    call: () => {
+      if (timer === null) now();
+      else isCalled = true;
+    },
+    stop: () => {
+      if (timer !== null) clearTimeout(timer);
+    },
+  };
+};
 
 type Answer = { status: number; type: string; body: string; headers?: Record<string, string> };
 
@@ -124,7 +150,10 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
     res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" });
     res.write(": connected\n\n");
     const write = (event: string, data: unknown): void => void res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const agents = atMostEvery(AGENTS_MS, () => write("agents", null));
     const stops = [
+      runner.onLive(agents.call),
+      agents.stop,
       runner.subscribe((e) => write("changed", e.seq)),
       notifications.subscribe((message) => write("notify", message)),
     ];
@@ -139,10 +168,10 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
 
   const currentInput = async (): Promise<DashboardInput> => {
     // All are asked in the same moment, so that the description belongs to the state.
-    const [reading, snapshot, events] = [runner.views(), runner.snapshot(), runner.events(0)];
+    const [reading, snapshot, events, live] = [runner.views(), runner.snapshot(), runner.events(0), runner.live()];
     const { main, shown: description, required, warnings } = await reading;
     return {
-      main: main.ok ? main.value : null, ...shown(description), required, warnings, snapshot,
+      main: main.ok ? main.value : null, ...shown(description), required, warnings, snapshot, live, sessionMs: runner.sessionMs,
       isSimulated: o.isSimulated, notice: o.notice, program: o.program, project: o.project,
       now: new Date().toISOString(), events, readiness: runner.readiness(),
     };
@@ -221,6 +250,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
     if (arg === null) {
       switch (name) {
         case "dashboard": return expects("GET") ?? json(200, dashboard(await currentInput()));
+        case "agents": return expects("GET") ?? json(200, agentsView(runner.snapshot(), runner.live(), runner.sessionMs));
         case "conversation": return expects("GET") ?? conversed();
         case "coverage": return expects("GET") ?? covered();
         case "health": return expects("GET") ?? json(200, health(runner.events(0), new Date().toISOString()));

@@ -16,10 +16,10 @@ export type { ClaudeCodeSettings } from "./arguments.ts";
 const LAST_MS = 5_000;
 
 /** The events of a session. The program has ended before the last one, so that nothing changes a file afterwards. */
-export const play = async function* (program: Started, started: SessionEvent, wasStopped: () => boolean): AsyncIterable<SessionEvent> {
+export const play = async function* (program: Started, started: SessionEvent, wasStopped: () => boolean, cwd: string): AsyncIterable<SessionEvent> {
   try {
     yield started;
-    let reading = begin;
+    let reading = begin(cwd);
     for await (const line of program.lines) {
       const read = readLine(reading, line);
       reading = read.reading;
@@ -73,7 +73,7 @@ export const createClaudeCodeHarness = (o: {
     const live = { program, wasStopped: false };
     running.set(id, live);
     try {
-      yield* play(program, { kind: "started", session: id, command: openCommand(r.cwd, file, id, env["CLAUDE_CONFIG_DIR"]) }, () => live.wasStopped);
+      yield* play(program, { kind: "started", session: id, command: openCommand(r.cwd, file, id, env["CLAUDE_CONFIG_DIR"]) }, () => live.wasStopped, r.cwd);
     } finally {
       running.delete(id);
     }

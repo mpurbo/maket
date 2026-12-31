@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
 import { SessionEventSchema } from "@maket/contracts";
 import type { SessionEvent } from "@maket/contracts";
-import { begin, readEnd, readLine } from "./stream.ts";
+import { begin as beginIn, readEnd, readLine } from "./stream.ts";
 import type { Reading } from "./stream.ts";
+
+/** The folder of the recorded sessions. */
+const PROJECT = "/tmp/project";
+const begin = beginIn(PROJECT);
 
 /** Plays a recorded file as the adapter does: line by line until the session is over, or until the output ends. */
 const eventsOf = (name: string): SessionEvent[] => {
@@ -133,4 +139,41 @@ test("a line that is no JSON, or of a kind that is not known, changes nothing", 
   for (const l of ["", "Warning: old version", '{"type":"new_kind"}', '{"type":"result"', "null", "[]", "3", '{"type":"assistant"}', '{"type":"rate_limit_event"}']) {
     assert.deepEqual(readLine(begin, l).events, [], l);
   }
+});
+
+// What the agent does now
+
+const uses = (name: string, input: object = {}): object => ({ type: "tool_use", id: "t", name, input });
+/** The reports of one message that uses these tools. */
+const reportsIn = (cwd: string, ...tools: object[]): string[] =>
+  readLine(beginIn(cwd), line({ type: "assistant", message: { id: "m1", content: [{ type: "text", text: "I read it." }, ...tools] } })).events.flatMap((e) => (e.kind === "activity" ? [e.summary] : []));
+
+test("each tool gives one report", () => {
+  assert.deepEqual(eventsOf("activity").flatMap((e) => (e.kind === "activity" ? [e.summary] : [])), [
+    "Reads service/src/main.ts", "Runs ls service/src", "Searches for NOTES_PORT in service", "Searches for **/*.ts in the project",
+  ]);
+  assert.deepEqual(reportsIn(PROJECT,
+    uses("Write", { file_path: "/tmp/project/cli/new.ts" }), uses("Edit", { file_path: "/tmp/project/cli/old.ts" }), uses("Read", { file_path: "/etc/hosts" }),
+    uses("Grep", { pattern: "a", path: "/tmp/project" }), uses("StructuredOutput", { word: "a" }), uses("WebFetch", { url: "https://example.com" }), uses("Read"), { type: "tool_use" },
+  ), ["Changes cli/new.ts", "Changes cli/old.ts", "Reads /etc/hosts", "Searches for a in the project", "Writes its result", "Uses WebFetch", "Uses Read"]);
+});
+
+test("a path below the working folder is relative, also through a link", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "maket-stream-")));
+  after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "real/src"), { recursive: true });
+  mkdirSync(join(root, "real-other"));
+  writeFileSync(join(root, "real/src/a.ts"), "");
+  symlinkSync(join(root, "real"), join(root, "link"));
+  for (const [cwd, path, shown] of [
+    ["real", "link/src/a.ts", "src/a.ts"], ["link", "real/src/a.ts", "src/a.ts"], ["link", "link/src/a.ts", "src/a.ts"],
+    // The agent is about to make this file and its folder.
+    ["real", "link/new/b.ts", "new/b.ts"], ["real", "real-other/c.ts", join(root, "real-other/c.ts")],
+  ] as const) assert.deepEqual(reportsIn(join(root, cwd), uses("Read", { file_path: join(root, path) })), [`Reads ${shown}`], `${cwd} ${path}`);
+});
+
+test("a long command with line breaks is one line of 200 characters", () => {
+  const [short, long] = reportsIn(PROJECT, uses("Bash", { command: "cd cli\n  npm test\r\n" }), uses("Bash", { command: "echo one\n".repeat(100) }));
+  assert.equal(short, "Runs cd cli npm test");
+  assert.deepEqual([long!.length, long!.includes("\n"), long!.startsWith("Runs echo one echo one")], [200, false, true]);
 });

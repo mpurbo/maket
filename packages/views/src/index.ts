@@ -1,3 +1,4 @@
+export { agentsView } from "./agents.ts";
 export { dashboard } from "./dashboard.ts";
 export type { DashboardInput } from "./dashboard.ts";
 export { pageView } from "./page.ts";

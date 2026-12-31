@@ -297,6 +297,8 @@ test("plan-checked with problems: plan again with the problems as notes, then st
   const p = play((s, e) => (e.kind === "check-plan" ? { kind: "plan-checked", effect: e.id, problems: badly, tasks: [] } : happy(s, e)));
   assert.deepEqual(requested(p.events).filter((id) => id.startsWith("plan")), ["plan:1", "plan:2", "plan:3"]);
   assert.deepEqual(notesOf(p, "plan:2"), ["cli-notes: The test failed"]);
+  const second = play((s, e) => (e.id === "plan:1" ? ended(e.id, "failed", null, "It crashed") : e.id === "plan:2" ? null : happy(s, e)));
+  assert.deepEqual([snapshot(play(but({ "plan:1": null })).state).failures, snapshot(second.state).failures], [[], notesOf(second, "plan:2")]);
   assert.equal(phase(p), "stopped");
   assert.equal(notifications(p).length, 1);
 });

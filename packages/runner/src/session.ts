@@ -10,11 +10,11 @@ type Used = { tokens: number; costUsd?: number; denied?: string[] };
 export type SessionEnd = Used & { outcome: Outcome; result: unknown; reason: string | null; cause?: Cause; until?: string };
 
 /** A session that runs now. `session` is null until the harness says that it has started. */
-export type Live = { harness: Harness; session: string | null };
+export type RunningSession = { harness: Harness; session: string | null };
 /** The sessions that run now, so that they can be stopped. */
-export type Running = Set<Live>;
-/** What a session shares with the runner. No session starts after `signal` is aborted. `awake` counts its time. */
-export type Sessions = { running: Running; signal: AbortSignal; awake: Awake };
+export type Running = Set<RunningSession>;
+/** What a session shares with the runner. No session starts after `signal` is aborted. `awake` counts its time, and `report` hears what the agent of an effect does. */
+export type Sessions = { running: Running; signal: AbortSignal; awake: Awake; report(effect: string, text: string): void };
 /** The session to continue, and what it is told. */
 export type Resume = { session: string; message: string };
 type Started = Extract<SessionEvent, { kind: "started" }>;
@@ -44,12 +44,12 @@ const sum = (parts: Used[]): Used => {
 const OVER_BUDGET = "The agent used all of its share of the spending limit.";
 const overBudget = { outcome: "interrupted", cause: "budget", result: null, reason: OVER_BUDGET } as const;
 
-type Bounds = { timeLimitMs: number; budgetUsd?: number };
+type Bounds = { id: string; timeLimitMs: number; budgetUsd?: number };
 
 /** Reads the events of a session until it ends, and stops it at the time limit and at its budget. A harness may ignore the budget. */
-const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>, { timeLimitMs, budgetUsd = Infinity }: Bounds, { running, signal, awake }: Sessions, onStart: (e: Started) => Promise<void> = async () => {}): Promise<SessionEnd & { session: string | null }> => {
+const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>, { id, timeLimitMs, budgetUsd = Infinity }: Bounds, { running, signal, awake, report }: Sessions, onStart: (e: Started) => Promise<void> = async () => {}): Promise<SessionEnd & { session: string | null }> => {
   signal.throwIfAborted();
-  const live: Live = { harness, session: null };
+  const live: RunningSession = { harness, session: null };
   let used: Used = { tokens: 0 };
   let isLate = false;
   let isOver = false;
@@ -67,6 +67,7 @@ const follow = async (harness: Harness, begin: () => AsyncIterable<SessionEvent>
         if (signal.aborted) void harness.stop(e.session).catch(() => {});
         await onStart(e);
       }
+      if (e.kind === "activity") report(id, e.summary);
       if (e.kind === "usage") {
         used = sum([used, { tokens: e.tokens, ...(e.costUsd === undefined ? {} : { costUsd: e.costUsd }) }]);
         if ((used.costUsd ?? 0) >= budgetUsd) reachBudget();

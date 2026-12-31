@@ -20,6 +20,7 @@ export const snapshot = (s: State): Snapshot => ({
   decided: s.decided,
   feedback: s.feedback,
   stopped: s.stopped,
+  failures: s.failures,
   tasks: s.tasks.map(({ id, title, part, behaviours, needs, status, attempts, notes, earlierNotes, decisions }) => ({ id, title, part, behaviours, needs, status, attempts, notes, earlierNotes, decisions })),
   items: s.items,
   proven: s.proven,

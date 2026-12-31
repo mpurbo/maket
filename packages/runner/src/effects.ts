@@ -50,6 +50,8 @@ export type Shell = {
   now(): Date;
   running: Running;
   awake: Awake;
+  /** Hears what the agent of an effect does now. */
+  report(effect: string, text: string): void;
   /** Without power, no agent starts when the battery is below this level. */
   batteryPercent(): Promise<number>;
   /** Null when a plan covers the use. Otherwise each use costs money, and this is the limit for a request that has none. */

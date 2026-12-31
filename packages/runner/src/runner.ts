@@ -1,13 +1,14 @@
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import { checkForm, parseDescription, readSource } from "@maket/description";
-import type { Command, Description, Effect, Event, EventData, Fact, Problem, Progress, Readiness, Result, Role, RunNote, Snapshot } from "@maket/contracts";
+import type { Command, Description, Effect, Event, EventData, Fact, LiveWork, Problem, Progress, Readiness, Result, Role, RunNote, Snapshot } from "@maket/contracts";
 import { apply, decide, initial, pending, sessionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { createAwake } from "./awake.ts";
 import { buildFolder } from "./build-folder.ts";
 import { carryOut } from "./effects.ts";
 import type { Limits, Ports, Shell } from "./effects.ts";
+import { createLive } from "./live.ts";
 import { newBehaviours, withProposal } from "./pages.ts";
 import { inTurns } from "./turns.ts";
 
@@ -46,6 +47,12 @@ export interface Runner {
    */
   views(): Promise<Views>;
   subscribe(f: (e: Event) => void): () => void;
+  /** What runs now, with the last reports of each agent. This is in no event, and a restart begins it again. */
+  live(): LiveWork[];
+  /** Calls `f` when what `live` gives has changed. */
+  onLive(f: () => void): () => void;
+  /** How long an agent may work before Maket stops it. */
+  sessionMs: number;
 }
 
 const defaults: Limits = { sessionMs: 45 * 60_000, commandMs: 10 * 60_000, readyDelaysMs: [5_000, 15_000, 60_000, 300_000], limitDelayMs: 15 * 60_000, afterResetMs: 60_000, clockMs: 60_000, tickMs: 1000, gapMs: 30_000, readinessMs: 60 * 60_000 };
@@ -97,6 +104,16 @@ export const createRunner = (o: Options): Runner => {
   const active = new Set<Promise<void>>();
   const subscribers = new Set<(e: Event) => void>();
   const stopping = new AbortController();
+  const liveSubscribers = new Set<() => void>();
+  const live = createLive(() => {
+    for (const f of liveSubscribers) {
+      try {
+        f();
+      } catch {
+        // A client that can't show the agents must not stop them.
+      }
+    }
+  });
 
   /** The last event that opened or closed the change, or started a new one. */
   const lastTurn = (): EventData | undefined => events.findLast(({ data: d }) =>
@@ -131,6 +148,7 @@ export const createRunner = (o: Options): Runner => {
 
   const shell: Shell = {
     ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), sharedFolder: o.sharedFolder ?? (async () => null), paidByUse: o.paidByUse ?? (async () => null), running: new Set(), signal: stopping.signal,
+    report: (effect, text) => live.report(effect, text, o.now().toISOString()),
     state: () => state,
     traceParent: (effect) => {
       const seq = requestOf(effect);
@@ -227,7 +245,10 @@ export const createRunner = (o: Options): Runner => {
     if (halted === null && isOpen()) track(record(n));
   };
 
-  const launch = (effect: Effect): void => track(carryOut(shell, effect).then(record));
+  const launch = (effect: Effect): void => {
+    live.begin(effect, o.now().toISOString());
+    track(carryOut(shell, effect).finally(() => live.end(effect.id)).then(record));
+  };
 
   const start = async (): Promise<void> => {
     const stored = await ports.store.read();
@@ -283,6 +304,13 @@ export const createRunner = (o: Options): Runner => {
 
   return {
     start, stop, send,
+    live: live.all,
+    sessionMs: limits.sessionMs,
+    onLive: (f) => {
+      const entry = (): void => f();
+      liveSubscribers.add(entry);
+      return () => void liveSubscribers.delete(entry);
+    },
     request: async ({ source, ...r }) => {
       if (source === undefined) return send({ kind: "change-requested", ...r });
       const read = readSource(source.name, source.text);

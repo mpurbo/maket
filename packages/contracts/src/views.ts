@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { OwnerQuestionSchema, SaysSchema } from "./events.ts";
+import type { Effect } from "./events.ts";
 import { RoleSchema } from "./sessions.ts";
 
 export const PartStatusSchema = z.enum(["No features", "Planned", "Building", "No record", "Temporary solution", "Complete"]);
@@ -165,6 +166,30 @@ const StepSchema = z.strictObject({
 const CostSchema = z.strictObject({ usd: z.number(), limitUsd: z.number().nullable(), isPlan: z.boolean() });
 const KeptAnswerSchema = z.strictObject({ question: z.string(), choice: z.string() });
 
+/** What an agent said that it does, in one line. */
+export const ReportSchema = z.strictObject({ at: z.iso.datetime(), text: z.string() });
+export type Report = z.infer<typeof ReportSchema>;
+/** Something that the runner carries out now, and its last reports, the oldest first. It is kept in memory only. */
+export type LiveWork = { effect: Effect; since: string; reports: Report[] };
+
+/** An agent that works now, or work of Maket that takes long. */
+export const AgentRowSchema = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  /** Which attempt or review this is, or null. */
+  detail: z.string().nullable(),
+  isAgent: z.boolean(),
+  since: z.iso.datetime(),
+  /** The oldest first. The last one is what the agent does now. */
+  reports: z.array(ReportSchema),
+  /** Why the last attempt failed. */
+  reasons: z.array(z.string()),
+});
+export type AgentRow = z.infer<typeof AgentRowSchema>;
+/** What works now. Maket stops an agent after `limitMinutes`. */
+export const AgentsViewSchema = z.strictObject({ rows: z.array(AgentRowSchema), limitMinutes: z.number() });
+export type AgentsView = z.infer<typeof AgentsViewSchema>;
+
 /** Everything that the Build Dashboard shows, and that `status` prints. */
 export const DashboardSchema = z.strictObject({
   title: z.string(),
@@ -199,6 +224,7 @@ export const DashboardSchema = z.strictObject({
     /** The problems of the last attempt, when the request has stopped. */
     problems: z.array(z.string()),
   }).nullable(),
+  agents: AgentsViewSchema,
   decision: z.strictObject({
     /** The id of the request that the proposal belongs to. */
     request: z.string(),
@@ -347,5 +373,5 @@ export type ConversationView = z.infer<typeof ConversationViewSchema>;
 export const CoverageViewSchema = z.strictObject({ kind: z.literal("Coverage"), project: z.string(), title: z.string(), folder: z.string(), rows: z.array(CoverageRowSchema) });
 export type CoverageView = z.infer<typeof CoverageViewSchema>;
 
-/** What the contract local-api describes: the answers for the Build Dashboard, for one page, about the health of the run, for the conversation and for the coverage. */
-export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema, ConversationViewSchema, CoverageViewSchema]);
+/** What the contract local-api describes: the answers for the Build Dashboard, for one page, about the health of the run, for the conversation, for the coverage and about the agents. */
+export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema, ConversationViewSchema, CoverageViewSchema, AgentsViewSchema]);

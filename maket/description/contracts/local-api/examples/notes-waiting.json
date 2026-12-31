@@ -43,6 +43,10 @@
     },
     "problems": []
   },
+  "agents": {
+    "rows": [],
+    "limitMinutes": 45
+  },
   "decision": {
     "request": "20261226121809-1",
     "proposal": 1,

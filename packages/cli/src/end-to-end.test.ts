@@ -506,7 +506,7 @@ test("the terminal shows the same waits, cost and times as the Build Dashboard",
   // The texts of the Build Dashboard, as a browser gets them.
   const response = await fetch(`${engine.url}/words.js`, { headers: { authorization: `Bearer ${engine.token}` } });
   assert.equal(response.status, 200);
-  const browser = await import(`data:text/javascript,${encodeURIComponent(await response.text())}`) as Pick<typeof terminal, "costText" | "timeText" | "waitText" | "signInText" | "DECISIONS" | "ASKED" | "coverageText">;
+  const browser = await import(`data:text/javascript,${encodeURIComponent(await response.text())}`) as Pick<typeof terminal, "costText" | "timeText" | "waitText" | "signInText" | "DECISIONS" | "ASKED" | "coverageText" | "agoText" | "silentText">;
   assert.equal(browser.DECISIONS, terminal.DECISIONS);
   assert.deepEqual(browser.ASKED, terminal.ASKED);
   for (const [included, later] of [[6, 4], [1, 1], [2, 0]] as const) {
@@ -526,6 +526,10 @@ test("the terminal shows the same waits, cost and times as the Build Dashboard",
   for (const until of [null, new Date(2026, 11, 27, 14, 5), new Date(2026, 11, 28, 9, 30), new Date(2026, 11, 27, 9, 0)]) {
     const wait = { text: "Maket waits.", until: until?.toISOString() ?? null };
     assert.equal(browser.waitText(wait, now), terminal.waitText(wait, now));
+  }
+  for (const ms of [0, 5000, 60_000, 299_999, 300_000, 3_600_000]) {
+    assert.equal(browser.agoText(ms), terminal.agoText(ms));
+    for (const limit of [1, 45]) assert.equal(browser.silentText(ms, limit), terminal.silentText(ms, limit));
   }
   for (const signIn of [null, { endsAt: now.toISOString(), isSoon: true }, { endsAt: now.toISOString(), isSoon: false }]) {
     assert.equal(browser.signInText(signIn), terminal.signInText(signIn));

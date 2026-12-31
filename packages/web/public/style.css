@@ -334,6 +334,17 @@ summary .mark { font-size: .9rem; }
 .talk .what > * + * { margin-top: .4rem; }
 .talk .what > p, .talk .bullets { max-width: 46rem; }
 
+/* What each agent does now */
+.live { margin-top: .6rem; }
+.live > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .1rem 1.5rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.live > li > * { min-width: 0; overflow-wrap: anywhere; }
+.live .when { display: block; color: var(--quiet); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.live .silent { color: var(--building); font-weight: 600; }
+.live details { grid-column: 1 / -1; }
+.live .past { margin-top: .4rem; padding: .6rem .8rem; border-radius: .35rem; background: var(--sunk); font-size: .9rem; }
+.live .past li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); }
+.live .past li span:first-child { color: var(--quiet); font-variant-numeric: tabular-nums; }
+
 /* The two extra answers of the owner, and what agents decided themselves */
 .say-so { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; margin-top: .8rem; font-size: .9rem; }
 .text-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
@@ -359,7 +370,7 @@ summary .mark { font-size: .9rem; }
 @media (max-width: 48rem) {
   /* The text of a step can be read without scrolling, and the arrows follow on the right. */
   .sequence { --say: 17rem; }
-  .rows li, .rows.wide li, .exchange, .marked li, .talk > li, .own > li { grid-template-columns: minmax(0, 1fr); }
+  .rows li, .rows.wide li, .exchange, .marked li, .talk > li, .live > li, .own > li { grid-template-columns: minmax(0, 1fr); }
   .own .say-so { justify-content: start; text-align: left; }
   .health tr, .health th, .health td { display: block; width: auto; }
   .health tr { padding: .6rem 0; border-top: 1px solid var(--line); }

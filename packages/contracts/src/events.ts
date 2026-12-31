@@ -240,6 +240,8 @@ export const SnapshotSchema = z.strictObject({
   ownerQuestions: z.array(OwnerQuestionSchema),
   /** Null while the request has not stopped. A log of milestone 1 does not say why it stopped, so it is null there too. */
   stopped: StoppedSchema.nullable(),
+  /** The problems of the earlier attempts of the step that runs now, for a proposal or a plan. */
+  failures: z.array(z.string()),
   /**
    * The latest valid proposal, until it is in the description. `items` holds what the owner must answer for it.
    * `unclear` is what the reader did not understand. `step` is "ready" when the reader and the rewrite are done.

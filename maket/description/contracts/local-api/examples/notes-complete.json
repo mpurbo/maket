@@ -59,6 +59,10 @@
     },
     "problems": []
   },
+  "agents": {
+    "rows": [],
+    "limitMinutes": 45
+  },
   "decision": null,
   "retries": [],
   "raise": null,

@@ -117,6 +117,14 @@ const answered: AnswerResult = { answer: `${WHY_A_SERVICE}\n\n${WITHOUT_IT}` };
 /** The document requirements.md says it too. */
 const answeredWithSource: AnswerResult = { answer: `${WHY_A_SERVICE} Your source document says the same in entry 6.\n\n${WITHOUT_IT}` };
 
+/** What the agents say that they do during their work. */
+const REPORTS = {
+  service: ["Reads contracts/notes-api/contract.md", "Changes service/src/store.ts", "Runs node --test service/test/api.test.ts"],
+  review: ["Reads service/src/store.ts", "Searches for writeFile in service", "Reads service/test/api.test.ts"],
+  cli: ["Reads cli/src/notes.ts", "Changes cli/src/notes.ts", "Runs node --test cli/test/notes.test.ts"],
+  e2e: ["Reads cli/src/notes.ts", "Runs node --test e2e/notes.test.ts"],
+};
+
 const approved: ReviewResult = { approved: true, findings: [] };
 
 const cli = filesOf("cli");
@@ -137,7 +145,7 @@ export const script: FakeStep[] = [
   { role: "plan", task: null, attempt: 1, when: "[notes.list/3]", result: plannedInAFile, tokens: 1900 },
   {
     role: "build", task: "service-notes", attempt: 1, when: "[notes.list/3]",
-    files: { ...filesOf("service"), ...filesOf("service", FILES_IN_A_FILE) }, result: serviceInAFile, tokens: 9900, delayMs,
+    files: { ...filesOf("service"), ...filesOf("service", FILES_IN_A_FILE) }, result: serviceInAFile, tokens: 9900, delayMs, reports: REPORTS.service,
   },
 
   { role: "shape", task: null, attempt: 1, when: DOCUMENT, result: covered, tokens: 5400 },
@@ -147,10 +155,10 @@ export const script: FakeStep[] = [
   { role: "answer", task: null, attempt: 1, when: "source document", result: answeredWithSource, tokens: 1200, delayMs },
   { role: "answer", task: null, attempt: 1, result: answered, tokens: 1200, delayMs },
   { role: "plan", task: null, attempt: 1, result: planned, tokens: 1800 },
-  { role: "build", task: "service-notes", attempt: 1, files: filesOf("service"), result: service, tokens: 9400, delayMs },
+  { role: "build", task: "service-notes", attempt: 1, files: filesOf("service"), result: service, tokens: 9400, delayMs, reports: REPORTS.service },
   // Both reviews of the task get this step.
-  { role: "review", task: "service-notes", attempt: 1, result: approved, tokens: 2100, delayMs },
-  { role: "build", task: "cli-notes", attempt: 1, files: cliWithMistake, result: built("The tool adds and lists notes.", { decisions: [HELP] }), tokens: 7300, delayMs },
-  { role: "build", task: "cli-notes", attempt: 2, files: cli, result: built("`notes list` now prints one note per line.", { decisions: [HELP] }), tokens: 3900, delayMs },
-  { role: "build", task: "e2e-notes", attempt: 1, files: filesOf("e2e"), result: built("A test adds notes with the tool and finds them in the list."), tokens: 2600, delayMs },
+  { role: "review", task: "service-notes", attempt: 1, result: approved, tokens: 2100, delayMs, reports: REPORTS.review },
+  { role: "build", task: "cli-notes", attempt: 1, files: cliWithMistake, result: built("The tool adds and lists notes.", { decisions: [HELP] }), tokens: 7300, delayMs, reports: REPORTS.cli },
+  { role: "build", task: "cli-notes", attempt: 2, files: cli, result: built("`notes list` now prints one note per line.", { decisions: [HELP] }), tokens: 3900, delayMs, reports: REPORTS.cli },
+  { role: "build", task: "e2e-notes", attempt: 1, files: filesOf("e2e"), result: built("A test adds notes with the tool and finds them in the list."), tokens: 2600, delayMs, reports: REPORTS.e2e },
 ];

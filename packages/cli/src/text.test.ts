@@ -219,3 +219,27 @@ test("problems in the description and parts without an import check are shown", 
   assert.match(text, /The description has problems:\n {2}system\.md: The title is missing\n {2}a\.md: b\n/);
   assert.match(text, /\nImports not checked: Notes service\.\n/);
 });
+
+test("what the agents do now stands in the request, each with its last report", () => {
+  const began = "2026-12-27T10:00:00.000Z";
+  const now = new Date("2026-12-27T10:07:00.000Z");
+  const row = { id: "build:a:2", title: "Builds “Add notes”", detail: "Attempt 2 of 3", isAgent: true, since: began, reports: [{ at: "2026-12-27T10:06:48.000Z", text: "Runs npm test" }], reasons: ["cli: The test failed\nTwice"] };
+  const d = example("notes-complete.json");
+  const request = { ...d.request!, tasks: { complete: 0, all: 3, current: [{ title: "Add notes", attempt: 2, attempts: 3, reasons: [] }] } };
+  const textWith = (...rows: Dashboard["agents"]["rows"]): string => dashboardText({ ...d, request, agents: { rows, limitMinutes: 45 } }, command, address, now);
+  const text = textWith(row, { ...row, id: "review:b:1:1", title: "Reviews “List notes”", detail: "Review 1 of 2", since: began, reports: [], reasons: [] },
+    { ...row, id: "verify:c:1", title: "Maket checks “Save notes”", detail: null, isAgent: false, since: "2026-12-27T10:06:30.000Z", reports: [], reasons: [] });
+  assert.ok(text.includes(`  0 of 3 tasks complete
+  What the agents do now (3):
+  - Builds “Add notes”: Attempt 2 of 3, working for 7 minutes
+    Runs npm test (12 seconds ago)
+    Why the last attempt failed:
+      cli: The test failed
+      Twice
+  - Reviews “List notes”: Review 1 of 2, working for 7 minutes
+    No report for 7 minutes. Maket stops an agent after 45 minutes.
+  - Maket checks “Save notes”: Working for less than a minute
+`), text);
+  // Without work that runs, for example during a wait, the tasks that have begun stand there.
+  assert.ok(textWith().includes("  0 of 3 tasks complete\n  - Add notes, attempt 2 of 3\n"));
+});

@@ -17,11 +17,11 @@ const contentOf = async (dir: string): Promise<[string, string][]> => {
 /**
  * What every harness must do. `make` gives a harness and a request that leads to the named scenario.
  * "is slow" must run for longer than 5 seconds when nobody stops it. "cannot write" is a request with
- * `canWrite: false` whose prompt asks for a new file in `cwd`.
+ * `canWrite: false` whose prompt asks for a new file in `cwd`. In "uses a tool", the session reads, changes or runs something. How it ends does not matter.
  */
 export const harnessConformance = (
   name: string,
-  make: (scenario: "finishes" | "fails" | "is slow" | "cannot write") => Promise<{ harness: Harness; request: SessionRequest }>,
+  make: (scenario: "finishes" | "fails" | "is slow" | "cannot write" | "uses a tool") => Promise<{ harness: Harness; request: SessionRequest }>,
 ): void => {
   const play = async (events: AsyncIterable<SessionEvent>): Promise<{ events: SessionEvent[]; end: Ended }> => {
     const seen: SessionEvent[] = [];
@@ -46,6 +46,13 @@ export const harnessConformance = (
     const matches = new Ajv2020({ strict: false }).compile(request.resultSchema as object);
     assert.ok(matches(end.result), JSON.stringify(matches.errors));
     assert.ok(events.some((e) => e.kind === "usage"));
+  });
+
+  test(`harness ${name}: an agent that uses a tool reports it`, async () => {
+    const { harness, request } = await make("uses a tool");
+    const { events } = await play(harness.run(request));
+    const reports = events.flatMap((e) => (e.kind === "activity" ? [e.summary] : []));
+    assert.ok(reports.length > 0 && reports.every((r) => r.trim() !== "" && !r.includes("\n") && r.length <= 200), JSON.stringify(reports));
   });
 
   test(`harness ${name}: a session that is continued ends with a result that matches the schema`, async () => {

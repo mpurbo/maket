@@ -93,6 +93,19 @@ export const coverageCounts = (rows) => {
   ].join(", ")}.`;
 };
 
+/** How long ago a report came. The command status prints the same words. */
+export const agoText = (ms) => {
+  if (ms < 5000) return "just now";
+  return ms < 60_000 ? `${Math.floor(ms / 1000)} seconds ago` : `${count(Math.floor(ms / 60_000), "minute")} ago`;
+};
+
+/** What stands at an agent that has reported nothing for 5 minutes, or null. */
+export const silentText = (ms, limitMinutes) => (ms < 5 * 60_000 ? null
+  : `No report for ${count(Math.floor(ms / 60_000), "minute")}. Maket stops an agent after ${count(limitMinutes, "minute")}.`);
+
+/** How long something has run, as part of a sentence. */
+export const workingText = (ms) => `working for ${duration(ms)}`;
+
 /** The two extra answers. The run health shows the same words. */
 export const SAYS = { "not-needed": "You didn't need to tell me", "should-have-told": "You should have told me" };
 
