@@ -39,6 +39,7 @@ Every variable that begins with `CLAUDE` or `ANTHROPIC` was removed, except `CLA
 | `budget-continued` | `--resume` with a budget below the cost so far | The session finishes. So the budget counts only the new start | Tried |
 | `sandbox` | the settings below | See the next table | Tried |
 | [reader](reader.md) | `--json-schema <the result of a reader> --tools ""` | The session has only the tool `StructuredOutput`, and `structured_output` holds the result. Tried on 2026-12-29 | Tried |
+| [guide](guide.md) | `--json-schema <a coverage list, an answer or a guide> --tools Read,Grep,Glob` | An `assistant` line with `tool_use` holds the name and the input of the tool, also for `Bash`, `Grep` and `Glob`. Tried on 2026-12-31 | Tried |
 
 The schemas in these experiments did not name their standard. With `"$schema": "https://json-schema.org/draft/2020-12/schema"`, as `zod` writes it, the program refuses the schema at once, with exit code 1. The adapter leaves this field out. Tried with the adapter.
 
