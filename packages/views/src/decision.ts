@@ -2,6 +2,7 @@ import type { ContractPage, Dashboard, Item, Mark, Snapshot, StructuralChange } 
 import { changesOf, glossaryOf } from "./changes.ts";
 import { coverageGroups } from "./coverage.ts";
 import type { DashboardInput } from "./dashboard.ts";
+import { originOf, subject } from "./origins.ts";
 import { asked, causeOf, isWaiting } from "./request.ts";
 import { topOf } from "./status.ts";
 import { EXTERNAL } from "./structure.ts";
@@ -53,13 +54,14 @@ const approvalOf = (i: Input): Approval => {
       const page = (mark === "Removed" ? main! : shown).decisions.find((d) => d.id === id);
       if (page === undefined) return [];
       const text = readText(mark === "Removed" ? `The proposal removes this decision. It says now:\n\n${page.body}` : page.body, `decisions/${id}.md`);
-      return [{ title: page.title, mark, text }];
+      return [{ title: page.title, mark, text, ...(mark === "Removed" ? { origin: null, subject: null } : originOf(snapshot, page)) }];
     }),
     breaks: changes.filter((c) => c.breaks).flatMap(({ kind, id }) => {
       const before = kind === "contract-changed" || kind === "contract-removed" ? main?.contracts.find((c) => c.id === id) : undefined;
       return before === undefined ? [] : [{ contract: before.title, users: usersOf(before) }];
     }),
     coverage: coverageGroups(i),
+    subject: subject(snapshot, `proposal:${snapshot.proposal!.number}:approval`, "not-needed", `Approval of proposal ${snapshot.proposal!.number}`),
   };
 };
 
@@ -71,9 +73,10 @@ const reasonOf = (s: Snapshot): string | null => {
   return `Proposal ${number} replaces proposal ${last.proposal}. ${cause[0]!.toUpperCase()}${cause.slice(1)}${last.verdict === "changes-requested" ? "" : ", so the agent wrote a new proposal."}`;
 };
 
-const questionOf = (i: Item): Decision["questions"][number] => ({
+const questionOf = (s: Snapshot, i: Item): Decision["questions"][number] => ({
   id: i.id.slice("question:".length), text: i.text, again: i.again ?? null, selected: i.answer,
   choices: i.options.map((name, n) => ({ name, effect: i.effects?.[n] ?? null, isRecommended: name === i.recommendation })),
+  subject: subject(s, `proposal:${s.proposal!.number}:${i.id}`, "not-needed", `Question: ${i.text}`),
 });
 
 const pagesOf = (i: Input): Pick<Decision, "pages" | "glossary" | "unclear"> => {
@@ -97,7 +100,7 @@ export const decisionView = (i: Input): Dashboard["decision"] => {
     count: items.length,
     reason: reasonOf(snapshot),
     kept: snapshot.items.flatMap((item) => (item.kept === undefined ? [] : [{ question: item.text, choice: item.kept }])),
-    questions: items.filter((item) => item.kind === "question").map(questionOf),
+    questions: items.filter((item) => item.kind === "question").map((item) => questionOf(snapshot, item)),
     approval: items.some((item) => item.kind === "approval") ? approvalOf(i) : null,
     ...pagesOf(i),
     asked: askedAbout(snapshot),

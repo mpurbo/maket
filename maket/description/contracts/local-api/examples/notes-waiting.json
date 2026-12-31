@@ -66,12 +66,66 @@
             "effect": "Notes are kept when the service stops.",
             "isRecommended": false
           }
-        ]
+        ],
+        "subject": {
+          "about": "proposal:1:question:storage",
+          "says": "not-needed",
+          "text": "Question: Where should notes be stored?",
+          "isOn": false
+        }
       }
     ],
     "approval": {
-      "counts": "2 new parts, 1 new contract",
-      "decisions": [],
+      "counts": "2 new parts, 1 new contract, 2 new decisions",
+      "decisions": [
+        {
+          "title": "Keep the notes in the memory of the service",
+          "mark": "New",
+          "text": [
+            {
+              "kind": "paragraph",
+              "text": [
+                {
+                  "text": "This is enough to try the tool, and it needs no other program. Notes are lost when the service stops.",
+                  "look": "plain",
+                  "to": null
+                }
+              ]
+            }
+          ],
+          "origin": "Where it comes from: the recommended answer to “Where should notes be stored?”.",
+          "subject": null
+        },
+        {
+          "title": "Use the service on one computer only",
+          "mark": "New",
+          "text": [
+            {
+              "kind": "paragraph",
+              "text": [
+                {
+                  "text": "The request names no other computer. Without a sign-in, notes that can be read over a network would be open to everybody there.",
+                  "look": "plain",
+                  "to": null
+                }
+              ]
+            }
+          ],
+          "origin": "Where it comes from: the agent decided this itself.",
+          "subject": {
+            "about": "proposal:1:decision:one-computer",
+            "says": "should-have-told",
+            "text": "Decision: Use the service on one computer only",
+            "isOn": false
+          }
+        }
+      ],
+      "subject": {
+        "about": "proposal:1:approval",
+        "says": "not-needed",
+        "text": "Approval of proposal 1",
+        "isOn": false
+      },
       "breaks": [],
       "coverage": null
     },
@@ -173,6 +227,7 @@
   "retries": [],
   "raise": null,
   "failed": [],
+  "decidedAlone": [],
   "structure": {
     "title": "Structure",
     "shows": "changes",

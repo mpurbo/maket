@@ -373,6 +373,40 @@ test("the coverage of a source document has an address, which gives 404 for a re
   assert.equal((await post(s.port, "/api/coverage", {})).status, 405);
 });
 
+test("an extra answer is recorded with the text that the server shows, and can be taken back", async () => {
+  const s = await start();
+  await requestChange(s);
+  const request = s.runner.snapshot().change!.id;
+  const body = { request, about: "proposal:1:approval", says: "not-needed", isOn: true };
+  const isOn = async () => (await dashboardOf(s)).decision?.approval?.subject.isOn;
+  assert.equal(await isOn(), false);
+  assert.equal((await post(s.port, "/api/feedback", body)).status, 200);
+  assert.equal(await isOn(), true);
+  assert.deepEqual(s.runner.snapshot().feedback, [{ about: "proposal:1:approval", says: "not-needed", text: "Approval of proposal 1" }]);
+  assert.deepEqual(HealthSchema.parse(JSON.parse((await call(s.port, "/api/health", { headers: bearer })).text)).feedback, [{ says: "You didn't need to tell me", about: "Approval of proposal 1", request: "Save notes" }]);
+  assert.equal((await post(s.port, "/api/feedback", { ...body, isOn: false })).status, 200);
+  assert.equal(await isOn(), false);
+  // The proposal still waits.
+  assert.equal((await dashboardOf(s)).decision?.proposal, 1);
+});
+
+test("an extra answer about something that is not shown is refused, and a wrong body gives 400", async () => {
+  const s = await start();
+  await requestChange(s);
+  const request = s.runner.snapshot().change!.id;
+  const body = { request, about: "proposal:1:approval", says: "not-needed", isOn: true };
+  const before = s.runner.events(0).length;
+  for (const wrong of [{ about: "proposal:2:approval" }, { about: "" }, { says: "should-have-told" }]) {
+    const answer = await post(s.port, "/api/feedback", { ...body, ...wrong });
+    assert.deepEqual([answer.status, JSON.parse(answer.text)], [409, { reason: "This is no longer shown, so nothing was recorded." }]);
+  }
+  // A client can't choose the text.
+  for (const wrong of [{ ...body, text: "Mine" }, { ...body, isOn: "yes" }, { ...body, says: "no" }, {}, null]) assert.equal((await post(s.port, "/api/feedback", wrong)).status, 400);
+  assert.equal(s.runner.events(0).length, before);
+  const other = await post(s.port, "/api/feedback", { ...body, request: "c0" });
+  assert.deepEqual([other.status, JSON.parse(other.text)], [409, { reason: "This request is not shown any more." }]);
+});
+
 test("the conversation has an address, which gives 404 before the first request", async () => {
   const s = await start();
   assert.equal((await call(s.port, "/api/conversation", { headers: bearer })).status, 404);

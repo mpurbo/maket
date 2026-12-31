@@ -1,4 +1,4 @@
-import type { Behaviour, ContractPage, Covered, Description, Event, EventData, FeaturePage, Item, OwnerDecision, OwnerQuestion, PartPage, Snapshot, Source, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Behaviour, ContractPage, Covered, Description, Event, EventData, FeaturePage, Item, OwnerDecision, OwnerQuestion, PartPage, ProposedDecision, Snapshot, Source, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 import type { DashboardInput } from "./dashboard.ts";
 
@@ -152,10 +152,10 @@ export const inputOf = (o: Partial<DashboardInput> = {}): DashboardInput => ({
 });
 
 export const task = (id: string, behaviours: string[], status: TaskStatus): Snapshot["tasks"][number] =>
-  ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [] });
+  ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [], decisions: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, coverage: null, ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, coverage: null, decided: [], feedback: [], ...o });
 
 /** The snapshot in a phase of the change. */
 export const inPhase = (phase: NonNullable<Snapshot["change"]>["phase"], o: Partial<Snapshot> = {}): Snapshot =>
@@ -172,7 +172,7 @@ export const approval: Item = {
 export const ownerQuestion = (o: Partial<OwnerQuestion> = {}): OwnerQuestion => ({ number: 1, proposal: 1, text: "Why two parts?", state: "answered", answer: "The request asks for it.", ...o });
 /** A proposal that the reader has read, without changes to the structure. */
 export const proposalOf = (o: Partial<NonNullable<Snapshot["proposal"]>> = {}): NonNullable<Snapshot["proposal"]> =>
-  ({ number: 1, changes: [], items: [], unclear: [], step: "ready", ...o });
+  ({ number: 1, changes: [], items: [], unclear: [], step: "ready", decisions: [], ...o });
 /** A proposal that waits for these items. */
 export const waitsFor = (items: Item[], changes: StructuralChange[] = [], o: Partial<Snapshot> = {}): Snapshot =>
   inPhase("waiting-for-owner", { items, proposal: proposalOf({ number: o.round ?? 1, changes, items: items.filter((i) => i.blocks).map((i) => i.id) }), ...o });
@@ -188,6 +188,9 @@ export const retry = (id: string, text: string, answer: string | null = null): I
 
 /** The spending limit is reached. */
 export const spending = (answer: string | null = null): Item => ({ ...retry("spending", "The limit is reached", answer), kind: "spending", options: [], recommendation: null });
+
+/** A decision of a proposal that the agent made itself. */
+export const proposedDecision = (o: Partial<ProposedDecision> = {}): ProposedDecision => ({ id: "local", title: "Use one computer", text: "The request names no other.", from: "agent", question: null, ...o });
 
 export const decided = (o: Partial<OwnerDecision> = {}): OwnerDecision => ({ proposal: 1, answers: [], open: [], verdict: null, text: null, hadApproval: true, ...o });
 export const answered = (choice: string, isRecommended: boolean): OwnerDecision["answers"][number] => ({ question: "storage", text: question.text, choice, isRecommended });

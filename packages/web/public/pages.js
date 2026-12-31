@@ -1,7 +1,7 @@
 // Draws one page of the description, and what a proposal changes on a page.
 import { beforeNode, classOf, diagram, markNode, modules, stillStructure } from "./diagrams.js";
 import { blocks, button, h, heading, link, links, onDemand, rich, table } from "./nodes.js";
-import { CONTRACT, healthRows } from "./words.js";
+import { CONTRACT, healthRows, SAYS } from "./words.js";
 
 const statusNode = (status) => h("span", { class: `st ${classOf(status)}` }, status);
 const sub = (text) => h("p", { class: "sub" }, text);
@@ -105,7 +105,11 @@ export const healthNodes = (health) => {
       h("div", { class: "card after" }, h("table", { class: "health" }, h("tbody", {}, rows))),
       heading("What reviews found"),
       sub(findings.length === 0 ? "No review has found anything." : "The latest findings, the newest first."),
-      findings.length === 0 ? null : h("ul", { class: "card rows single" }, findings.map((f) => h("li", {}, h("span", {}, f))))),
+      findings.length === 0 ? null : h("ul", { class: "card rows single" }, findings.map((f) => h("li", {}, h("span", {}, f)))),
+      heading("What you said about Maket's questions"),
+      sub(health.feedback.length === 0 ? `You have not pressed “${SAYS["not-needed"]}” or “${SAYS["should-have-told"]}” yet.`
+        : "Your answers are collected here, so that you can change the rules for what Maket asks. Maket never changes them itself."),
+      health.feedback.length === 0 ? null : h("div", { class: "card" }, table(["What you said", "About", "Request"], health.feedback.map((f) => [f.says, f.about, f.request])))),
   ];
 };
 

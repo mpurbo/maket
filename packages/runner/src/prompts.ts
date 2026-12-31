@@ -49,6 +49,7 @@ const latestSection = (p: ShapeResult | null): string => (p === null ? "" : [
   "## The latest proposal",
   ...p.files.map(pageSection),
   ...(p.questions.length === 0 ? [] : [`### Questions of the latest proposal\n\n${list(p.questions.map((q) => `[${q.id}] ${q.text} Choices: ${q.options.join(", ")}`))}\n\nA question that is asked again keeps its id.`]),
+  ...(p.origins === undefined || p.origins.length === 0 ? [] : [`### Origins of the decisions in the latest proposal\n\n${list(p.origins.map((o) => `${o.decision}, from ${o.from}${o.question === undefined ? "" : `: ${o.question}`}`))}`]),
   ...(p.coverage === undefined ? [] : [`### Coverage of the latest proposal\n\n${coverageOf(p.coverage)}`]),
 ].join("\n\n"));
 
@@ -64,6 +65,10 @@ export const shapePrompt = (i: { request: string; files: Files; notes: string[];
 - In \`files\`, only the pages that are new or changed, each with its complete text. Each path is relative to maket/description, such as \`system.md\` or \`features/notes/add.md\`. An empty text removes the page.
 - In \`questions\`, only choices that are costly to undo and that the owner has not answered yet. Each has at least two options, and the recommendation is one of them.
 - Each option of a question has an effect in \`effects\`, in the same order: one sentence that says what the person gets or loses.
+- In \`origins\`, one entry for each page in decisions/ that is new or changed. \`decision\` is the name of its file without \`.md\`, and \`from\` says who made the decision:
+  - \`{ "decision": "separate-service", "from": "request" }\` when the request or a requested change asks for it.
+  - \`{ "decision": "notes-in-memory", "from": "answer", "question": "storage" }\` when it follows from the answer to the question with this id, also when the owner has not answered it yet.
+  - \`{ "decision": "one-computer", "from": "agent" }\` when you made it yourself. When you are not sure, it is this one.
 - Write the proposal for the answers of the owner. Where a question is open, write it for the answer that you recommend. A later answer replaces an earlier one.
 - The latest proposal is not part of the description yet. Return every page that differs from the description now, not only what differs from the latest proposal.`,
   pagesSection(Object.keys(i.files).length === 0),

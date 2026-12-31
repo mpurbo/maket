@@ -3,10 +3,10 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { DecisionBodySchema, LimitBodySchema, QuestionBodySchema, RequestBodySchema } from "@maket/contracts";
+import { DecisionBodySchema, FeedbackBodySchema, LimitBodySchema, QuestionBodySchema, RequestBodySchema } from "@maket/contracts";
 import type { Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
-import { conversation, coverageView, dashboard, health, openRetries, pageView, trace } from "@maket/views";
+import { conversation, coverageView, dashboard, health, openRetries, pageView, subjects, trace } from "@maket/views";
 import type { DashboardInput } from "@maket/views";
 import { cookieName, isLocal, sameToken, senderOf } from "./auth.ts";
 
@@ -185,6 +185,16 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
       : text(400, `The body must be JSON such as { "request": "<id>", "proposal": 1, "text": "what you want to know" }.`);
   };
 
+  const said = async (req: IncomingMessage, by: string): Promise<Answer> => {
+    const body = FeedbackBodySchema.safeParse(await readBody(req));
+    if (!body.success) return text(400, `The body must be JSON such as { "request": "<id>", "about": "proposal:1:approval", "says": "not-needed", "isOn": true }. \`says\` can also be "should-have-told".`);
+    // The text comes from what is shown, so that no client can write into the list.
+    const subject = subjects(dashboard(await currentInput())).find((s) => s.about === body.data.about && s.says === body.data.says);
+    return subject === undefined
+      ? json(409, { reason: "This is no longer shown, so nothing was recorded." })
+      : commandAnswer(await runner.send({ kind: "feedback-sent", ...body.data, text: subject.text, by }));
+  };
+
   const limited = async (req: IncomingMessage, by: string): Promise<Answer> => {
     const body = LimitBodySchema.safeParse(await readBody(req));
     return body.success
@@ -222,6 +232,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
         case "requests": return expects("POST") ?? requested(req, by);
         case "decisions": return expects("POST") ?? decided(req, by);
         case "questions": return expects("POST") ?? asked(req, by);
+        case "feedback": return expects("POST") ?? said(req, by);
         case "retry": return expects("POST") ?? retried(req, by);
         case "limit": return expects("POST") ?? limited(req, by);
         default: return notFound;

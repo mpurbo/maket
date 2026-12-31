@@ -7,4 +7,5 @@ export type { Span } from "./spans.ts";
 export { trace } from "./trace.ts";
 export { conversation } from "./conversation.ts";
 export { coverageView } from "./coverage.ts";
+export { subjects } from "./origins.ts";
 export { health } from "./health.ts";

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { OwnerQuestionSchema } from "./events.ts";
+import { OwnerQuestionSchema, SaysSchema } from "./events.ts";
 import { RoleSchema } from "./sessions.ts";
 
 export const PartStatusSchema = z.enum(["No features", "Planned", "Building", "No record", "Temporary solution", "Complete"]);
@@ -152,6 +152,10 @@ export const GlossarySchema = z.strictObject({
 });
 export type Glossary = z.infer<typeof GlossarySchema>;
 
+/** What a person can press an extra answer on. `text` says what it is, and `isOn` whether the answer was given. */
+export const SubjectSchema = z.strictObject({ about: z.string(), says: SaysSchema, text: z.string(), isOn: z.boolean() });
+export type Subject = z.infer<typeof SubjectSchema>;
+
 const StepSchema = z.strictObject({
   name: z.enum(["Proposal", "Your decision", "Plan", "Build", "Complete"]),
   /** With "failed", a task has failed, and the request can't be completed. */
@@ -209,10 +213,13 @@ export const DashboardSchema = z.strictObject({
       again: z.string().nullable(),
       selected: z.string().nullable(),
       choices: z.array(z.strictObject({ name: z.string(), effect: z.string().nullable(), isRecommended: z.boolean() })),
+      subject: SubjectSchema,
     })),
     approval: z.strictObject({
       counts: z.string(),
-      decisions: z.array(z.strictObject({ title: z.string(), mark: MarkSchema, text: z.array(TextBlockSchema) })),
+      /** `origin` says where a decision comes from, or null for one that is removed. `subject` is null when the agent did not make it itself. */
+      decisions: z.array(z.strictObject({ title: z.string(), mark: MarkSchema, text: z.array(TextBlockSchema), origin: z.string().nullable(), subject: SubjectSchema.nullable() })),
+      subject: SubjectSchema,
       breaks: z.array(z.strictObject({ contract: z.string(), users: z.array(z.string()) })),
       /** What the proposal does with each entry of the source document, or null without one. */
       coverage: z.strictObject({
@@ -232,7 +239,7 @@ export const DashboardSchema = z.strictObject({
   }).nullable(),
   /** What waits until the owner says "try again". `effect` says what happens then. */
   retries: z.array(z.strictObject({
-    item: z.string(), title: z.string(), text: z.string(), reasons: z.array(z.string()), effect: z.string(), wayOut: z.string().nullable(),
+    item: z.string(), title: z.string(), text: z.string(), reasons: z.array(z.string()), effect: z.string(), wayOut: z.string().nullable(), subject: SubjectSchema,
   })),
   /** The spending limit is reached, and the agents wait for a higher one. */
   raise: z.strictObject({ usedUsd: z.number(), limitUsd: z.number(), proposedUsd: z.number() }).nullable(),
@@ -240,6 +247,8 @@ export const DashboardSchema = z.strictObject({
   failed: z.array(z.strictObject({
     id: z.string(), title: z.string(), attempts: z.array(z.strictObject({ attempt: z.int(), reasons: z.array(z.string()) })), waiting: z.array(z.string()),
   })),
+  /** What agents decided themselves in the active request, or in the last one: first in the proposal, and then in the tasks. */
+  decidedAlone: z.array(z.strictObject({ title: z.string(), why: z.array(TextBlockSchema), who: z.string(), subject: SubjectSchema })),
   structure: StructureSchema,
   temporary: z.array(TemporarySchema),
   /** The version of the features and contracts, as a sentence, when it is that of a proposal that is not ready or will be replaced. */
@@ -307,6 +316,8 @@ export const HealthSchema = z.strictObject({
   waitingForOwnerMs: z.number(),
   /** The reviews that gave a result, and their latest findings, the newest first. */
   reviews: z.strictObject({ all: z.int(), refused: z.int(), findings: z.array(z.string()) }),
+  /** The extra answers of the owner that were not taken back, of all requests, the newest first. */
+  feedback: z.array(z.strictObject({ says: z.string(), about: z.string(), request: z.string() })),
 });
 export type Health = z.infer<typeof HealthSchema>;
 

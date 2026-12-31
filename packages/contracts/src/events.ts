@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ProblemSchema, StructuralChangeSchema } from "./description.ts";
-import { BuildResultSchema, CauseSchema, CoveredSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema, UnclearSchema } from "./sessions.ts";
+import { BuildResultSchema, CauseSchema, CoveredSchema, OriginSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema, TaskDecisionSchema, UnclearSchema } from "./sessions.ts";
 import { NewPackageSchema, StandInSchema, TaskSchema, VerifyReportSchema } from "./tasks.ts";
 
 export const PhaseSchema = z.enum(["shaping", "waiting-for-owner", "planning", "building", "closing", "closed", "stopped"]);
@@ -67,6 +67,18 @@ export const OwnerQuestionSchema = z.strictObject({
 });
 export type OwnerQuestion = z.infer<typeof OwnerQuestionSchema>;
 
+/** An extra answer of the owner: Maket did not need to ask or show this, or it should have asked. */
+export const SaysSchema = z.enum(["not-needed", "should-have-told"]);
+export type Says = z.infer<typeof SaysSchema>;
+
+/** What a client sends when the owner gives an extra answer, or takes it back. `about` names something that the dashboard shows, such as "proposal:1:approval". */
+export const FeedbackBodySchema = z.strictObject({ request: z.string(), about: z.string(), says: SaysSchema, isOn: z.boolean() });
+export type FeedbackBody = z.infer<typeof FeedbackBodySchema>;
+
+/** A new or changed decision of a proposal. `text` is the text of its page, and `question` the id of the question whose answer led to it. */
+export const ProposedDecisionSchema = z.strictObject({ id: z.string(), title: z.string(), text: z.string(), from: OriginSchema, question: z.string().nullable() });
+export type ProposedDecision = z.infer<typeof ProposedDecisionSchema>;
+
 /** What a client sends to change the most that the active request may cost, in dollars. Null means that nothing limits it. */
 export const LimitBodySchema = z.strictObject({ usd: z.number().positive().nullable() });
 
@@ -89,6 +101,8 @@ export const CommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("item-answered"), item: z.string(), answer: z.string(), by: z.string() }),
   DecisionBodySchema.extend({ kind: z.literal("decision-sent"), by: z.string() }),
   QuestionBodySchema.extend({ kind: z.literal("question-asked"), by: z.string() }),
+  /** `text` says what the answer is about, for a person who reads it later. */
+  FeedbackBodySchema.extend({ kind: z.literal("feedback-sent"), text: z.string(), by: z.string() }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
 
@@ -106,6 +120,8 @@ export const FactSchema = z.discriminatedUnion("kind", [
     effect, kind: z.literal("proposal-checked"), problems: z.array(ProblemSchema), changes: z.array(StructuralChangeSchema), items: z.array(NewItemSchema),
     /** The pages that differ from the main branch. A log of milestone 3a does not say it. */
     pages: z.array(PageChangeSchema).exactOptional(),
+    /** The new and changed decisions, and where they come from. */
+    decisions: z.array(ProposedDecisionSchema).exactOptional(),
   }),
   z.strictObject({ effect, kind: z.literal("proposal-committed"), commit: z.string(), behaviours: z.array(z.string()) }),
   z.strictObject({ effect, kind: z.literal("plan-checked"), problems: z.array(ProblemSchema), tasks: z.array(TaskSchema) }),
@@ -231,7 +247,12 @@ export const SnapshotSchema = z.strictObject({
   proposal: z.strictObject({
     number: z.int(), changes: z.array(StructuralChangeSchema), items: z.array(z.string()),
     unclear: z.array(UnclearSchema), step: z.enum(["reading", "rewriting", "ready"]),
+    decisions: z.array(ProposedDecisionSchema),
   }).nullable(),
+  /** The new and changed decisions of the proposal that is in the description now. */
+  decided: z.array(ProposedDecisionSchema),
+  /** The extra answers of the owner about the active request that were not taken back. */
+  feedback: z.array(z.strictObject({ about: z.string(), says: SaysSchema, text: z.string() })),
   tasks: z.array(z.strictObject({
     id: z.string(),
     title: z.string(),
@@ -243,6 +264,8 @@ export const SnapshotSchema = z.strictObject({
     /** Why the last attempt failed, and why each one before it failed. */
     notes: z.array(z.string()),
     earlierNotes: z.array(z.array(z.string())),
+    /** What the agent decided itself in the last build. */
+    decisions: z.array(TaskDecisionSchema),
   })),
   items: z.array(ItemSchema),
   proven: z.array(z.string()),

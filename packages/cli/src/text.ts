@@ -213,7 +213,7 @@ const decisionLines = (d: Dashboard, decision: Decision, command: Command, addre
       ...(approval.decisions.length === 0 ? [] : [
         "  Decisions in this proposal:",
         `    ${DECISIONS}`,
-        ...approval.decisions.flatMap((c) => [`    - ${c.title} (${c.mark.toLowerCase()})`, indent(c.text.map(blockText).join("\n\n"), "        ")]),
+        ...approval.decisions.flatMap((c) => [`    - ${c.title} (${c.mark.toLowerCase()})`, indent([...(c.origin === null ? [] : [c.origin]), ...c.text.map(blockText)].join("\n\n"), "        ")]),
       ]),
       ...approval.breaks.map((b) => `  The contract ${b.contract} changes in a way that breaks its current users: ${b.users.join(", ")}`),
     ]),
@@ -260,6 +260,11 @@ const failedLines = ({ failed, commands }: Dashboard): string[] => [
   indent(commands.deleteRunData),
 ];
 
+const aloneLines = ({ decidedAlone }: Dashboard): string[] => [
+  withCount("What agents decided themselves", decidedAlone.length),
+  ...decidedAlone.flatMap((d) => [`- ${d.title}`, ...(d.why.length === 0 ? [] : [indent(d.why.map(blockText).join("\n\n"), "    ")]), `    ${d.who}`]),
+];
+
 const temporaryLines = ({ temporary }: Dashboard): string[] => [
   withCount("Temporary solutions", temporary.length),
   "These work now, and must be replaced later. No action is required.",
@@ -280,6 +285,7 @@ export const dashboardText = (d: Dashboard, command: Command, address: Address):
     d.decision === null ? [] : decisionLines(d, d.decision, command, address),
     d.retries.length === 0 && d.raise === null ? [] : retryLines(d, command),
     d.failed.length === 0 ? [] : failedLines(d),
+    d.decidedAlone.length === 0 ? [] : aloneLines(d),
     // An approval shows the structure itself.
     d.structure.boxes.length === 0 || (d.decision?.approval ?? null) !== null ? [] : [d.structure.title, ...d.structure.boxes.flatMap(boxLines)],
     d.notChecked.length === 0 ? [] : [`Imports not checked: ${d.notChecked.join(", ")}.`],

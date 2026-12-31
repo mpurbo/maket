@@ -18,7 +18,7 @@ const waiting = { ...recorded, decision: { ...recorded.decision!, request: "r1",
 const [question] = waiting.decision!.questions;
 const other = { id: "size", text: "How long may a note be?", again: "Its text changed.", selected: null, choices: [
   { name: "80", effect: null, isRecommended: false }, { name: "200", effect: null, isRecommended: true },
-] };
+], subject: { about: "proposal:1:question:size", says: "not-needed" as const, text: "Question: How long may a note be?", isOn: false } };
 
 test("with two questions, each other choice has a command with the recommended answer to the other question", () => {
   const choices = question!.choices.map((c, i) => ({ ...c, name: ["Memory", "File"][i]! }));
@@ -44,7 +44,7 @@ test("an approval without a question has one command to approve", () => {
 });
 
 test("each thing that can be tried again has its own command", () => {
-  const retry = (item: string, text: string, wayOut: string | null) => ({ item, title: "The agent is missing something", text, reasons: ["The program ffmpeg: It converts sound"], effect: "The agent continues.", wayOut });
+  const retry = (item: string, text: string, wayOut: string | null) => ({ item, title: "The agent is missing something", text, reasons: ["The program ffmpeg: It converts sound"], effect: "The agent continues.", wayOut, subject: { about: `retry:${item}`, says: "not-needed" as const, text: "The agent is missing something", isOn: false } });
   const text = textOf({ ...example("notes-complete.json"), retries: [retry("missing:a", "The task A can't continue.", null), retry("close:1", "The tests failed.", "The only way out:")] });
   assert.match(text, /Action required \(2\)\n\nThe agent is missing something\nThe task A can't continue\.\n {2}The program ffmpeg: It converts sound\nTo try again, run:\n {2}maket retry --item missing:a\nThe agent continues\.\n\n/);
   assert.match(text, /The tests failed\.[^]*maket retry --item close:1\nThe agent continues\.\nThe only way out:\n {2}node \S+ delete-run-data /);
@@ -119,7 +119,7 @@ test("status prints the address of the conversation about the request", () => {
 
 test("status prints the decisions with their text, and the glossary", () => {
   const line = (text: string, look: "plain" | "code" = "plain") => ({ text, look, to: null });
-  const decisions = [{ title: "One file", mark: "New" as const, text: [
+  const decisions = [{ title: "One file", mark: "New" as const, origin: "Where it comes from: your request.", subject: null, text: [
     { kind: "paragraph" as const, text: [line("It uses "), line("fs", "code"), line(".")] },
     { kind: "list" as const, isNumbered: true, items: [[line("Open")], [line("Write")]] },
     { kind: "table" as const, head: [[line("A")], [line("B")]], rows: [[[line("1")], [line("2")]]] },
@@ -130,6 +130,8 @@ test("status prints the decisions with their text, and the glossary", () => {
   Decisions in this proposal:
     The agent asks only about choices that are costly to undo, and makes the other decisions itself. Request changes if you disagree with one.
     - One file (new)
+        Where it comes from: your request.
+
         It uses \`fs\`.
 
         1. Open
@@ -144,6 +146,19 @@ Glossary:
     Before: A text.
 - Write “note”, and not “memo” or “text” (new)
 `), text);
+});
+
+test("status prints what agents decided themselves", () => {
+  const plain = (text: string) => [{ kind: "paragraph" as const, text: [{ text, look: "plain" as const, to: null }] }];
+  const subject = { about: "task:a:1:0", says: "should-have-told" as const, text: "Decision: Ids are numbers", isOn: false };
+  const text = textOf({ ...example("notes-complete.json"), decidedAlone: [{ title: "Ids are numbers", why: plain("The examples use them."), who: "Decided by the agent of “Save notes”", subject }] });
+  assert.ok(text.includes(`
+What agents decided themselves (1)
+- Ids are numbers
+    The examples use them.
+    Decided by the agent of “Save notes”
+`), text);
+  assert.doesNotMatch(textOf(waiting), /decided themselves/);
 });
 
 test("status prints what the proposal does with each entry of the source document", () => {

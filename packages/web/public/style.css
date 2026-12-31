@@ -334,6 +334,18 @@ summary .mark { font-size: .9rem; }
 .talk .what > * + * { margin-top: .4rem; }
 .talk .what > p, .talk .bullets { max-width: 46rem; }
 
+/* The two extra answers of the owner, and what agents decided themselves */
+.say-so { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; margin-top: .8rem; font-size: .9rem; }
+.text-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
+.text-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.own > li { display: grid; grid-template-columns: minmax(0, 1fr) 12.5rem; gap: .2rem 1.5rem; padding: .8rem 0; }
+.own > li:first-child { padding-top: 0; }
+.own > li:last-child { padding-bottom: 0; }
+.own > li + li { border-top: 1px solid var(--line); }
+.own > li > * { min-width: 0; overflow-wrap: anywhere; }
+.own .say-so { margin-top: 0; justify-content: end; align-self: start; text-align: right; }
+.more > .own { margin-top: .6rem; }
+
 /* Coverage of a source document */
 .cover { width: 100%; }
 .cover td:first-child, .cover th:first-child { width: 3.6rem; }
@@ -347,7 +359,8 @@ summary .mark { font-size: .9rem; }
 @media (max-width: 48rem) {
   /* The text of a step can be read without scrolling, and the arrows follow on the right. */
   .sequence { --say: 17rem; }
-  .rows li, .rows.wide li, .exchange, .marked li, .talk > li { grid-template-columns: minmax(0, 1fr); }
+  .rows li, .rows.wide li, .exchange, .marked li, .talk > li, .own > li { grid-template-columns: minmax(0, 1fr); }
+  .own .say-so { justify-content: start; text-align: left; }
   .health tr, .health th, .health td { display: block; width: auto; }
   .health tr { padding: .6rem 0; border-top: 1px solid var(--line); }
   .health tr:first-child { padding-top: 0; border-top: 0; }

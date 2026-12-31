@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { checkCoverage, compareWithCode, coverageText, pageChanges, parseDescription, structuralChanges } from "@maket/description";
-import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, ReadResult, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
+import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, ProposedDecision, Readiness, ReadResult, Role, Scanner, SessionRequest, ShapeResult, StandIn, StructuralChange, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { questionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
@@ -196,6 +196,13 @@ const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
 
 // Shaping and planning
 
+/** The new and changed decisions of a proposal. One without an origin counts as a decision of the agent, so that none is shown as the owner's by mistake. */
+const decisionsOf = ({ origins = [] }: ShapeResult, changes: StructuralChange[], d: Description): ProposedDecision[] =>
+  d.decisions.filter(({ id }) => changes.some((c) => c.kind === "decision-changed" && c.id === id)).map(({ id, title, body }) => {
+    const origin = origins.find((o) => o.decision === id);
+    return { id, title, text: body, from: origin?.from ?? "agent", question: origin?.question ?? null };
+  });
+
 const proposalChecked = async (s: Shell, e: EffectOf<"check-proposal">): Promise<Fact> => {
   const files = await s.ports.workspace.description("main");
   const { source, decisions } = s.state();
@@ -207,7 +214,7 @@ const proposalChecked = async (s: Shell, e: EffectOf<"check-proposal">): Promise
   const main = await descriptionOfMain(s);
   const changes = structuralChanges(main, checked.value);
   const inSource = source === null ? null : { included: (e.result.coverage ?? []).filter((c) => c.status === "included").length, all: source.entries.length };
-  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes, decisions, inSource), pages: pageChanges(main, checked.value) };
+  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes, decisions, inSource), pages: pageChanges(main, checked.value), decisions: decisionsOf(e.result, changes, checked.value) };
 };
 
 const commitProposal = async (s: Shell, e: EffectOf<"commit-proposal">): Promise<Fact> => {

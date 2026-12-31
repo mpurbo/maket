@@ -93,6 +93,9 @@ export const coverageCounts = (rows) => {
   ].join(", ")}.`;
 };
 
+/** The two extra answers. The run health shows the same words. */
+export const SAYS = { "not-needed": "You didn't need to tell me", "should-have-told": "You should have told me" };
+
 /** What a contract is, for a person who sees the word for the first time. */
 export const CONTRACT = "A contract is what one part offers to other parts, for example an API. The parts use each other only in this way.";
 

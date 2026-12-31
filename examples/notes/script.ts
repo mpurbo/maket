@@ -22,8 +22,15 @@ const filesOf = (folder: string, root = FILES): Record<string, string> =>
     .sort()
     .map((path) => [path.slice(root.length + 1).replaceAll("\\", "/"), readFileSync(path, "utf8")]));
 
+const decision = (id: string, title: string, reason: string): ShapeResult["files"][number] =>
+  ({ path: `decisions/${id}.md`, text: `---\ntitle: "${title}"\nabout: ["service"]\n---\n\n${reason}\n` });
+
+const IN_MEMORY = decision("notes-in-memory", "Keep the notes in the memory of the service", "This is enough to try the tool, and it needs no other program. Notes are lost when the service stops.");
+const ONE_COMPUTER = decision("one-computer", "Use the service on one computer only", "The request names no other computer. Without a sign-in, notes that can be read over a network would be open to everybody there.");
+
 const shaped: ShapeResult = {
-  files: Object.entries(notesFiles).map(([path, text]) => ({ path, text })),
+  files: [...Object.entries(notesFiles).map(([path, text]) => ({ path, text })), IN_MEMORY, ONE_COMPUTER],
+  origins: [{ decision: "notes-in-memory", from: "answer", question: "storage" }, { decision: "one-computer", from: "agent" }],
   questions: [{
     id: "storage",
     text: "Where should notes be stored?",
@@ -36,10 +43,12 @@ const shaped: ShapeResult = {
 const LIST_PAGE = "features/notes/list.md";
 const RESTART = "After a restart, the service still lists the notes that it saved before.";
 const KEPT = `  - { id: 3, part: service, text: "${RESTART}" }\n`;
-/** The proposal for the answer "In a file". It has one behaviour more, at the end of the header. */
+const IN_A_FILE = decision("notes-in-a-file", "Keep the notes in a file", "Notes are still there after a restart of the service, and it needs no other program.");
+/** The proposal for the answer "In a file". It has one behaviour more, at the end of the header, and another decision. */
 const shapedInAFile: ShapeResult = {
   ...shaped,
-  files: shaped.files.map((f) => (f.path === LIST_PAGE ? { ...f, text: f.text.replace(/\n---\n/, `\n${KEPT}---\n`) } : f)),
+  origins: [{ decision: "notes-in-a-file", from: "answer", question: "storage" }, { decision: "one-computer", from: "agent" }],
+  files: shaped.files.map((f) => (f === IN_MEMORY ? IN_A_FILE : f.path === LIST_PAGE ? { ...f, text: f.text.replace(/\n---\n/, `\n${KEPT}---\n`) } : f)),
 };
 if (!shapedInAFile.files.some((f) => f.text.includes(KEPT))) throw new Error(`The script can't find the place for a behaviour in ${LIST_PAGE}.`);
 
@@ -85,6 +94,8 @@ const plannedInAFile: PlanResult = {
 const built = (summary: string, more: Partial<BuildResult> = {}): BuildResult => ({ summary, decisions: [], standIns: [], ...more });
 
 const ids = { what: "The ids of notes are 1, 2, 3 and so on.", why: "The examples of the contract use these ids." };
+
+const HELP = { what: "Without a command, the tool prints how to use it.", why: "The request does not say what happens then." };
 
 const service = built("The service saves and lists notes. Its tests replay the examples of the notes API.", {
   decisions: [ids],
@@ -139,7 +150,7 @@ export const script: FakeStep[] = [
   { role: "build", task: "service-notes", attempt: 1, files: filesOf("service"), result: service, tokens: 9400, delayMs },
   // Both reviews of the task get this step.
   { role: "review", task: "service-notes", attempt: 1, result: approved, tokens: 2100, delayMs },
-  { role: "build", task: "cli-notes", attempt: 1, files: cliWithMistake, result: built("The tool adds and lists notes."), tokens: 7300, delayMs },
-  { role: "build", task: "cli-notes", attempt: 2, files: cli, result: built("`notes list` now prints one note per line."), tokens: 3900, delayMs },
+  { role: "build", task: "cli-notes", attempt: 1, files: cliWithMistake, result: built("The tool adds and lists notes.", { decisions: [HELP] }), tokens: 7300, delayMs },
+  { role: "build", task: "cli-notes", attempt: 2, files: cli, result: built("`notes list` now prints one note per line.", { decisions: [HELP] }), tokens: 3900, delayMs },
   { role: "build", task: "e2e-notes", attempt: 1, files: filesOf("e2e"), result: built("A test adds notes with the tool and finds them in the list."), tokens: 2600, delayMs },
 ];

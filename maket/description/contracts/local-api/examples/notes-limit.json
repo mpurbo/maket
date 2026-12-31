@@ -80,6 +80,30 @@
   "retries": [],
   "raise": null,
   "failed": [],
+  "decidedAlone": [
+    {
+      "title": "Use the service on one computer only",
+      "why": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "The request names no other computer. Without a sign-in, notes that can be read over a network would be open to everybody there.",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        }
+      ],
+      "who": "Decided in proposal 1",
+      "subject": {
+        "about": "proposal:1:decision:one-computer",
+        "says": "should-have-told",
+        "text": "Decision: Use the service on one computer only",
+        "isOn": false
+      }
+    }
+  ],
   "structure": {
     "title": "Structure",
     "shows": "status",

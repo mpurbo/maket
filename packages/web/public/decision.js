@@ -57,6 +57,9 @@ export const isAnswering = ({ asked }) => asked.some((q) => q.state === "open");
 export const questionBody = (decision, text) =>
   (text.trim() === "" || isAnswering(decision) ? null : { request: decision.request, proposal: decision.proposal, text });
 
+/** What an extra answer sends, or what takes it back. The server knows the text. */
+export const feedbackBody = (request, { about, says, isOn }) => ({ request, about, says, isOn: !isOn });
+
 /** What "Raise limit" sends, or null when the text is not a number above what the request has used. */
 export const limitBody = ({ usedUsd }, text) => {
   const usd = Number(text);

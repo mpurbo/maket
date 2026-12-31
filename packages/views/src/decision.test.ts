@@ -16,6 +16,7 @@ test("a question brings its choices with their effects, and nothing is selected"
   assert.deepEqual(d.questions, [{
     id: "storage", text: "Where should notes be stored?", again: null, selected: null,
     choices: [{ name: "In memory", effect: "They are lost.", isRecommended: true }, { name: "In a file", effect: "They are kept.", isRecommended: false }],
+    subject: { about: "proposal:1:question:storage", says: "not-needed", text: "Question: Where should notes be stored?", isOn: false },
   }]);
 });
 
@@ -64,7 +65,7 @@ test("[request.decide/9] a decision is shown with its title, what happens to it,
   const shown: Description = { ...notes, decisions: [page("1", "\nThe [service](../parts/service/part.md) uses `fs`.\n"), page("3", "Added")] };
   const changes: StructuralChange[] = ["1", "2", "3"].map((id) => ({ kind: "decision-changed", id, breaks: false }));
   const { decisions, counts } = view(waitsFor([approval], changes), shown, main)!.approval!;
-  assert.deepEqual(decisions, [
+  assert.deepEqual(decisions.map(({ title, mark, text }) => ({ title, mark, text })), [
     { title: "Decision 1", mark: "Changed", text: [paragraph(plain("The "), { text: "service", look: "plain", to: "#/part/service" }, plain(" uses "), { text: "fs", look: "code", to: null }, plain("."))] },
     { title: "Decision 2", mark: "Removed", text: [paragraph(plain("The proposal removes this decision. It says now:")), paragraph(plain("Gone"))] },
     { title: "Decision 3", mark: "New", text: [paragraph(plain("Added"))] },

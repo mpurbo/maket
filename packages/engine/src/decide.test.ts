@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Cause, Command, Covered, EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
 import { apply, decide, pending, snapshot } from "@maket/engine";
 import {
-  alwaysFail, answer, badly, built, but, checked, decision, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, questionTo, request, requested, start, statesOf, step, tasks, verified,
+  alwaysFail, answer, badly, built, but, checked, decision, effect, ended, extra, failed, happy, interruptOnce, play, playOn, proposal, questionTo, request, requested, start, statesOf, step, tasks, verified,
 } from "./run.ts";
 import type { Facts, Played } from "./run.ts";
 
@@ -101,6 +101,54 @@ test("[request.decide/1] proposal-checked, no problems, with items: the run wait
   assert.equal(notifications(p).length, 1);
   assert.ok(!requested(p.events).includes("commit-proposal:1:1"));
   assert.equal(count(p, "structure-changed"), 0);
+});
+
+// The decisions of agents, and the extra answers of the owner
+
+const alone = { id: "local", title: "Use one computer", text: "The request names no other.", from: "agent" as const, question: null };
+
+test("the decisions of a proposal are those of the request after it is saved, until the next request", () => {
+  const p = play(but({ "check-proposal:1:1": (e) => checked(e, { items: [question], decisions: [alone] }) }));
+  assert.deepEqual([snapshot(p.state).proposal?.decisions, snapshot(p.state).decided], [[alone], []]);
+  const end = playOn(step(p, decision(1, { answers: { storage: "In memory" } })), happy);
+  assert.deepEqual([phase(end), snapshot(end.state).proposal, snapshot(end.state).decided], ["closed", null, [alone]]);
+  assert.deepEqual(snapshot(step(end, { ...request, change: "c2" } as EventData).state).decided, []);
+  // A log of milestone 3a does not name them.
+  assert.deepEqual(snapshot(play(happy).state).decided, []);
+});
+
+test("a task has the decisions of its last build, and none while the next attempt begins", () => {
+  const made = (what: string) => (e: string) => ended(e, "finished", { ...built, decisions: [{ what, why: "It is short." }] });
+  const fails = (e: string) => verified(e, { problems: badly });
+  const builds = { "build:cli-notes:1": made("First"), "verify:cli-notes:1": fails, "build:cli-notes:2": made("Second") };
+  assert.deepEqual(taskOf(play(but({ ...builds, "prepare:cli-notes:2": null })), "cli-notes").decisions, []);
+  assert.deepEqual(taskOf(play(but(builds)), "cli-notes").decisions, [{ what: "Second", why: "It is short." }]);
+  assert.deepEqual(taskOf(play(but({ ...builds, "verify:cli-notes:1": null })), "cli-notes").decisions, [{ what: "First", why: "It is short." }]);
+});
+
+test("an extra answer changes nothing in the request", () => {
+  const waiting = play(asks), sent = step(waiting, extra("proposal:1:approval"));
+  const { feedback: _, ...before } = snapshot(waiting.state), { feedback, ...after } = snapshot(sent.state);
+  assert.deepEqual(after, before);
+  assert.deepEqual(feedback, [{ about: "proposal:1:approval", says: "not-needed", text: "Approval of proposal 1" }]);
+  assert.equal(sent.events.length, waiting.events.length + 1);
+});
+
+test("an extra answer can be taken back, and pressed again", () => {
+  const about = (p: Played) => snapshot(p.state).feedback.map((f) => f.about);
+  const both = step(step(play(asks), extra("a")), extra("b"));
+  const back = step(both, extra("a", false));
+  assert.deepEqual([about(both), about(back), about(step(back, extra("a"))), about(step(both, extra("a")))], [["a", "b"], ["b"], ["b", "a"], ["b", "a"]]);
+});
+
+test("an extra answer still counts when the request is complete, and is refused for another request", () => {
+  const closed = play(happy);
+  assert.equal(snapshot(step(closed, extra("a")).state).feedback.length, 1);
+  const next = step(step(closed, extra("a")), { ...request, change: "c2" } as EventData);
+  assert.deepEqual(snapshot(next.state).feedback, []);
+  const refused = step(next, extra("a"));
+  assert.deepEqual([refusals(refused), snapshot(refused.state).feedback], [["This request is not shown any more."], []]);
+  assert.deepEqual(refusals(step(start, extra("a"))), ["This request is not shown any more."]);
 });
 
 // The reader
@@ -1074,7 +1122,7 @@ test("a decision replaces a single answer that was given before", () => {
 });
 test("each decision stays in the notes of all later proposals, before the problems of the last attempt", () => {
   const p = playOn(decided({ answers: { storage: "In a file" } }), but({ "check-proposal:2:1": (e) => checked(e, { changes, items: [approval] }) }));
-  assert.deepEqual(snapshot(p.state).proposal, { number: 2, changes, items: ["approval:structure"], unclear: [], step: "ready" });
+  assert.deepEqual(snapshot(p.state).proposal, { number: 2, changes, items: ["approval:structure"], unclear: [], step: "ready", decisions: [] });
   const third = playOn(step(p, decision(2, { verdict: "changes-requested", text: "Use one part." })), but({ "check-proposal:3:1": (e) => checked(e, { problems: badly }), "shape:3:2": null }));
   assert.deepEqual(notesOf(third, "shape:3:2"), [
     "Proposal 1, question: Where should notes be stored?\nAnswer: In a file", "Proposal 2, requested changes: Use one part.", "cli-notes: The test failed",

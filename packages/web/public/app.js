@@ -1,12 +1,12 @@
 // The Build Dashboard. It draws what the local API gives: the dashboard, or one page of the description.
 import { coverageGroupNodes, coverageNodes } from "./coverage.js";
-import { changesBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
+import { changesBody, feedbackBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
 import { markNode, structure as structureNode } from "./diagrams.js";
 import { blocks, button, command, h, heading, link, onDemand, output } from "./nodes.js";
 import { contractNodes, featureRows, healthNodes, nothingNodes, pageNodes, proposalNodes, temporaryCards } from "./pages.js";
 import { draftKeys, readDraft, readField, routeOf, sentKeys, writeText } from "./route.js";
 import { askedNodes, conversationNodes } from "./talk.js";
-import { costText, DECISIONS, dollars, signInText, timeText, waitText } from "./words.js";
+import { costText, DECISIONS, dollars, SAYS, signInText, timeText, waitText } from "./words.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -97,14 +97,25 @@ let isSending = false;
 /** Brings the buttons of the drawn decision up to date. */
 let updateButtons = () => {};
 
-const questionNode = (q, proposal, draft, changed) => h("article", { class: "card question" },
+/** One of the two extra answers. It changes nothing in the request, and can be taken back. */
+const sayNode = (request, subject) => {
+  if (subject === null) return null;
+  const id = `say:${subject.about}`;
+  // The person stays where they read.
+  const press = () => void send("/api/feedback", feedbackBody(request, subject), [], () => byId(id)?.focus({ preventScroll: true }));
+  const textButton = (label) => h("button", { "id": id, "class": "text-button", "type": "button", "onclick": press, "aria-label": `${label}: ${subject.text}` }, label);
+  return h("p", { class: "say-so" }, subject.isOn ? [h("span", { class: "quiet" }, `Recorded: “${SAYS[subject.says]}”.`), textButton("Take it back")] : textButton(SAYS[subject.says]));
+};
+
+const questionNode = (q, request, proposal, draft, changed) => h("article", { class: "card question" },
   h("p", { class: "kind" }, `Question about proposal ${proposal}`),
   h("h3", { id: `question:${q.id}` }, q.text),
   q.again === null ? null : h("p", { class: "quiet" }, `This question is asked again. ${q.again}`),
   h("div", { "role": "radiogroup", "aria-labelledby": `question:${q.id}` }, q.choices.map((c, i) => h("label", { class: "option" },
     h("input", { type: "radio", id: `choice:${q.id}:${i}`, name: `question:${q.id}`, checked: draft.answers[q.id] === c.name, onchange: () => { draft.answers[q.id] = c.name; changed(); } }),
     h("span", {}, h("span", { class: "name" }, c.name), c.isRecommended ? h("span", { class: "tag" }, "Recommended") : null),
-    c.effect === null ? null : h("span", { class: "effect" }, c.effect)))));
+    c.effect === null ? null : h("span", { class: "effect" }, c.effect)))),
+  sayNode(request, q.subject));
 
 /** A text field that a button opens, with "Send" and "Cancel". `draft` holds its text, and `body` gives what is sent, or null when nothing can be sent. */
 const fieldNode = ({ id, label, placeholder, note = null, effect, decision, draft, body, onSend, onCancel, changed }) => {
@@ -186,10 +197,13 @@ const approvalNode = (decision, structure, act) => h("article", { class: "card a
   proposalNodes(decision),
   coverageGroupNodes(decision.approval.coverage),
   decision.approval.decisions.length === 0 ? null : h("div", { class: "more" }, h("h3", {}, "Decisions in this proposal"), h("p", { class: "quiet" }, DECISIONS),
-    decision.approval.decisions.map((d, i) => onDemand(`decision:${i}`, [markNode(d.mark), d.title], h("div", { class: "reading" }, blocks(d.text))))),
+    h("ul", { class: "own" }, decision.approval.decisions.map((d, i) => h("li", {},
+      h("div", {}, markNode(d.mark), h("b", {}, d.title), d.origin === null ? null : h("p", { class: "quiet" }, d.origin),
+        d.text.length === 0 ? null : onDemand(`decision:${i}`, "Show the reason", h("div", { class: "reading" }, blocks(d.text)))),
+      sayNode(decision.request, d.subject))))),
   decision.approval.breaks.length === 0 ? null : h("div", { class: "more" }, h("h3", {}, "Contracts that change in a way that breaks their current users"),
     h("ul", {}, decision.approval.breaks.map((b) => h("li", {}, h("b", {}, b.contract), `, used by ${b.users.join(", ")}`)))),
-  askedNodes(decision), act);
+  askedNodes(decision), act, sayNode(decision.request, decision.approval.subject));
 
 const decisionNodes = ({ decision, structure, request }) => {
   const keys = draftKeys(request.id, decision.proposal);
@@ -209,7 +223,7 @@ const decisionNodes = ({ decision, structure, request }) => {
     heading("Action required", decision.count),
     h("p", { class: "sub" }, `For the request “${request.title}”`),
     reasonNode(decision),
-    decision.questions.map((q) => questionNode(q, decision.proposal, draft, changed)),
+    decision.questions.map((q) => questionNode(q, decision.request, decision.proposal, draft, changed)),
     changes.length === 0 ? null : h("article", { class: "card" }, h("p", { class: "kind" }, `Proposal ${decision.proposal}`), changes),
     decision.approval === null ? h("article", { class: "card" }, h("p", { class: "kind" }, "Your decision"), askedNodes(decision), act) : approvalNode(decision, structure, act),
   ].flat();
@@ -243,13 +257,14 @@ const retryNodes = ({ retries, raise, request, deleteRunData }) => {
     heading("Action required", retries.length + (raise === null ? 0 : 1)),
     h("p", { class: "sub" }, `For the request “${request.title}”`),
     limit?.node ?? null,
-    retries.map(({ item, title, text, reasons, effect, wayOut }, i) => h("article", { class: "card" },
+    retries.map(({ item, title, text, reasons, effect, wayOut, subject }, i) => h("article", { class: "card" },
       h("p", { class: "kind" }, title),
       h("h3", {}, text),
       // A reason can be a command to run, on a line of its own.
       reasons.map((r) => (r.startsWith("git ") ? command(r) : output([r]))),
       h("div", { class: "act" }, buttons[i], h("p", { id: `retry-effect:${item}`, class: "quiet" }, effect),
-        wayOut === null ? null : [h("p", { class: "quiet" }, wayOut), command(deleteRunData)]))),
+        wayOut === null ? null : [h("p", { class: "quiet" }, wayOut), command(deleteRunData)]),
+      sayNode(request.id, subject))),
   ].flat();
 };
 
@@ -264,6 +279,14 @@ const failedNodes = ({ failed, deleteRunData }) => [
   h("p", { class: "after" }, "Maket does not try a failed task again. In this version, the only way out is to delete the run data:"),
   command(deleteRunData),
 ].flat();
+
+/** What agents decided themselves. The owner reads it, and nothing waits for them. */
+const aloneNodes = ({ decidedAlone, request }) => [
+  heading("What agents decided themselves", decidedAlone.length),
+  h("p", { class: "sub" }, `No action is required. Press “${SAYS["should-have-told"]}” when Maket should ask you about such a decision. This changes nothing in this request.`),
+  h("div", { class: "card" }, h("ul", { class: "own" }, decidedAlone.map((d) => h("li", {},
+    h("div", {}, h("b", {}, d.title), h("div", { class: "reading" }, blocks(d.why)), h("p", { class: "quiet" }, d.who)), sayNode(request, d.subject))))),
+];
 
 const temporaryNodes = (temporary) => [
   heading("Temporary solutions", temporary.length),
@@ -319,6 +342,7 @@ const render = (d) => {
   if (isStuck) draw("action", { retries, raise, request: about, deleteRunData: commands.deleteRunData }, retryNodes);
   else draw("action", decision === null ? null : { decision, structure: approves ? structure : null, request: about }, decisionNodes);
   draw("failed", d.failed.length === 0 ? null : { failed: d.failed, deleteRunData: commands.deleteRunData }, failedNodes);
+  draw("alone", d.decidedAlone.length === 0 ? null : { decidedAlone: d.decidedAlone, request: request.id }, aloneNodes);
   // An approval shows the diagram itself.
   draw("structure", approves || structure.boxes.length === 0 ? null : { structure, notChecked: d.notChecked }, (s) => [
     heading(s.structure.title),

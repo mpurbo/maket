@@ -811,7 +811,7 @@ test("[request.decide/6] a proposal that was sent back is not built without an a
   await runner.send(decide(1, { verdict: "changes-requested", text: "No new part." }));
   await runner.idle();
   assert.equal(phase(runner), "waiting-for-owner");
-  assert.deepEqual(runner.snapshot().proposal, { number: 2, changes: [], items: ["approval:structure"], unclear: [], step: "ready" });
+  assert.deepEqual(runner.snapshot().proposal, { number: 2, changes: [], items: ["approval:structure"], unclear: [], step: "ready", decisions: [] });
   assert.ok(!m.calls.includes("commitDescription"));
 });
 
@@ -900,6 +900,38 @@ test("the document and its coverage are saved with the proposal, and a second pr
   assert.deepEqual([phase(runner), Object.keys(m.sources).sort(), m.sources["c1/needs.md"]], ["closed", ["c1/coverage.md", "c1/needs.md"], DOCUMENT]);
   assert.match(m.sources["c1/coverage.md"]!, /\| 3 \| Notes on a phone\. \| Dropped \| Nobody needs it\. \|/);
   assert.match(m.sources["c1/coverage.md"]!, /\[Add a note\]\(\.\.\/\.\.\/description\/features\/notes\/add\.md\), behaviours 1 and 3/);
+});
+
+// Where a decision comes from
+
+const decisionPage = (title: string, body: string) => `---\ntitle: "${title}"\nabout: ["service"]\n---\n\n${body}\n`;
+
+test("the check of a proposal records its new and changed decisions, and where they come from", async () => {
+  const main = { ...notesFiles, "decisions/old.md": decisionPage("Old", "- **Decision:** Old."), "decisions/same.md": decisionPage("Same", "- **Decision:** Same.") };
+  const result: ShapeResult = {
+    files: [
+      { path: "decisions/old.md", text: decisionPage("Old", "- **Decision:** New.") }, { path: "decisions/memory.md", text: decisionPage("Keep notes in memory", "- **Decision:** Memory.") },
+      { path: "decisions/local.md", text: decisionPage("One computer", "- **Reason:** The request names no other.") },
+    ],
+    questions: [], origins: [{ decision: "old", from: "request" }, { decision: "memory", from: "answer", question: "storage" }, { decision: "same", from: "request" }],
+  };
+  const m = memory({ main, answer: answers({ "shape:1:1": result }) });
+  const runner = await waiting(m);
+  const made = runner.snapshot().proposal!.decisions;
+  assert.deepEqual(made.map((d) => [d.id, d.title, d.from, d.question]).sort(), [
+    ["local", "One computer", "agent", null], ["memory", "Keep notes in memory", "answer", "storage"], ["old", "Old", "request", null],
+  ]);
+  assert.equal(made.find((d) => d.id === "local")!.text.trim(), "- **Reason:** The request names no other.");
+  await runner.send(decide(1, { verdict: "approved" }));
+  await runner.idle();
+  assert.deepEqual(runner.snapshot().decided, made);
+});
+
+test("the agent that writes a proposal is asked where each decision comes from, with one example for each origin", async () => {
+  const m = memory();
+  await waiting(m);
+  const { prompt } = m.requests[0]!;
+  for (const part of ["In `origins`", '"from": "request"', '"from": "answer", "question": "storage"', '"from": "agent"']) assert.ok(prompt.includes(part), part);
 });
 
 test("a choice without an effect goes back to the agent", async () => {

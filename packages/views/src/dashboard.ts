@@ -1,6 +1,7 @@
 import { commandLine } from "@maket/contracts";
 import type { Dashboard, Description, Item, Problem, Snapshot } from "@maket/contracts";
 import { decisionView } from "./decision.ts";
+import { decidedAlone, subject } from "./origins.ts";
 import { contractRow, featureRows } from "./refs.ts";
 import { isLimitReached, openRetries, requestView, titleOf, versionOf } from "./request.ts";
 import type { Around } from "./request.ts";
@@ -50,11 +51,11 @@ const RETRIES: Record<string, Pick<Retry, "title" | "effect">> = {
 const WHAT_TO_DO = "Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.";
 
 /** The first line of an item says what happened, and each other line is a reason. */
-const retryOf = (i: Item): Retry => {
+const retryOf = (s: Snapshot, i: Item): Retry => {
   const [text = "", ...rest] = i.text.split("\n");
   const reasons = rest.map((line) => line.replace(/^- /, "")).filter((line) => line.trim() !== "");
   const about = i.id.split(":")[0]!;
-  const retry = { item: i.id, ...RETRIES[about]!, text, reasons, wayOut: null };
+  const retry = { item: i.id, ...RETRIES[about]!, text, reasons, wayOut: null, subject: subject(s, `retry:${i.id}`, "not-needed", RETRIES[about]!.title) };
   if (about === "missing") return { ...retry, text: `${text} ${WHAT_TO_DO}` };
   if (about !== "close") return retry;
   return reasons.some((r) => r.startsWith("end to end: "))
@@ -102,9 +103,10 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     signIn: signInOf(i),
     request: requestView(snapshot, i),
     decision: decisionView(i),
-    retries: openRetries(snapshot).map(retryOf),
+    retries: openRetries(snapshot).map((item) => retryOf(snapshot, item)),
     raise: raiseOf(snapshot),
     failed: failedOf(snapshot),
+    decidedAlone: decidedAlone(snapshot),
     structure: structure(i),
     temporary: temporaryOf(shown, snapshot),
     version: version?.isOpen === true ? `The features and contracts are those of ${version.name}.` : null,

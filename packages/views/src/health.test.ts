@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HealthSchema } from "@maket/contracts";
-import type { EventData, Phase, Problem, Role } from "@maket/contracts";
+import type { EventData, Phase, Problem, Role, Says } from "@maket/contracts";
 import { accepted, build, ended, log, merge, merged, prepare } from "./fixture.ts";
 import { health } from "./index.ts";
 import { timeOf, timesOf } from "./time.ts";
@@ -28,7 +28,7 @@ test("health counts merged tasks, first attempts and tokens", () => {
   ), after(9));
   assert.deepEqual(h, {
     requests: 0, mergedTasks: 2, firstTime: 1, tokensPerMergedTask: 1500, workedMsPerMergedTask: 0,
-    tokensByRole: { shape: 250, read: 50, plan: 200, build: 2500, review: 0, answer: 0 }, ...NO_TIME, reviews: NO_REVIEWS,
+    tokensByRole: { shape: 250, read: 50, plan: 200, build: 2500, review: 0, answer: 0 }, ...NO_TIME, reviews: NO_REVIEWS, feedback: [],
   });
   assert.deepEqual(HealthSchema.parse(h), h);
 });
@@ -46,7 +46,7 @@ test("the reader has its own number of tokens", () => {
 test("an empty log has no numbers per task", () => {
   assert.deepEqual(health([], after(0)), {
     requests: 0, mergedTasks: 0, firstTime: 0, tokensPerMergedTask: null, workedMsPerMergedTask: null,
-    tokensByRole: { shape: 0, read: 0, plan: 0, build: 0, review: 0, answer: 0 }, ...NO_TIME, reviews: NO_REVIEWS,
+    tokensByRole: { shape: 0, read: 0, plan: 0, build: 0, review: 0, answer: 0 }, ...NO_TIME, reviews: NO_REVIEWS, feedback: [],
   });
 });
 
@@ -106,4 +106,20 @@ test("a review without a result does not count, and neither does the result of a
   const invalid: EventData = { kind: "session-ended", effect: "review:a:1:1", outcome: "finished", result: { approved: "no" }, reason: null, tokens: 10 };
   for (const e of [failed, invalid]) assert.deepEqual(health(reviews([request, e]), after(9)).reviews, NO_REVIEWS);
   assert.deepEqual(health(reviews([session("plan"), { ...end, effect: "plan:1" } as EventData]), after(9)).reviews, NO_REVIEWS);
+});
+
+test("the extra answers of all requests are listed, the newest first, without what was taken back or refused", () => {
+  const says = (request: string, about: string, isOn: boolean, o: { says?: Says; text?: string } = {}): EventData =>
+    ({ kind: "feedback-sent", request, about, says: "not-needed", isOn, text: about, by: "owner", ...o });
+  const second: EventData = { ...asked, change: "c2", text: "List notes\n\nThe oldest first" } as EventData;
+  const all = health(log(
+    [0, null, asked], [1, null, says("c1", "a", true, { text: "Question: Which color?" })], [2, null, says("c1", "b", true)], [3, null, says("c1", "b", false)], [4, null, phase("closed")],
+    // The same thing can be shown in two requests.
+    [5, null, second], [6, null, says("c2", "b", true, { says: "should-have-told", text: "Decision: Use blue" })],
+    [7, null, says("c1", "a", false)], [7, 8, { kind: "command-refused", reason: "This request is not shown any more." }],
+  ), after(9)).feedback;
+  assert.deepEqual(all, [
+    { says: "You should have told me", about: "Decision: Use blue", request: "List notes" },
+    { says: "You didn't need to tell me", about: "Question: Which color?", request: "Save notes" },
+  ]);
 });

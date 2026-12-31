@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { costText, coverageCounts, coverageText, healthRows, signInText, timeText, waitText, whenText } from "../public/words.js";
+import { costText, coverageCounts, coverageText, healthRows, SAYS, signInText, timeText, waitText, whenText } from "../public/words.js";
 
 const NOW = new Date(2026, 11, 27, 10, 0);
 const local = (...parts) => new Date(...parts).toISOString();
@@ -27,6 +27,10 @@ test("the coverage page counts what happened to the entries", () => {
   const rows = (...statuses) => statuses.map((status) => ({ status }));
   assert.equal(coverageCounts(rows("Complete", "Rule", "Planned", "Later", "Later", "Dropped", "Not a requirement")), "3 in the description, 2 later, 1 dropped, 1 not a requirement.");
   assert.equal(coverageCounts(rows("Not a requirement", "Not a requirement")), "0 in the description, 2 not requirements.");
+});
+
+test("the two extra answers have the words of the run health", () => {
+  assert.deepEqual(SAYS, { "not-needed": "You didn't need to tell me", "should-have-told": "You should have told me" });
 });
 
 test("a time is given in hours and minutes", () => {

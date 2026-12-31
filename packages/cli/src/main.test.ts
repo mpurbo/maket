@@ -449,7 +449,7 @@ test("`status` shows what the Build Dashboard shows, before a request, while a p
   assert.match(waiting, /Question about proposal 1: Where should notes be stored\?/);
   assert.match(waiting, /In memory \(recommended\): Notes are lost when the service stops\. This is a temporary solution\./);
   assert.match(waiting, /In a file: Notes are kept when the service stops\./);
-  assert.match(waiting, /2 new parts, 1 new contract/);
+  assert.match(waiting, /2 new parts, 1 new contract, 2 new decisions/);
   assert.match(waiting, /Notes service: New, 2 features/);
   assert.match(waiting, /Uses: Notes API of Notes service/);
   // The diagram is part of the approval, and stands there only once.

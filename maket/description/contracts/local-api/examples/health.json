@@ -21,5 +21,17 @@
     "findings": [
       "service/src/store.ts: The notes are written without a lock, so two requests at the same time can lose one."
     ]
-  }
+  },
+  "feedback": [
+    {
+      "says": "You should have told me",
+      "about": "Decision: Use the service on one computer only",
+      "request": "Save short notes from the terminal and list them later."
+    },
+    {
+      "says": "You didn't need to tell me",
+      "about": "Question: Where should notes be stored?",
+      "request": "Save short notes from the terminal and list them later."
+    }
+  ]
 }

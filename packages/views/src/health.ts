@@ -1,6 +1,8 @@
 import { ReviewResultSchema } from "@maket/contracts";
 import type { Event, Health, Role } from "@maket/contracts";
-import { timesOf } from "./time.ts";
+import { SAYS } from "./origins.ts";
+import { firstLine } from "./request.ts";
+import { byRequest, timesOf } from "./time.ts";
 import { isRepeated } from "./trace.ts";
 
 /** So many findings of reviews are listed. */
@@ -46,6 +48,14 @@ const reviewsOf = (events: Event[]): Health["reviews"] => {
   };
 };
 
+/** The extra answers that were not taken back, the newest first. The last one about something counts. */
+const feedbackOf = (events: Event[]): Health["feedback"] => byRequest(events).flatMap((own) => {
+  const [first] = own;
+  const title = first?.data.kind === "change-requested" ? firstLine(first.data.text) : "";
+  const sent = own.flatMap(({ data }) => (data.kind === "feedback-sent" ? [data] : []));
+  return sent.filter((f, i) => f.isOn && !sent.slice(i + 1).some((later) => later.about === f.about)).map((f) => ({ says: SAYS[f.says], about: f.text, request: title }));
+}).toReversed();
+
 /** Measures over the whole log. The numbers for each merged task count everything, also the proposals, the plans and the reviews. */
 export const health = (events: Event[], now: string): Health => {
   const attempts = attemptsOfMerged(events);
@@ -65,5 +75,6 @@ export const health = (events: Event[], now: string): Health => {
     stoodStillMs: sum(times.map((t) => t.stoodStillMs)),
     waitingForOwnerMs: sum(times.map((t) => t.waitedForOwnerMs)),
     reviews: reviewsOf(events),
+    feedback: feedbackOf(events),
   };
 };

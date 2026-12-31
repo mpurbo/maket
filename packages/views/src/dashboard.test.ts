@@ -53,11 +53,13 @@ test("a failed task names why each attempt failed and the tasks that wait for it
   assert.deepEqual(view(s).failed, [{ id: "a", title: "Build a", attempts: [{ attempt: 1, reasons: ["cli: No report"] }, { attempt: 2, reasons: ["a: No check"] }, { attempt: 3, reasons: ["a: The test failed"] }], waiting: ["Build b", "Build c"] }]);
 });
 
+const subjectOf = (item: string, text: string) => ({ about: `retry:${item}`, says: "not-needed", text, isOn: false });
+
 test("a refused end can be tried again, and says what the way out is", () => {
   const main = view(refusedEnd("README.md: It has changes", "main: It has commits"));
   assert.deepEqual([main.decision, main.retries], [null, [{
     item: "close:1", title: "The request could not be finished", text: "The main branch could not be updated.", reasons: ["README.md: It has changes", "main: It has commits"],
-    effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch.", wayOut: null,
+    effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch.", wayOut: null, subject: subjectOf("close:1", "The request could not be finished"),
   }]]);
   const tests = view(refusedEnd("end to end: These tests fail: adds\nThe command was: node --test")).retries[0]!;
   assert.deepEqual([tests.text, tests.reasons], ["The tests across all parts failed.", ["end to end: These tests fail: adds", "The command was: node --test"]]);
@@ -68,8 +70,8 @@ test("a refused end can be tried again, and says what the way out is", () => {
 test("what waits to be tried again is shown in the order in which it was queued, without what was answered", () => {
   const items = [retry("review:a:2", 'Review 2 of the task "Build a" failed 3 times.\n- It crashed'), retry("missing:c", "Old", "try again"), retry("missing:b", 'The task "Build b" can\'t continue.\n- The program ffmpeg: It converts sound')];
   assert.deepEqual(view(inPhase("building", { items })).retries, [
-    { item: "review:a:2", title: "A review could not be completed", text: 'Review 2 of the task "Build a" failed 3 times.', reasons: ["It crashed"], effect: "A new agent then reviews the task. This does not count as an attempt of the task.", wayOut: null },
-    { item: "missing:b", title: "The agent is missing something", text: 'The task "Build b" can\'t continue. Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.', reasons: ["The program ffmpeg: It converts sound"], effect: "The agent then continues where it stopped. This does not count as an attempt of the task.", wayOut: null },
+    { item: "review:a:2", title: "A review could not be completed", text: 'Review 2 of the task "Build a" failed 3 times.', reasons: ["It crashed"], effect: "A new agent then reviews the task. This does not count as an attempt of the task.", wayOut: null, subject: subjectOf("review:a:2", "A review could not be completed") },
+    { item: "missing:b", title: "The agent is missing something", text: 'The task "Build b" can\'t continue. Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.', reasons: ["The program ffmpeg: It converts sound"], effect: "The agent then continues where it stopped. This does not count as an attempt of the task.", wayOut: null, subject: subjectOf("missing:b", "The agent is missing something") },
   ]);
 });
 
@@ -77,7 +79,7 @@ test("an agent that can't be started can be tried again", () => {
   const [harness] = view(inPhase("planning", { items: [retry("harness", "The agent can't be started. Reason: Nobody is signed in")] })).retries;
   assert.deepEqual(harness, {
     item: "harness", title: "The agent can't be started", text: "The agent can't be started. Reason: Nobody is signed in", reasons: [],
-    effect: "Maket then starts the agent again. This does not count as an attempt of a task.", wayOut: null,
+    effect: "Maket then starts the agent again. This does not count as an attempt of a task.", wayOut: null, subject: subjectOf("harness", "The agent can't be started"),
   });
 });
 

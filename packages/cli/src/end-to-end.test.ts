@@ -102,7 +102,10 @@ test("the example goes from a request to merged, tested code, through the API on
   const waiting = await until(() => dashboardOf(engine), (d) => d.decision !== null, "the decision");
   assert.equal(waiting.decision!.count, 2);
   assert.deepEqual(waiting.decision!.questions.map((q) => q.id), ["storage"]);
-  assert.equal(waiting.decision!.approval?.counts, "2 new parts, 1 new contract");
+  assert.equal(waiting.decision!.approval?.counts, "2 new parts, 1 new contract, 2 new decisions");
+  assert.deepEqual(waiting.decision!.approval?.decisions.map((d) => d.origin), [
+    "Where it comes from: the recommended answer to “Where should notes be stored?”.", "Where it comes from: the agent decided this itself.",
+  ]);
   assert.equal(waiting.structure.shows, "changes");
   await decideAll(engine, waiting);
   const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
@@ -112,6 +115,11 @@ test("the example goes from a request to merged, tested code, through the API on
   assert.deepEqual([box("service").words, box("cli").words], ["Temporary solution", "Complete"]);
   assert.deepEqual(end.temporary.map((t) => t.id), ["memory-store"]);
   assert.equal(end.decision, null);
+  // The first attempt of the command line tool had the same decision, and it is there once.
+  assert.deepEqual(end.decidedAlone.map((d) => [d.title, d.who]), [
+    ["Use the service on one computer only", "Decided in proposal 1"], ["The ids of notes are 1, 2, 3 and so on.", "Decided by the agent of “Save and list notes in the service”"],
+    ["Without a command, the tool prints how to use it.", "Decided by the agent of “Add and list notes from the terminal”"],
+  ]);
   assert.deepEqual(end.structure.lines.map(({ user, provider, contract }) => ({ user, provider, contract })), [{ user: "cli", provider: "service", contract: "notes-api" }]);
 
   // The trace of a task has one line for each attempt.
@@ -151,6 +159,7 @@ test('the answer "In a file" gives a second proposal, and notes that survive a r
   assert.deepEqual(second.decision!.kept, [{ question: "Where should notes be stored?", choice: "In a file" }]);
   assert.deepEqual(second.decision!.questions, []);
   assert.match(second.decision!.reason!, /“In a file”/);
+  assert.equal(second.decision!.approval!.decisions.find((d) => d.title === "Keep the notes in a file")!.origin, "Where it comes from: your answer “In a file” to “Where should notes be stored?”.");
   await decideAll(engine, second);
 
   const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");

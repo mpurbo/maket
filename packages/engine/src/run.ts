@@ -1,4 +1,4 @@
-import type { BuildResult, Command, Effect, EventData, NewItem, Outcome, Problem, ShapeResult, Snapshot, StandIn, StructuralChange, Task } from "@maket/contracts";
+import type { BuildResult, Command, Effect, EventData, NewItem, Outcome, Problem, ProposedDecision, Says, ShapeResult, Snapshot, StandIn, StructuralChange, Task } from "@maket/contracts";
 import { apply, decide, initial, pending, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 
@@ -26,6 +26,10 @@ export const answer = (item: string, text: string): EventData => ({ kind: "item-
 /** The owner's decision about a proposal. What is left out is empty. */
 export const decision = (proposal: number, o: { request?: string; answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
   ({ kind: "decision-sent", request: o.request ?? "c1", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });
+
+/** An extra answer of the owner about something that is shown. */
+export const extra = (about: string, isOn = true, o: { request?: string; says?: Says; text?: string } = {}): Command =>
+  ({ kind: "feedback-sent", request: o.request ?? "c1", about, says: o.says ?? "not-needed", isOn, text: o.text ?? "Approval of proposal 1", by: "owner" });
 
 /** What the owner wants to know about a proposal. */
 export const questionTo = (proposal: number, text: string, request = "c1"): Command => ({ kind: "question-asked", request, proposal, text, by: "owner" });
@@ -66,7 +70,7 @@ const results = { shape: proposal, read: { answers: [], unclear: [] }, plan: { t
 
 export const ended = (e: string, outcome: Outcome, result: unknown = null, reason: string | null = null): EventData =>
   ({ kind: "session-ended", effect: e, outcome, result, reason, tokens: 100 });
-export const checked = (e: string, o: { problems?: Problem[]; changes?: StructuralChange[]; items?: NewItem[] }): EventData =>
+export const checked = (e: string, o: { problems?: Problem[]; changes?: StructuralChange[]; items?: NewItem[]; decisions?: ProposedDecision[] }): EventData =>
   ({ kind: "proposal-checked", effect: e, problems: [], changes: [], items: [], ...o });
 export const verified = (e: string, o: { problems?: Problem[]; risks?: string[]; standIns?: StandIn[] }): EventData =>
   ({ kind: "task-verified", effect: e, report: { ok: (o.problems ?? []).length === 0, problems: o.problems ?? [], proven: [] }, risks: o.risks ?? [], standIns: o.standIns ?? [] });

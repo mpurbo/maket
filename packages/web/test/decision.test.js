@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changesBody, firstButton, limitBody, questionBody, situationOf } from "../public/decision.js";
+import { changesBody, feedbackBody, firstButton, limitBody, questionBody, situationOf } from "../public/decision.js";
 
 // The button is not active yet, but the person must know what it will do.
 const FIRST = "Answer the question above first. With the recommended answer, this button sends it and starts the plan and the build. With another answer, the agent writes a new proposal.";
@@ -94,4 +94,10 @@ test("a question is sent as it was typed, and not while an agent still answers t
 test("a refusal of a question is out of date when the answer to the last one arrives", () => {
   const at = (state) => situationOf({ request: { id: "r7" }, decision: { proposal: 3, asked: [{ number: 1, state }] }, retries: [], raise: null });
   assert.notEqual(at("open"), at("answered"));
+});
+
+test("an extra answer sends what it is about, and the same button takes it back", () => {
+  const subject = { about: "proposal:1:approval", says: "not-needed", text: "Approval of proposal 1", isOn: false };
+  assert.deepEqual(feedbackBody("r1", subject), { request: "r1", about: "proposal:1:approval", says: "not-needed", isOn: true });
+  assert.deepEqual(feedbackBody("r1", { ...subject, isOn: true }), { request: "r1", about: "proposal:1:approval", says: "not-needed", isOn: false });
 });

@@ -377,6 +377,9 @@ export const decide = (s: State, e: EventData): Decided => {
     case "question-asked":
     case "limit-set":
       return inOrder(onCommand(e), release, askForLimit)(s);
+    case "feedback-sent":
+      // An extra answer is only recorded.
+      return s.latest.refused === null ? nothing : onCommand(e)(s);
     case "harness-waits":
       return tellOfWait(e)(s);
     case "viewer-looked":

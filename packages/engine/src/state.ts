@@ -1,5 +1,5 @@
-import { AnswerResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReadResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
-import type { Command, Covered, Effect, EventData, Fact, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, Result, ShapeResult, Snapshot, Source, StandIn, Stopped, StructuralChange, Task, TaskStatus, Unclear, Wait } from "@maket/contracts";
+import { AnswerResultSchema, BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReadResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
+import type { Command, Covered, Effect, EventData, Fact, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, ProposedDecision, Result, ShapeResult, Snapshot, Source, StandIn, Stopped, StructuralChange, Task, TaskDecision, TaskStatus, Unclear, Wait } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
@@ -9,6 +9,7 @@ export type Session = Extract<Effect, { kind: "run-session" }>;
  * `failedReviews` holds the number of a review, 1 or 2, once for each time that it gave no result.
  * `notes` holds why the last attempt failed, and `earlierNotes` why each one before it failed.
  * `denied` holds what the agent was not allowed to do in the current attempt, and `session` is its last session.
+ * `decisions` holds what the agent decided itself in the last build.
  */
 export type TaskState = Task & {
   status: TaskStatus;
@@ -22,9 +23,10 @@ export type TaskState = Task & {
   failedReviews: number[];
   denied: string[];
   session: string | null;
+  decisions: TaskDecision[];
 };
 
-const fresh = { reviews: [], standIns: [], replaced: [], risks: [], failedReviews: [], session: null };
+const fresh = { reviews: [], standIns: [], replaced: [], risks: [], failedReviews: [], session: null, decisions: [] };
 
 /** A session that waits for its next start. */
 export type Held = {
@@ -51,11 +53,15 @@ export type State = {
    * `queue` holds the items that are queued when the reader is done, and `unclear` what it did not understand.
    * `isRewrite` is true when an earlier proposal of the same round was valid already.
    */
-  proposal: { number: number; result: ShapeResult; changes: StructuralChange[]; items: string[]; queue: NewItem[]; unclear: Unclear[]; isRewrite: boolean } | null;
+  proposal: { number: number; result: ShapeResult; changes: StructuralChange[]; items: string[]; queue: NewItem[]; unclear: Unclear[]; isRewrite: boolean; decisions: ProposedDecision[] } | null;
+  /** The new and changed decisions of the proposal that was committed. */
+  decided: ProposedDecision[];
   /** What the owner decided for this change, one entry for each proposal. */
   decisions: OwnerDecision[];
   /** What the owner asked about the proposals of this change, the oldest first. */
   questions: OwnerQuestion[];
+  /** The extra answers of the owner about this change that were not taken back. */
+  feedback: Snapshot["feedback"];
   /** Why the change has stopped. */
   stopped: Stopped | null;
   tasks: TaskState[];
@@ -95,7 +101,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, source: null, coverage: null, phase: "closed", round: 0, failures: [], proposal: null, decisions: [], questions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
+  change: null, source: null, coverage: null, phase: "closed", round: 0, failures: [], proposal: null, decided: [], decisions: [], questions: [], feedback: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
   proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -194,6 +200,8 @@ const refusal = (s: State, c: Command): string | null => {
   if (c.kind === "limit-set") return refusalOfLimit(s, c.usd);
   if (c.kind === "decision-sent") return refusalOfDecision(s, c);
   if (c.kind === "question-asked") return refusalOfQuestion(s, c);
+  // The same thing, such as the approval of proposal 1, can be shown in two requests.
+  if (c.kind === "feedback-sent") return c.request === s.change?.id ? null : "This request is not shown any more.";
   const item = s.items.find((i) => i.id === c.item);
   if (item === undefined) return `There is no item ${c.item}.`;
   if (item.answer !== null) return `The item ${c.item} already has an answer: ${item.answer}`;
@@ -265,6 +273,8 @@ const command = (s: State, c: Command): State => {
       return decisionSent({ ...s, latest: nothing }, c);
     case "question-asked":
       return { ...s, latest: nothing, questions: [...s.questions, { number: s.questions.length + 1, proposal: c.proposal, text: c.text, state: "open", answer: null }] };
+    case "feedback-sent":
+      return { ...s, latest: nothing, feedback: [...s.feedback.filter((f) => f.about !== c.about), ...(c.isOn ? [{ about: c.about, says: c.says, text: c.text }] : [])] };
     case "limit-set":
       return {
         ...s, latest: nothing, limitUsd: c.usd, isUnlimited: c.usd === null,
@@ -425,9 +435,12 @@ const addAnswer = (s: State, f: Fact, answered: Effect): State => {
   return isLast || !canAnswer(s, question) ? setQuestion(s, question.number, { state: "failed", answer: null }) : s;
 };
 
-/** Keeps what the next attempt, or the same session later, needs to know about a building session. */
-const addBuild = (s: State, f: Ended, answered: Session, session: string | null): State =>
-  (answered.role !== "build" || answered.task === null ? s : updateTask(s, answered.task, (t) => ({ ...t, session, denied: [...new Set([...t.denied, ...(f.denied ?? [])])] })));
+/** Keeps what the next attempt, the same session later, or the owner needs to know about a building session. */
+const addBuild = (s: State, f: Ended, answered: Session, session: string | null): State => {
+  if (answered.role !== "build" || answered.task === null) return s;
+  const r = resultOf(f, answered, BuildResultSchema);
+  return updateTask(s, answered.task, (t) => ({ ...t, session, denied: [...new Set([...t.denied, ...(f.denied ?? [])])], decisions: r.ok ? r.value.decisions : t.decisions }));
+};
 
 /** Why this attempt of a proposal or a plan failed. The saving of a proposal is another step, and no agent repeats it. */
 const failuresIn = (f: Fact, answered: Effect): string[] => {
@@ -475,11 +488,11 @@ const fact = (s: State, f: Fact): State => {
           coverage: s.source === null ? null : answered.result.coverage ?? null,
           proposal: {
             number: s.round, result: answered.result, changes: f.changes, items: f.items.filter((i) => i.blocks).map((i) => i.id),
-            queue: f.items, unclear: [], isRewrite: hasProposal(s),
+            queue: f.items, unclear: [], isRewrite: hasProposal(s), decisions: f.decisions ?? [],
           },
         };
     case "proposal-committed":
-      return { ...next, proposal: null, failures: [], proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
+      return { ...next, proposal: null, decided: s.proposal?.decisions ?? [], failures: [], proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
     case "task-merged":
       return { ...next, notChecked: f.notChecked ?? s.notChecked };
     case "task-verified":
@@ -519,6 +532,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "item-answered":
     case "decision-sent":
     case "question-asked":
+    case "feedback-sent":
     case "limit-set":
       return command(s, e);
     case "viewer-looked":
