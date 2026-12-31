@@ -50,9 +50,9 @@ From the real run of part 8a.2 on 2026-12-30 and 2026-12-31: the notes example, 
 
 All three checks that failed had the same kind of problem: "This sentence is also on ...". The instructions tell the agent to link to a fact on another page. When two pages link to the same place, the agent writes the same sentence on both, and the form check refuses it.
 
-## Not answered yet
+## Other answers
 
-- What did the other engineer mark (test S5)?
-- How many remarks "Not clear" were useful?
-- Does "Run health" say how long Maket worked, and how long it waited?
-- Are the diagrams easy to read? The pages of this run have none.
+- The remarks "Not clear" were useful.
+- "Run health" is fine.
+- Test S5 was not done, because I work alone at the moment. So no other person has read the pages yet.
+- The diagrams of the steps are not judged yet, because the pages of this run have none.
