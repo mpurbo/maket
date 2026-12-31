@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { costText, healthRows, signInText, timeText, waitText } from "../public/words.js";
+import { costText, healthRows, signInText, timeText, waitText, whenText } from "../public/words.js";
 
 const NOW = new Date(2026, 11, 27, 10, 0);
 const local = (...parts) => new Date(...parts).toISOString();
@@ -32,6 +32,11 @@ test("the end of the sign-in is shown only when it is soon", () => {
   const endsAt = local(2027, 0, 2, 9, 0);
   assert.equal(signInText({ endsAt, isSoon: true }), "The sign-in of the agent ends on 2 January 2027. Sign in again in the account where Maket runs.");
   assert.deepEqual([signInText({ endsAt, isSoon: false }), signInText(null)], [null, null]);
+});
+
+test("an entry of the conversation has its day only when the entry before it has another one", () => {
+  const [first, second, next] = [local(2026, 11, 30, 10, 2), local(2026, 11, 30, 23, 59), local(2026, 11, 31, 9, 5)];
+  assert.deepEqual([whenText(first, null), whenText(second, first), whenText(next, second)], ["30 December, 10:02", "23:59", "31 December, 09:05"]);
 });
 
 const MINUTE = 60_000;

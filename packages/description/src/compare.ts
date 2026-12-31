@@ -2,7 +2,7 @@ import type { ContractPage, Description, StructuralChange } from "@maket/contrac
 import { partChain } from "./tree.ts";
 
 /** JSON text in which the order of the keys means nothing. */
-const canonical = (value: unknown): string =>
+export const canonical = (value: unknown): string =>
   JSON.stringify(value, (_, v: unknown) =>
     v !== null && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))

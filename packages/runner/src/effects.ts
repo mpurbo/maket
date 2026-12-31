@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
-import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
+import { compareWithCode, pageChanges, parseDescription, structuralChanges } from "@maket/description";
 import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, ReadResult, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { questionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
@@ -199,8 +199,9 @@ const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
 const proposalChecked = async (s: Shell, e: EffectOf<"check-proposal">): Promise<Fact> => {
   const checked = checkProposal(await s.ports.workspace.description("main"), e.result);
   if (!checked.ok) return { effect: e.id, kind: "proposal-checked", problems: checked.problems, changes: [], items: [] };
-  const changes = structuralChanges(await descriptionOfMain(s), checked.value);
-  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes, s.state().decisions) };
+  const main = await descriptionOfMain(s);
+  const changes = structuralChanges(main, checked.value);
+  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes, s.state().decisions), pages: pageChanges(main, checked.value) };
 };
 
 const commitProposal = async (s: Shell, e: EffectOf<"commit-proposal">): Promise<Fact> => {

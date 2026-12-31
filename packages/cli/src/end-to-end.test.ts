@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { DashboardSchema, EventSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
+import { ConversationViewSchema, DashboardSchema, EventSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, Effect, Event, Task } from "@maket/contracts";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../description/src/fixture.ts";
@@ -197,8 +197,8 @@ test("each address that status prints leads to a page", async () => {
   await proposal(engine, 1);
   const { out } = await maket(home, "status", repo);
   const found = [...out.matchAll(/http:\/\/\S+/g)].map((m) => new URL(m[0]));
-  // The overview, three features, a contract and two parts.
-  assert.equal(found.length, 7);
+  // The conversation, and then the overview, three features, a contract and two parts.
+  assert.equal(found.length, 8);
 
   // The browser finds the page of an address with this file.
   const file = await fetch(`${engine.url}/route.js`, { headers: { authorization: `Bearer ${engine.token}` } });
@@ -206,6 +206,11 @@ test("each address that status prints leads to a page", async () => {
   for (const address of found) {
     assert.deepEqual([address.origin, address.searchParams.get("token")], [engine.url, engine.token]);
     const { view, id } = routeOf(address.hash);
+    if (address === found[0]) {
+      assert.equal(view, "conversation");
+      assert.equal(ConversationViewSchema.parse(await api(engine)("GET", "/api/conversation")).entries.length, 2);
+      continue;
+    }
     assert.equal(view, "page", address.hash);
     const page = PageViewSchema.parse(await api(engine)("GET", `/api/page/${encodeURIComponent(id!)}`));
     assert.equal(page.mark, "New", address.hash);

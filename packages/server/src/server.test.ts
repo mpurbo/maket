@@ -5,13 +5,13 @@ import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { DashboardSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
+import { ConversationViewSchema, DashboardSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, SessionEvent } from "@maket/contracts";
 import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
 import { dashboard } from "@maket/views";
 import type { Memory } from "../../runner/src/memory.ts";
-import { built, memory, milestone1Log, runnerFor, shaped } from "../../runner/src/memory.ts";
+import { built, memory, milestone1bLog, milestone1Log, milestone2Log, milestone3aLog, runnerFor, shaped } from "../../runner/src/memory.ts";
 import { createEventNotifier, startServer } from "./index.ts";
 
 const TOKEN = "a-secret-token";
@@ -35,7 +35,10 @@ const start = async (ports: (m: Memory) => Partial<Ports> = () => ({}), limitUsd
   const notifications = createEventNotifier();
   const m = memory({ ports: (own) => ({ notifier: notifications, ...ports(own) }) });
   let clock = Date.parse("2026-12-24T10:00:00.000Z");
-  const runner = createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)) });
+  return serving(createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)) }), notifications, limitUsd);
+};
+
+const serving = async (runner: Runner, notifications: Started["notifications"], limitUsd: () => Promise<number | null> = async () => null): Promise<Started> => {
   await runner.start();
   const server = await startServer({ runner, port: 0, token: TOKEN, publicDir, notifications, isSimulated: true, notice: "Another project", program: "/opt/maket/main.ts", project: "/tmp/my notes", limitUsd });
   closers.push(async () => {
@@ -228,6 +231,24 @@ test("the dashboard can show the recorded logs of milestone 1", async () => {
   }
 });
 
+test("the recorded logs of all earlier milestones give a conversation", async () => {
+  const logs = [
+    milestone1Log("complete"), milestone1Log("one-answer"), milestone1Log("waiting"),
+    ...[milestone1bLog, milestone2Log, milestone3aLog].flatMap((log) => [log("complete"), log("building"), log("waiting")]),
+  ];
+  for (const [i, log] of logs.entries()) {
+    const runner = runnerFor(memory({ log }));
+    const s = await serving(runner, createEventNotifier());
+    const answer = await call(s.port, "/api/conversation", { headers: bearer });
+    const view = ConversationViewSchema.parse(JSON.parse(answer.text));
+    const titles = view.entries.map((e) => e.title);
+    const proposals = log.filter((e) => e.data.kind === "phase-changed" && e.data.phase === "shaping").map((_, n) => `Proposal ${n + 1}`);
+    assert.deepEqual(titles.filter((t) => t.startsWith("Proposal")), proposals, `log ${i}`);
+    assert.deepEqual([titles[0], titles.filter((t) => t === "Approved").length === 0], ["Request", view.canDecide], `log ${i}: ${titles.join(", ")}`);
+    assert.ok(view.entries.some((e) => e.items.includes("The agent asks: Where should notes be stored?")), `log ${i}`);
+  }
+});
+
 // The addresses for the Build Dashboard
 
 /** The decision that approves the proposal that waits. */
@@ -315,6 +336,16 @@ test("the dashboard passes its schema before a request, while a proposal waits a
   await s.runner.idle();
   const end = await dashboardOf(s);
   assert.deepEqual([end.decision, end.request?.steps.map((x) => x.state), end.structure.boxes.map((b) => b.words)], [null, ["done", "done", "done", "done", "done"], ["Complete", "Complete"]]);
+});
+
+test("the conversation has an address, which gives 404 before the first request", async () => {
+  const s = await start();
+  assert.equal((await call(s.port, "/api/conversation", { headers: bearer })).status, 404);
+  await requestChange(s);
+  const view = ConversationViewSchema.parse(JSON.parse((await call(s.port, "/api/conversation", { headers: bearer })).text));
+  assert.deepEqual([view.project, view.canDecide, view.entries.map((e) => e.title)], ["Notes", true, ["Request", "Proposal 1"]]);
+  assert.ok(view.entries[1]!.items.includes("2 new parts: Command line tool, Notes service"), view.entries[1]!.items.join("\n"));
+  assert.equal((await post(s.port, "/api/conversation", {})).status, 405);
 });
 
 test("a page has an address, and a wrong one gives 404", async () => {

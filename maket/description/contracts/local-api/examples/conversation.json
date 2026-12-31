@@ -1,0 +1,179 @@
+{
+  "kind": "Conversation",
+  "project": "Notes",
+  "request": {
+    "id": "20261231100200-1",
+    "title": "Save short notes from the terminal and list them later."
+  },
+  "canDecide": false,
+  "entries": [
+    {
+      "at": "2026-12-31T10:02:00.000Z",
+      "who": "You",
+      "title": "Request",
+      "text": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "Save short notes from the terminal and list them later.",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        }
+      ],
+      "items": [],
+      "notes": [],
+      "more": {
+        "label": "Show the full request",
+        "text": "Save short notes from the terminal and list them later.\n\n- `notes add <text>` saves a note and prints its id.\n- `notes list` prints all notes, oldest first, one note per line.\n- A note without text is refused.\n\nA small service keeps the notes. The command line tool talks to it over HTTP, and never reads its data in another way.\n"
+      }
+    },
+    {
+      "at": "2026-12-31T10:06:00.000Z",
+      "who": "Agent",
+      "title": "Proposal 1",
+      "text": [],
+      "items": [
+        "1 new overview: Notes",
+        "3 new features: Notes, Add a note, List all notes",
+        "1 new contract: Notes API",
+        "2 new parts: Command line tool, Notes service",
+        "The agent asks: Where should notes be stored?"
+      ],
+      "notes": [],
+      "more": null
+    },
+    {
+      "at": "2026-12-31T10:10:00.000Z",
+      "who": "You",
+      "title": "Question about proposal 1",
+      "text": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "Why is there a service?",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        },
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "The command line tool could store the notes itself.",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        }
+      ],
+      "items": [],
+      "notes": [],
+      "more": null
+    },
+    {
+      "at": "2026-12-31T10:14:00.000Z",
+      "who": "Agent",
+      "title": "Answer",
+      "text": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "look": "plain",
+              "to": null,
+              "text": "Without a service, the system would have one part and no contract. If you want this, request changes."
+            }
+          ]
+        }
+      ],
+      "items": [],
+      "notes": [
+        "Proposal 1 stayed the same."
+      ],
+      "more": null
+    },
+    {
+      "at": "2026-12-31T10:18:00.000Z",
+      "who": "You",
+      "title": "Changes requested",
+      "text": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "Say in the overview that the notes are for one person.",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        }
+      ],
+      "items": [
+        "Where should notes be stored? In memory"
+      ],
+      "notes": [],
+      "more": null
+    },
+    {
+      "at": "2026-12-31T10:22:00.000Z",
+      "who": "Agent",
+      "title": "Proposal 2",
+      "text": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "It replaces proposal 1. Your answer “In memory” is kept.",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        }
+      ],
+      "items": [
+        "1 new overview: Notes",
+        "3 new features: Notes, Add a note, List all notes",
+        "1 new contract: Notes API",
+        "2 new parts: Command line tool, Notes service"
+      ],
+      "notes": [],
+      "more": null
+    },
+    {
+      "at": "2026-12-31T10:26:00.000Z",
+      "who": "You",
+      "title": "Approved",
+      "text": [],
+      "items": [
+        "You approved proposal 2."
+      ],
+      "notes": [],
+      "more": null
+    },
+    {
+      "at": "2026-12-31T10:30:00.000Z",
+      "who": "Maket",
+      "title": "Complete",
+      "text": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "All tasks are built and tested, and the result is in the main branch.",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        }
+      ],
+      "items": [],
+      "notes": [],
+      "more": null
+    }
+  ]
+}

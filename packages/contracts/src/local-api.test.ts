@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { z } from "zod";
-import { DashboardSchema, HealthSchema, LocalApiSchema, PageViewSchema } from "./index.ts";
+import { ConversationViewSchema, DashboardSchema, HealthSchema, LocalApiSchema, PageViewSchema } from "./index.ts";
 
 // The contract local-api in Maket's own description says what the Build Dashboard gets from the server.
 
@@ -16,8 +16,8 @@ test("the schema of the contract local-api is the schema of what the server send
 test("each example of the contract local-api is something that the server could send", () => {
   const examples = readdirSync(new URL("examples/", folder)).filter((name) => name.endsWith(".json"));
   const [dashboards, pages, health] = [examples.filter((n) => n.startsWith("notes-")), examples.filter((n) => n.startsWith("page-")), examples.filter((n) => n === "health.json")];
-  assert.deepEqual([dashboards.length > 0, pages, health.length, dashboards.length + pages.length + 1], [true, ["page-contract.json", "page-feature.json"], 1, examples.length]);
-  for (const [names, schema] of [[examples, LocalApiSchema], [dashboards, DashboardSchema], [pages, PageViewSchema], [health, HealthSchema]] as const) {
+  assert.deepEqual([dashboards.length > 0, pages, health.length, dashboards.length + pages.length + 2], [true, ["page-contract.json", "page-feature.json"], 1, examples.length]);
+  for (const [names, schema] of [[examples, LocalApiSchema], [dashboards, DashboardSchema], [pages, PageViewSchema], [health, HealthSchema], [["conversation.json"], ConversationViewSchema]] as const) {
     for (const name of names) assert.deepEqual(schema.parse(json(`examples/${name}`)), json(`examples/${name}`), name);
   }
 });

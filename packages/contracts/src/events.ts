@@ -32,6 +32,10 @@ export type Item = z.infer<typeof ItemSchema>;
 export const NewItemSchema = ItemSchema.omit({ answer: true, answeredBy: true });
 export type NewItem = z.infer<typeof NewItemSchema>;
 
+/** What a proposal does to one page. A decision counts as a page here. */
+export const PageChangeSchema = z.strictObject({ kind: z.enum(["Overview", "Feature", "Contract", "Part", "Decision"]), title: z.string(), mark: z.enum(["New", "Changed", "Removed"]) });
+export type PageChange = z.infer<typeof PageChangeSchema>;
+
 export const VerdictSchema = z.enum(["approved", "changes-requested"]);
 
 /** What the owner decided about one proposal. `open` holds the ids of the questions without an answer. */
@@ -86,7 +90,11 @@ export const FactSchema = z.discriminatedUnion("kind", [
     /** What the agent wanted to do and was not allowed to. */
     denied: z.array(z.string()).exactOptional(),
   }),
-  z.strictObject({ effect, kind: z.literal("proposal-checked"), problems: z.array(ProblemSchema), changes: z.array(StructuralChangeSchema), items: z.array(NewItemSchema) }),
+  z.strictObject({
+    effect, kind: z.literal("proposal-checked"), problems: z.array(ProblemSchema), changes: z.array(StructuralChangeSchema), items: z.array(NewItemSchema),
+    /** The pages that differ from the main branch. A log of milestone 3a does not say it. */
+    pages: z.array(PageChangeSchema).exactOptional(),
+  }),
   z.strictObject({ effect, kind: z.literal("proposal-committed"), commit: z.string(), behaviours: z.array(z.string()) }),
   z.strictObject({ effect, kind: z.literal("plan-checked"), problems: z.array(ProblemSchema), tasks: z.array(TaskSchema) }),
   z.strictObject({ effect, kind: z.literal("task-prepared") }),

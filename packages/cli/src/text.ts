@@ -53,7 +53,7 @@ const STATES: Record<Request["steps"][number]["state"], string> = {
   "done": "done", "current": "now", "next": "", "not needed": "not needed", "stopped": "stopped", "failed": "a task failed",
 };
 
-const requestLines = ({ request, commands }: Dashboard): string[] => {
+const requestLines = ({ request, commands }: Dashboard, address: Address): string[] => {
   if (request === null) return ["Request", "  No request yet. Write your request in a file. Then run:", indent(commands.request)];
   const isOver = request.steps.at(-1)?.state === "done" || request.steps.some((s) => s.state === "stopped");
   const { tasks } = request;
@@ -75,6 +75,8 @@ const requestLines = ({ request, commands }: Dashboard): string[] => {
       ...d.answers.map((a) => `  - Proposal ${d.proposal}: ${a.question} ${a.choice}`),
       ...(d.verdict === null ? [] : [`  - Proposal ${d.proposal}: ${d.verdict}${d.text === null ? "" : `: ${indent(d.text, "    ").trimStart()}`}`]),
     ])]),
+    "  To read the conversation about the request, open:",
+    `    ${address("#/conversation")}`,
     ...(isOver ? ["  To send a new request, run:", indent(commands.request)] : []),
   ];
 };
@@ -249,7 +251,7 @@ export const dashboardText = (d: Dashboard, command: Command, address: Address):
   const sections: string[][] = [
     [d.purpose === "" ? d.title : `${d.title}: ${d.purpose}`, ...(d.simulated === null ? [] : [d.simulated]), ...(d.notice === null ? [] : [d.notice]), ...[signInText(d.signIn)].filter((t) => t !== null)],
     d.problems.length === 0 ? [] : ["The description has problems:", ...d.problems.map((p) => indent(p))],
-    requestLines(d),
+    requestLines(d, address),
     d.decision === null ? [] : decisionLines(d, d.decision, command, address),
     d.retries.length === 0 && d.raise === null ? [] : retryLines(d, command),
     d.failed.length === 0 ? [] : failedLines(d),

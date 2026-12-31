@@ -1,10 +1,10 @@
 // The Build Dashboard. It draws what the local API gives: the dashboard, or one page of the description.
 import { changesBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
 import { markNode, structure as structureNode } from "./diagrams.js";
-import { blocks, button, command, h, heading, onDemand, output } from "./nodes.js";
+import { blocks, button, command, h, heading, link, onDemand, output } from "./nodes.js";
 import { contractNodes, featureRows, healthNodes, nothingNodes, pageNodes, proposalNodes, temporaryCards } from "./pages.js";
 import { draftKeys, readDraft, readField, routeOf, sentKeys, writeText } from "./route.js";
-import { askedNodes } from "./talk.js";
+import { askedNodes, conversationNodes } from "./talk.js";
 import { costText, DECISIONS, dollars, signInText, timeText, waitText } from "./words.js";
 
 const byId = (id) => document.getElementById(id);
@@ -85,6 +85,7 @@ const requestNodes = ({ request, wait, isWaiting, command: line }) => {
     request.cost === null ? null : h("p", { class: "quiet" }, costText(request.cost)),
     request.problems.length === 0 ? null : h("div", {}, h("p", { class: "quiet" }, "Problems of the last attempt:"), output(request.problems)),
     request.decided.length === 0 ? null : decidedNodes(request.decided),
+    h("p", { class: "request-links" }, link({ title: "Show the conversation", to: "#/conversation" })),
     hasStopped || isComplete ? h("div", { class: "sent" }, h("p", {}, "To change the system, write a new request in a file. Then run:"), command(line)) : null);
 };
 
@@ -345,13 +346,14 @@ const drawPage = (title, data, make) => {
   draw("page", data, make);
 };
 
-const addressOfData = () => (route.view === "dashboard" ? "/api/dashboard" : route.view === "health" ? "/api/health" : `/api/page/${encodeURIComponent(route.id)}`);
+const addressOfData = () => (route.view === "page" ? `/api/page/${encodeURIComponent(route.id)}` : `/api/${route.view}`);
 
 /** Shows what the server gave for the view that is open. */
 const renderView = (data) => {
   if (route.view === "dashboard") render(data);
   else if (route.view === "health") drawPage("Run health", data, healthNodes);
-  else if (data === null) drawPage("Nothing here", {}, nothingNodes);
+  else if (data === null) drawPage("Nothing here", {}, () => nothingNodes(route.view === "conversation" ? "There is no request yet, so there is no conversation." : undefined));
+  else if (route.view === "conversation") drawPage(`Conversation: ${data.request.title}`, data, conversationNodes);
   else drawPage(data.title, data, pageNodes);
 
   if (!isNewView) return;
@@ -367,14 +369,14 @@ const load = async () => {
   }
   const asked = route;
   const response = await fetch(addressOfData()).catch(() => null);
-  const isPage = asked.view === "page" && response?.status === 404;
+  const isNothing = ["page", "conversation"].includes(asked.view) && response?.status === 404;
   const data = response?.ok ? await response.json().catch(() => null) : null;
   // The person has opened another view during the load. That one is loaded next.
   if (asked !== route) return;
   if (response === null) return show("connection", OFFLINE);
   if (response.status === 401) return show("connection", "You are not signed in. Open the address that the command serve printed in the terminal.");
-  if (!response.ok && !isPage) return show("connection", `Maket could not answer (${response.status}). ${await response.text().catch(() => "")}`);
-  if (data === null && !isPage) return show("connection", OFFLINE);
+  if (!response.ok && !isNothing) return show("connection", `Maket could not answer (${response.status}). ${await response.text().catch(() => "")}`);
+  if (data === null && !isNothing) return show("connection", OFFLINE);
   show("connection", null);
   renderView(data);
 };

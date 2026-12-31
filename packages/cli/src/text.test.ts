@@ -112,6 +112,11 @@ To decide,`), text);
   assert.doesNotMatch(textOf({ ...waiting, decision: { ...waiting.decision!, pages: [], unclear: [], glossary: null } }), /What this proposal changes|Glossary/);
 });
 
+test("status prints the address of the conversation about the request", () => {
+  assert.ok(textOf(waiting).includes("  To read the conversation about the request, open:\n    http://127.0.0.1:4747/?token=t#/conversation\n"), textOf(waiting));
+  assert.doesNotMatch(textOf({ ...waiting, request: null, decision: null }), /conversation/);
+});
+
 test("status prints the decisions with their text, and the glossary", () => {
   const line = (text: string, look: "plain" | "code" = "plain") => ({ text, look, to: null });
   const decisions = [{ title: "One file", mark: "New" as const, text: [

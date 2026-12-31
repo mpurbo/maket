@@ -8,7 +8,7 @@ type Moment = { pending: Map<string, "wait" | "work">; open: Set<string>; isWait
 const isOver = (d: EventData): boolean => d.kind === "phase-changed" && (d.phase === "closed" || d.phase === "stopped");
 
 /** The events of each request, without the commands that Maket refused. A request that was refused never began. */
-const byRequest = (events: Event[]): Event[][] => {
+export const byRequest = (events: Event[]): Event[][] => {
   const refused = new Set(events.flatMap((e) => (e.data.kind === "command-refused" && e.cause !== null ? [e.cause] : [])));
   const accepted = events.filter((e) => !refused.has(e.seq));
   const starts = accepted.flatMap((e, i) => (e.data.kind === "change-requested" ? [i] : []));

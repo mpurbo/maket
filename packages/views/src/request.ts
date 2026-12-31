@@ -109,6 +109,9 @@ const momentInPhase = (s: Snapshot, events: Event[]): Moment => {
   }
 };
 
+/** How a request ended, without the word "Complete" or "Stopped" before it. */
+export const endText = (s: Snapshot, events: Event[]): string => momentInPhase(s, events).now.replace(/^(Complete|Stopped)\. /, "");
+
 /** Whether the spending limit is reached, and the owner has not set another one yet. */
 export const isLimitReached = (s: Snapshot): boolean => s.items.some((i) => i.kind === "spending" && i.answer === null);
 

@@ -293,5 +293,27 @@ export const HealthSchema = z.strictObject({
 });
 export type Health = z.infer<typeof HealthSchema>;
 
-/** What the contract local-api describes: the answers for the Build Dashboard, for one page, and about the health of the run. */
-export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema]);
+/** What the owner and the agents wrote about the last request, the oldest first. */
+export const ConversationViewSchema = z.strictObject({
+  kind: z.literal("Conversation"),
+  project: z.string(),
+  request: z.strictObject({ id: z.string(), title: z.string() }),
+  /** Whether a proposal waits, so that the owner can decide or ask a question. */
+  canDecide: z.boolean(),
+  entries: z.array(z.strictObject({
+    at: z.iso.datetime(),
+    who: z.enum(["You", "Agent", "Maket"]),
+    title: z.string(),
+    /** A text of the owner stands here as it was typed. */
+    text: z.array(TextBlockSchema),
+    items: z.array(z.string()),
+    /** What Maket says about the entry. */
+    notes: z.array(z.string()),
+    /** A long text that is shown on demand. */
+    more: z.strictObject({ label: z.string(), text: z.string() }).nullable(),
+  })),
+});
+export type ConversationView = z.infer<typeof ConversationViewSchema>;
+
+/** What the contract local-api describes: the answers for the Build Dashboard, for one page, about the health of the run, and for the conversation. */
+export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema, ConversationViewSchema]);

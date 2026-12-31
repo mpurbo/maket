@@ -35,7 +35,7 @@ const stepNodes = (view) => (view === null ? null : [heading("What happens"), h(
 const codes = (texts) => texts.map((t, i) => [i === 0 ? null : ", ", h("code", { class: "in" }, t)]);
 
 /** The top of every page. `chip` is a status: its words, and the name of its look. */
-const top = ({ kind, title, back, above = null, chip = null, notice = null, text = [], explain = null }) => h("header", {},
+export const top = ({ kind, title, back, above = null, chip = null, notice = null, text = [], explain = null }) => h("header", {},
   h("p", {}, h("a", { class: "back", href: "#/" }, `Back to ${back}`)),
   h("p", { class: "kind" }, kind, above === null ? null : [", part of ", link(above)]),
   h("div", { class: "titled" }, h("h1", { id: "page-title", tabindex: "-1" }, title), chip === null ? null : h("span", { class: `chip ${classOf(chip.kind)}` }, chip.words)),
@@ -93,7 +93,7 @@ export const pageNodes = (view) => [
 ];
 
 /** The page for an address that leads to nothing. */
-export const nothingNodes = () => [top({ kind: "Page", title: "Nothing here", back: "the Build Dashboard" }), h("main", {}, h("p", { class: "after" }, "This page does not exist, or it was removed."))];
+export const nothingNodes = (text = "This page does not exist, or it was removed.") => [top({ kind: "Page", title: "Nothing here", back: "the Build Dashboard" }), h("main", {}, h("p", { class: "after" }, text))];
 
 /** The numbers of the run, and what the reviews found. */
 export const healthNodes = (health) => {

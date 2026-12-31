@@ -5,4 +5,5 @@ export { openRetries } from "./request.ts";
 export { spans, traceParent } from "./spans.ts";
 export type { Span } from "./spans.ts";
 export { trace } from "./trace.ts";
+export { conversation } from "./conversation.ts";
 export { health } from "./health.ts";

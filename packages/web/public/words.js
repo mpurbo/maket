@@ -55,8 +55,17 @@ export const waitText = ({ text, until }, now = new Date()) => {
   const end = new Date(until);
   if (!(end > now)) return text;
   const time = end.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  const day = end.toDateString() === now.toDateString() ? "" : `on ${end.toLocaleDateString("en-GB", { day: "numeric", month: "long" })} `;
+  const day = end.toDateString() === now.toDateString() ? "" : `on ${end.toLocaleDateString("en-GB", DAY)} `;
   return `${text} This is expected ${day}at ${time}.`;
+};
+
+const DAY = { day: "numeric", month: "long" };
+
+/** When an entry of the conversation was written. The day stands only where it is another one than that of the entry before. */
+export const whenText = (at, before) => {
+  const [now, earlier] = [new Date(at), before === null ? null : new Date(before)];
+  const time = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return earlier?.toDateString() === now.toDateString() ? time : `${now.toLocaleDateString("en-GB", DAY)}, ${time}`;
 };
 
 export const signInText = (signIn) => (signIn === null || !signIn.isSoon ? null
