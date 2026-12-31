@@ -80,6 +80,19 @@ test("short sentences, and sentences that differ only in their code, may repeat"
   assert.deepEqual(formOf(add("The service saves the note. The service saves the note.\n\n- A person runs `notes add` in the terminal to begin with it.\n- A person runs `notes list` in the terminal to begin with it.")).problems, []);
 });
 
+test("[request.propose/7] two pages may link to the same page with the same sentence", () => {
+  const linked = "A failed command prints a message, as the [Command line tool](../../parts/cli/part.md) describes it.";
+  const list = (body: string): Files => ({ [LIST]: `${notesFiles[LIST]!}\n${body}\n` });
+  assert.deepEqual(formOf({ ...add(linked), ...list(linked) }).problems, []);
+  // The sentence beside the link is no link, and an address on the internet is no page.
+  const beside = "It says which exit code each of the commands has.";
+  assert.deepEqual(formOf({ ...add(`${linked} ${beside}`), ...list(`${linked} ${beside}`) }).problems,
+    [...at(ADD, `This sentence is also on ${LIST}: "${beside}"`), ...at(LIST, `This sentence is also on ${ADD}: "${beside}"`)]);
+  const outside = "The format of each note follows [this standard](https://example.com/x) in all parts.";
+  assert.equal(formOf({ ...add(outside), ...list(outside) }).problems.length, 2);
+  assert.deepEqual(formOf(add(`${linked} ${linked}`)).problems, at(ADD, 'This sentence is twice on the page: "A failed command prints a message, as the Command line tool describes it."'));
+});
+
 test("list items, table cells and headings are sentences of their own", () => {
   const body = `# One heading\n\n- ${LONG}\n- Another item\n\n| Step | What |\n|---|---|\n| 1 | ${LONG} |`;
   assert.deepEqual(formOf(add(body)).problems, at(ADD, `This sentence is twice on the page: "${LONG}"`));

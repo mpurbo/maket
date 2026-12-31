@@ -108,7 +108,7 @@ preferred:
 
 /** What the agent must know to write pages. It stands apart from the templates, because agents copy sentences into pages. */
 export const INSTRUCTIONS = `1. Write for an engineer who reads English as a second language, and who has seen neither the request nor these instructions. Use common words and no idioms. Explain a word of the project where it first appears, or list it in \`words.yaml\` under \`own\`. Never explain Maket.
-2. State each fact once, on one page. Another page that needs the fact links to that page. A link is relative, such as \`../../contracts/<id>/contract.md\`.
+2. State each fact once, on one page. Another page that needs the fact links to that page. The link stands in a sentence about its own page, and no sentence says only what the other page contains. A link is relative, such as \`../../contracts/<id>/contract.md\`.
 3. Write a behaviour as one full sentence that names who acts and on what condition.
 4. A page has at most 400 words. When it needs more, move details to a detail page. A feature with detail pages has no behaviours of its own.
 5. Choose how a page shows the steps of a feature or a contract. This is a guideline, so decide what helps the reader most:

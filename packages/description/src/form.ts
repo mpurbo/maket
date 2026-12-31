@@ -74,24 +74,31 @@ const passages = (text: string): string[] => {
   return found;
 };
 
+/** `leadsToPage` says whether the sentence has a link to another page. */
+type Sentence = { text: string; leadsToPage: boolean };
+
+/** An address with a scheme, such as https:, leads out of the description. "#" leads to a heading of the same page. */
+const isOutside = (link: string): boolean => /^([a-z][a-z\d+.-]*:|\/\/|#)/i.test(link);
+
 /** The sentences of a text, as a person sees them: without the signs for bold text and links. Code stays, so that two commands are not the same. */
-const sentencesOf = (text: string): string[] => passages(withoutBlocks(text).text).flatMap((passage) => {
+const sentencesOf = (text: string): Sentence[] => passages(withoutBlocks(text).text).flatMap((passage) => {
   const code: string[] = [];
   // Signs between backticks end no sentence.
   const masked = passage.replace(CODE, (c) => `\u0000${code.push(c) - 1}\u0000`);
   return masked
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    // The sign behind a link to a page stays until the sentences are divided.
+    .replace(/!?\[([^\]]*)\]\(\s*<?([^)]*)\)/g, (_, shown: string, link: string) => (isOutside(link) ? shown : `${shown}\u0001`))
     .replace(/\*+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
     .replace(/\s+/g, " ")
-    .split(/(?<=[.!?]["'”’)]*) /)
+    .split(/(?<=[.!?]["'”’)\u0001]*) /)
     .map((s) => s.trim())
     .filter((s) => s.replace(/\u0000\d+\u0000/g, "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= MIN_SENTENCE)
-    .map((s) => s.replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[Number(n)]!));
+    .map((s) => ({ text: s.replaceAll("\u0001", "").replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[Number(n)]!), leadsToPage: s.includes("\u0001") }));
 });
 
-const keyOf = (sentence: string): string => sentence.toLowerCase().replace(/[.!?:;]+$/, "");
+const keyOf = (sentence: Sentence): string => sentence.text.toLowerCase().replace(/[.!?:;]+$/, "");
 
-const sentencesOn = (p: Page): string[] => [...p.texts, p.body].flatMap(sentencesOf);
+const sentencesOn = (p: Page): Sentence[] => [...p.texts, p.body].flatMap(sentencesOf);
 
 const repeatedSentences = (pages: Page[], foreign: string): Map<string, string[]> => {
   const given = new Set(sentencesOf(foreign).map(keyOf));
@@ -102,11 +109,12 @@ const repeatedSentences = (pages: Page[], foreign: string): Map<string, string[]
     const keys = sentences.map(keyOf);
     return [path, sentences.filter((_, i) => keys.indexOf(keys[i]!) === i).flatMap((s) => {
       const key = keyOf(s);
-      const other = [...on.get(key)!].find((o) => o !== path);
+      // Each fact stands on one page, and the others link to it. So such a sentence can be the same on two pages.
+      const other = s.leadsToPage ? undefined : [...on.get(key)!].find((o) => o !== path);
       return [
-        ...(other === undefined ? [] : [`This sentence is also on ${other}: "${s}"`]),
-        ...(keys.filter((k) => k === key).length < 2 ? [] : [`This sentence is twice on the page: "${s}"`]),
-        ...(given.has(key) ? [`This sentence comes from the instructions for the agent: "${s}"`] : []),
+        ...(other === undefined ? [] : [`This sentence is also on ${other}: "${s.text}"`]),
+        ...(keys.filter((k) => k === key).length < 2 ? [] : [`This sentence is twice on the page: "${s.text}"`]),
+        ...(given.has(key) ? [`This sentence comes from the instructions for the agent: "${s.text}"`] : []),
       ];
     })];
   }));
@@ -128,8 +136,7 @@ const LINK = /\[[^\]]*\]\(\s*<?([^\s)>]+)>?[^)]*\)/g;
 
 const lostLinks = (p: Page, files: Files): string[] =>
   [...withoutCode(prose(p)).matchAll(LINK)].map((m) => m[1]!)
-    // An address with a scheme, such as https:, leads out of the description. "#" leads to a heading of the same page.
-    .filter((link) => !/^([a-z][a-z\d+.-]*:|\/\/|#)/i.test(link) && !Object.hasOwn(files, targetOf(p.path, link)))
+    .filter((link) => !isOutside(link) && !Object.hasOwn(files, targetOf(p.path, link)))
     .map((link) => `The link to ${link} leads nowhere`);
 
 /** Finds words that are not part of a longer word. A space also stands for the end of a line. */

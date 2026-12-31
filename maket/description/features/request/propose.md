@@ -28,6 +28,7 @@ behaviours:
   - { id: 4, part: engine, text: "If something is still not clear after that, Maket shows it to you, and the request continues." }
   - { id: 5, part: engine, text: "If the reading agent fails, the request continues without its answers." }
   - { id: 6, part: engine, text: "If the proposal can't be written again without problems, the request continues with the earlier version of it." }
+  - { id: 7, part: description, text: "If two pages of a proposal use the same sentence to link to another page, Maket accepts both." }
 ---
 
 You send a request, and get a proposal: new and changed pages of the description, and questions about choices that are costly to undo. Maket checks the pages before you see them, and another agent reads them as a person would who has never seen the project.
