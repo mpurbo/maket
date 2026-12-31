@@ -274,7 +274,7 @@ A change counts from the next start of an agent, and you do not have to start Ma
 |---|---|---|
 | `spendingLimitUsd` | `null`, or `20` with `apiKey` | The most that the agents may spend for a new request, in dollars. At the limit no agent starts, and the Build Dashboard asks you for a higher limit |
 | `sharedFolder` | `null` | The full path of a folder that exists. When a request is complete, Maket copies the files of main to a folder there with the name of the project, and replaces the copy of the request before. Use it with a separate account, to read the product from your own. Make the folder in the account in which Maket runs, for example with `mkdir -p /Users/Shared/maket`. **When you start the product in your own account, the code that agents wrote can reach your files.** The folder must not hold the project itself. Maket uses nothing from there |
-| `models` | `{}` | The model for `proposal`, `reader`, `plan`, `build`, `review` and `answer`, which answers your questions about a proposal. For example `{ "reader": "sonnet" }`, which is recommended. What is left out uses the default of Claude Code |
+| `models` | `{}` | The model for `proposal`, `reader`, `plan`, `build`, `review`, `answer`, which answers your questions about a proposal, and `guide`, which writes the guide. For example `{ "reader": "sonnet" }`, which is recommended. What is left out uses the default of Claude Code |
 | `sandbox` | `true` | Limits the shell commands of agents, as "Choose where Maket runs" says. With `false`, they can reach everything that the account can reach |
 | `hosts` | `[]` | More internet addresses that the commands of building agents may reach, for example `["api.example.com"]`. The registries of npm, Python and Rust are always allowed |
 | `tools` | `[]` | More tools of Claude Code that building agents may use, for example `["WebFetch"]` |
@@ -368,7 +368,7 @@ Run them in the folder `~/maket`, as `node packages/cli/src/main.ts <command>`. 
 | `request <project> <file>` | Sends the request in a file |
 | `status <project>` | Shows what the Build Dashboard shows, with a complete command for each possible decision |
 | `decide <project> --request <id> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision about a proposal. Repeat `--answer` for each question. `status` prints complete commands |
-| `retry <project> [--item <id>]` | Tries again what Maket could not do, for example a task whose agent was missing a program. `status` prints the complete command |
+| `retry <project> [--item <id> \| --complete-without-guide]` | Tries again what Maket could not do, for example a task whose agent was missing a program. With `--complete-without-guide`, a request whose guide does not work is completed, and the guide says that it was not checked. `status` prints the complete command |
 | `limit <project> <dollars \| none>` | Changes the most that the agents may spend for the open request. With `none`, nothing limits it |
 | `trace <project> <task>` | Shows everything that happened to a task |
 | `check <project>` | Checks the description, and compares it with the imports in the code. The exit code is 1 when there is a problem |

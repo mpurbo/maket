@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ProblemSchema, StructuralChangeSchema } from "./description.ts";
+import { GuideResultSchema, ProblemSchema, StructuralChangeSchema } from "./description.ts";
 import { BuildResultSchema, CauseSchema, CoveredSchema, OriginSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema, TaskDecisionSchema, UnclearSchema } from "./sessions.ts";
 import { NewPackageSchema, StandInSchema, TaskSchema, VerifyReportSchema } from "./tasks.ts";
 
@@ -11,7 +11,7 @@ export const TaskStatusSchema = z.enum(["waiting", "preparing", "building", "ver
 export type TaskStatus = z.infer<typeof TaskStatusSchema>;
 
 export const ItemSchema = z.strictObject({
-  /** For the kind `retry` it says what is tried again: `missing:<task>`, `review:<task>:<1 or 2>` or `harness`. The kind `spending` waits for a new limit. */
+  /** For the kind `retry` it says what is tried again: `missing:<task>`, `review:<task>:<1 or 2>`, `guide` or `harness`. The kind `spending` waits for a new limit. */
   id: z.string(),
   kind: z.enum(["question", "approval", "stand-in", "set-aside", "retry", "spending"]),
   text: z.string(),
@@ -90,6 +90,9 @@ export type SourceEntry = z.infer<typeof SourceEntrySchema>;
 export const SourceSchema = z.strictObject({ name: z.string(), text: z.string(), entries: z.array(SourceEntrySchema) });
 export type Source = z.infer<typeof SourceSchema>;
 
+/** What the owner says about something that waits to be tried again. Without an answer it is "try again", and without an item the one that waits longest is meant. */
+export const RetryBodySchema = z.strictObject({ item: z.string().exactOptional(), answer: z.string().exactOptional() });
+
 /** A request, as the owner sends it. The document is not divided into entries yet. */
 export const RequestBodySchema = z.strictObject({ text: z.string(), source: z.strictObject({ name: z.string(), text: z.string() }).exactOptional() });
 export type RequestBody = z.infer<typeof RequestBodySchema>;
@@ -107,6 +110,9 @@ export const CommandSchema = z.discriminatedUnion("kind", [
 export type Command = z.infer<typeof CommandSchema>;
 
 const effect = z.string();
+
+/** Where a guide failed, and what Maket saw there. `step` is null when no single step is at fault. */
+const FailedStepSchema = z.strictObject({ step: z.int().nullable(), saw: z.string() });
 
 /** What happened when an effect was carried out. `effect` is the id of that effect. */
 export const FactSchema = z.discriminatedUnion("kind", [
@@ -139,6 +145,9 @@ export const FactSchema = z.discriminatedUnion("kind", [
     copy: z.union([z.strictObject({ folder: z.string() }), z.strictObject({ problem: z.string() })]).exactOptional(),
   }),
   z.strictObject({ effect, kind: z.literal("close-refused"), problems: z.array(ProblemSchema) }),
+  /** Without a problem, the guide works. */
+  z.strictObject({ effect, kind: z.literal("guide-checked"), problems: z.array(ProblemSchema), failed: FailedStepSchema.extend({ step: z.int() }).exactOptional() }),
+  z.strictObject({ effect, kind: z.literal("guide-committed"), commit: z.string() }),
   z.strictObject({ effect, kind: z.literal("harness-ready") }),
   z.strictObject({ effect, kind: z.literal("notified") }),
   z.strictObject({ effect, kind: z.literal("effect-failed"), reason: z.string() }),
@@ -165,6 +174,9 @@ const SessionEffectSchema = z.strictObject({
   budgetUsd: z.number().exactOptional(),
 });
 
+/** The answer with which the owner ends the attempts to write a guide. */
+export const WITHOUT_GUIDE = "complete without a checked guide";
+
 /** What the engine asks the runner to do. */
 export const EffectSchema = z.discriminatedUnion("kind", [
   SessionEffectSchema,
@@ -173,6 +185,9 @@ export const EffectSchema = z.discriminatedUnion("kind", [
   z.strictObject({ id, kind: z.literal("check-plan"), result: PlanResultSchema }),
   z.strictObject({ id, kind: z.enum(["prepare-task", "merge-task"]), task: z.string() }),
   z.strictObject({ id, kind: z.literal("verify-task"), task: z.string(), result: BuildResultSchema }),
+  z.strictObject({ id, kind: z.literal("check-guide"), result: GuideResultSchema }),
+  /** `failed` is null when the guide works. Without a result, the guide that the project has already is marked. */
+  z.strictObject({ id, kind: z.literal("commit-guide"), result: GuideResultSchema.nullable(), failed: FailedStepSchema.nullable() }),
   z.strictObject({ id, kind: z.literal("close-change") }),
   z.strictObject({
     id, kind: z.literal("wait-for-harness"), role: RoleSchema, cause: CauseSchema.exactOptional(), until: z.string().exactOptional(),
@@ -273,6 +288,11 @@ export const SnapshotSchema = z.strictObject({
   proven: z.array(z.string()),
   standIns: z.array(StandInSchema),
   structure: z.array(z.strictObject({ seq: z.int(), changes: z.array(StructuralChangeSchema) })),
+  /**
+   * The guide of the active request, or null before the first attempt. `last` is what an agent returned last, `attempt` the attempt that did, and `saw` where it failed.
+   * `reasons` says for each failed attempt why it failed, and `isDone` that the request goes on without another attempt.
+   */
+  guide: z.strictObject({ isDone: z.boolean(), last: GuideResultSchema.nullable(), attempt: z.int().nullable(), saw: FailedStepSchema.nullable(), reasons: z.array(z.string()) }).nullable(),
   /** The ids of the parts whose imports the last merge could not check, also when the request is complete. Null when no merge has said it. */
   notChecked: z.array(z.string()).nullable(),
   lookedAt: z.int(),

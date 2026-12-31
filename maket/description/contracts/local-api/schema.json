@@ -846,6 +846,117 @@
               },
               "subject": {
                 "$ref": "#/$defs/__schema2"
+              },
+              "other": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "answer": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "effect": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "answer",
+                      "label",
+                      "effect"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "guide": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "step": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "number": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "run": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "expect": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "number",
+                              "text",
+                              "run",
+                              "expect"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "saw": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "earlier": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "attempt": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "attempt",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "step",
+                      "saw",
+                      "earlier"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -855,7 +966,9 @@
               "reasons",
               "effect",
               "wayOut",
-              "subject"
+              "subject",
+              "other",
+              "guide"
             ],
             "additionalProperties": false
           }
@@ -1600,7 +1713,8 @@
               "plan",
               "build",
               "review",
-              "answer"
+              "answer",
+              "guide"
             ]
           },
           "additionalProperties": {
@@ -1612,7 +1726,8 @@
             "plan",
             "build",
             "review",
-            "answer"
+            "answer",
+            "guide"
           ]
         },
         "workedMs": {

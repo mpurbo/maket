@@ -10,8 +10,8 @@ import type { Covered, Dashboard, SessionEvent } from "@maket/contracts";
 import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
 import { dashboard } from "@maket/views";
-import type { Memory } from "../../runner/src/memory.ts";
-import { built, memory, milestone1bLog, milestone1Log, milestone2Log, milestone3aLog, runnerFor, shaped, withGuide } from "../../runner/src/memory.ts";
+import type { Answer as AgentAnswer, Memory } from "../../runner/src/memory.ts";
+import { answers, built, memory, milestone1bLog, milestone1Log, milestone2Log, milestone3aLog, operates, runnerFor, shaped, withGuide } from "../../runner/src/memory.ts";
 import { createEventNotifier, startServer } from "./index.ts";
 
 const TOKEN = "a-secret-token";
@@ -32,9 +32,9 @@ after(async () => {
   for (const close of closers) await close();
 });
 
-const start = async (ports: (m: Memory) => Partial<Ports> = () => ({}), limitUsd: () => Promise<number | null> = async () => null): Promise<Started> => {
+const start = async (ports: (m: Memory) => Partial<Ports> = () => ({}), limitUsd: () => Promise<number | null> = async () => null, answer: AgentAnswer = answers()): Promise<Started> => {
   const notifications = createEventNotifier();
-  const m = memory({ ports: (own) => ({ notifier: notifications, ...ports(own) }) });
+  const m = memory({ answer, ports: (own) => ({ notifier: notifications, ...ports(own) }) });
   let clock = Date.parse("2026-12-24T10:00:00.000Z");
   return serving(createRunner({ ports: m.ports, repo: m.repo, now: () => new Date((clock += 1000)) }), notifications, limitUsd);
 };
@@ -511,6 +511,24 @@ test("retry is refused when nothing was refused, and otherwise continues the run
   const end = await dashboardOf(s);
   assert.deepEqual([end.retries, s.runner.snapshot().change?.phase], [[], "closed"]);
   assert.equal((await post(s.port, "/api/retry", {})).status, 409);
+});
+
+test("the guide that does not work waits for one of two answers", async () => {
+  const wrong = { ...operates, test: [{ text: "List all notes." }] };
+  const s = await start(undefined, undefined, answers({ "guide:1": wrong, "guide:2": wrong, "guide:3": wrong }));
+  await requestChange(s);
+  const early = await post(s.port, "/api/retry", { answer: "complete without a checked guide" });
+  assert.deepEqual([early.status, JSON.parse(early.text).reason], [409, "Nothing waits for this answer."]);
+  await post(s.port, "/api/decisions", await approval(s));
+  await s.runner.idle();
+  const [waits] = (await dashboardOf(s)).retries;
+  assert.deepEqual([waits?.item, waits?.other?.answer, waits?.guide?.step?.number], ["guide", "complete without a checked guide", 2]);
+  for (const body of [{ answer: 1 }, { item: "guide", answer: null }]) assert.equal((await post(s.port, "/api/retry", body)).status, 400);
+  assert.equal((await post(s.port, "/api/retry", { item: "guide", answer: "yes" })).status, 409);
+  assert.equal((await post(s.port, "/api/retry", { answer: "complete without a checked guide" })).status, 200);
+  await s.runner.idle();
+  const end = await dashboardOf(s);
+  assert.deepEqual([s.runner.snapshot().change?.phase, end.retries, end.guide?.state], ["closed", [], "Not checked"]);
 });
 
 test("retry answers the item that it names, and refuses one that is not open", async () => {

@@ -61,7 +61,7 @@ test("an entry of the conversation has its day only when the entry before it has
 const MINUTE = 60_000;
 const health = (o = {}) => ({
   requests: 2, mergedTasks: 3, firstTime: 2, tokensPerMergedTask: 84_000.4, workedMsPerMergedTask: 25 * MINUTE,
-  tokensByRole: { shape: 31_000, read: 9_000, plan: 14_000, build: 172_000, review: 26_000, answer: 1_200 },
+  tokensByRole: { shape: 31_000, read: 9_000, plan: 14_000, build: 172_000, review: 26_000, answer: 1_200, guide: 22_000 },
   workedMs: 75 * MINUTE, stoodStillMs: 20 * MINUTE, waitingForOwnerMs: 5 * MINUTE, reviews: { all: 4, refused: 1, findings: [] }, ...o,
 });
 const valuesOf = (rows) => Object.fromEntries(rows.map((r) => [r.name, r.value]));
@@ -71,7 +71,7 @@ test("each number of the run health has a name, a value and a sentence", () => {
   assert.deepEqual(valuesOf(rows), {
     "Requests": "2", "Merged tasks": "3", "Merged at the first attempt": "2 of 3", "Tokens for each merged task": "84,000", "Time for each merged task": "25 minutes",
     "Maket worked": "1 hour 15 minutes", "Maket stood still": "20 minutes", "Maket waited for you": "5 minutes",
-    "Tokens: Proposal": "31,000", "Tokens: Reader check": "9,000", "Tokens: Plan": "14,000", "Tokens: Build": "172,000", "Tokens: Review": "26,000", "Tokens: Answers": "1,200",
+    "Tokens: Proposal": "31,000", "Tokens: Reader check": "9,000", "Tokens: Plan": "14,000", "Tokens: Build": "172,000", "Tokens: Review": "26,000", "Tokens: Answers": "1,200", "Tokens: Guide": "22,000",
     "Reviews": "4", "Reviews that refused a task": "1",
   });
   for (const { name, text } of rows) assert.match(text, /^[A-Z].*\.$/, name);

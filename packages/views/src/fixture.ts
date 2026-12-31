@@ -1,4 +1,4 @@
-import type { Behaviour, ContractPage, Covered, Description, Event, EventData, FeaturePage, GuidePage, Item, OwnerDecision, OwnerQuestion, PartPage, ProposedDecision, Snapshot, Source, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Behaviour, ContractPage, Covered, Description, Event, EventData, FeaturePage, GuidePage, GuideResult, Item, OwnerDecision, OwnerQuestion, PartPage, ProposedDecision, Snapshot, Source, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 import type { DashboardInput } from "./dashboard.ts";
 
@@ -173,7 +173,7 @@ export const task = (id: string, behaviours: string[], status: TaskStatus): Snap
   ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [], decisions: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, failures: [], tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, coverage: null, decided: [], feedback: [], ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, failures: [], tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, coverage: null, decided: [], feedback: [], guide: null, ...o });
 
 /** The snapshot in a phase of the change. */
 export const inPhase = (phase: NonNullable<Snapshot["change"]>["phase"], o: Partial<Snapshot> = {}): Snapshot =>
@@ -192,6 +192,13 @@ export const ownerQuestion = (o: Partial<OwnerQuestion> = {}): OwnerQuestion => 
 export const proposalOf = (o: Partial<NonNullable<Snapshot["proposal"]>> = {}): NonNullable<Snapshot["proposal"]> =>
   ({ number: 1, changes: [], items: [], unclear: [], step: "ready", decisions: [], ...o });
 /** A proposal that waits for these items. */
+/** What an agent returned that wrote this guide. */
+export const operates: GuideResult = { title: guide.title, intro: guide.intro, start: guide.start, test: guide.test, stop: guide.stop, configure: guide.configure, problems: guide.problems };
+
+/** The guide of the open request: the first attempt returned one, and its third step expects something else than the program prints. */
+export const guideOf = (o: Partial<NonNullable<Snapshot["guide"]>> = {}): NonNullable<Snapshot["guide"]> =>
+  ({ isDone: false, last: { ...operates, test: [guide.test[0]!, { ...guide.test[1]!, expect: "1: Buy milk" }] }, attempt: 1, saw: null, reasons: [], ...o });
+
 export const waitsFor = (items: Item[], changes: StructuralChange[] = [], o: Partial<Snapshot> = {}): Snapshot =>
   inPhase("waiting-for-owner", { items, proposal: proposalOf({ number: o.round ?? 1, changes, items: items.filter((i) => i.blocks).map((i) => i.id) }), ...o });
 /** The end of the change was refused for these reasons. */

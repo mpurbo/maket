@@ -490,6 +490,34 @@ test("`status` shows what the Build Dashboard shows, before a request, while a p
   assert.equal((await maket(home, "status", repo)).code, 1);
 });
 
+test("`retry --complete-without-guide` completes a request whose guide does not work, and is refused when no guide waits", async () => {
+  const { repo, home } = emptyProject();
+  const script = join(folder("scripts"), "script.ts");
+  // The second step of the guide has no command, in each of the three attempts.
+  writeFileSync(script, `import { script as all } from ${JSON.stringify(join(EXAMPLE, "script.ts"))};
+const wrong = (result) => ({ ...result, test: [{ text: "List all notes." }] });
+export const script = all.flatMap((s) => (s.role === "guide" ? [1, 2, 3].map((attempt) => ({ ...s, attempt, result: wrong(s.result) })) : [s]));
+`);
+  engines.push(await serve(repo, home, "--simulated-agent", script));
+  const early = await maket(home, "retry", repo, "--complete-without-guide");
+  assert.deepEqual([early.code, early.out.trim()], [1, "Nothing waits for this answer."]);
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  await shell(home, commandsIn(await statusWith(home, repo, "Action required"), "decide")[0]!);
+
+  const out = await statusWith(home, repo, "The guide does not work");
+  assert.match(out, /Maket waits, because the guide does not work\.[^]*Action is required\. All tasks are built and tested\./);
+  assert.match(out, /Step 2 of the last guide: List all notes\./);
+  const [again, without] = commandsIn(out, "retry");
+  assert.match(again!, / --item guide$/);
+  assert.match(without!, / --complete-without-guide$/);
+  assert.equal((await maket(home, "retry", repo, "--complete-without-guide", "--item", "guide")).code, 2);
+  const sent = await shell(home, without!);
+  assert.equal(sent.code, 0, sent.out);
+  assert.match(sent.out, /^Maket completes the request without a checked guide\./);
+  assert.match(await statusWith(home, repo, "  Complete. "), /Guide: Operate Notes \(not checked\)/);
+  assert.match(git(repo, "show", "main:maket/description/guide/guide.md"), /This guide was not checked\. Step 2 failed:/);
+});
+
 test("the old names `change` and `--fake` still work", async () => {
   const { repo, home } = emptyProject();
   engines.push(await serve(repo, home, "--fake"));

@@ -39,6 +39,11 @@ test("only the last request counts, and a request that was refused is none", () 
   assert.deepEqual(minutes(events, 30), [10, 0]);
 });
 
+test("the time stands still while the guide waits for the owner", () => {
+  const answered: EventData = { kind: "item-answered", item: "guide", answer: "complete without a checked guide", by: "owner" };
+  assert.deepEqual(minutes(numbered([[0, request], [2, phase("closing")], [5, item("guide", "retry")], [25, answered], [27, closed]]), 60), [7, 20]);
+});
+
 test("the time in which the owner decides stands still", () => {
   assert.deepEqual(minutes(numbered([[0, request], [3, phase("waiting-for-owner")], [23, phase("building")]]), 30), [10, 20]);
 });

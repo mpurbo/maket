@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DashboardSchema, PhaseSchema } from "@maket/contracts";
 import type { Description, Snapshot } from "@maket/contracts";
-import { approval, buildTask, example, inPhase, inputOf, notes, proposalOf, question, refusedEnd, retry, snapshot, spending, standIn, task, waitsFor } from "./fixture.ts";
+import { approval, buildTask, example, guide, guideOf, inPhase, inputOf, notes, proposalOf, question, refusedEnd, retry, snapshot, spending, standIn, task, waitsFor } from "./fixture.ts";
 import { dashboard } from "./index.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof dashboard>[0]> = {}) =>
   dashboard(inputOf({ snapshot: s, ...o }));
 
 test("the dashboard passes its schema in each phase", () => {
-  for (const s of [snapshot({ change: null }), waitsFor([question, approval]), refusedEnd("a: b"), ...PhaseSchema.options.map((phase) => inPhase(phase))]) {
+  for (const s of [snapshot({ change: null }), waitsFor([question, approval]), inPhase("closing", { guide: guideOf({ saw: { step: 3, saw: "x" }, reasons: ["x"] }), items: [retry("guide", "x")] }), refusedEnd("a: b"), ...PhaseSchema.options.map((phase) => inPhase(phase))]) {
     assert.deepEqual(DashboardSchema.parse(view(s)), view(s));
   }
   assert.deepEqual([view(snapshot()).title, view(snapshot()).purpose], ["Notes", "Save short notes."]);
@@ -59,7 +59,7 @@ test("a refused end can be tried again, and says what the way out is", () => {
   const main = view(refusedEnd("README.md: It has changes", "main: It has commits"));
   assert.deepEqual([main.decision, main.retries], [null, [{
     item: "close:1", title: "The request could not be finished", text: "The main branch could not be updated.", reasons: ["README.md: It has changes", "main: It has commits"],
-    effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch.", wayOut: null, subject: subjectOf("close:1", "The request could not be finished"),
+    effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch.", wayOut: null, other: null, guide: null, subject: subjectOf("close:1", "The request could not be finished"),
   }]]);
   const tests = view(refusedEnd("end to end: These tests fail: adds\nThe command was: node --test")).retries[0]!;
   assert.deepEqual([tests.text, tests.reasons], ["The tests across all parts failed.", ["end to end: These tests fail: adds", "The command was: node --test"]]);
@@ -70,16 +70,46 @@ test("a refused end can be tried again, and says what the way out is", () => {
 test("what waits to be tried again is shown in the order in which it was queued, without what was answered", () => {
   const items = [retry("review:a:2", 'Review 2 of the task "Build a" failed 3 times.\n- It crashed'), retry("missing:c", "Old", "try again"), retry("missing:b", 'The task "Build b" can\'t continue.\n- The program ffmpeg: It converts sound')];
   assert.deepEqual(view(inPhase("building", { items })).retries, [
-    { item: "review:a:2", title: "A review could not be completed", text: 'Review 2 of the task "Build a" failed 3 times.', reasons: ["It crashed"], effect: "A new agent then reviews the task. This does not count as an attempt of the task.", wayOut: null, subject: subjectOf("review:a:2", "A review could not be completed") },
-    { item: "missing:b", title: "The agent is missing something", text: 'The task "Build b" can\'t continue. Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.', reasons: ["The program ffmpeg: It converts sound"], effect: "The agent then continues where it stopped. This does not count as an attempt of the task.", wayOut: null, subject: subjectOf("missing:b", "The agent is missing something") },
+    { item: "review:a:2", title: "A review could not be completed", text: 'Review 2 of the task "Build a" failed 3 times.', reasons: ["It crashed"], effect: "A new agent then reviews the task. This does not count as an attempt of the task.", wayOut: null, other: null, guide: null, subject: subjectOf("review:a:2", "A review could not be completed") },
+    { item: "missing:b", title: "The agent is missing something", text: 'The task "Build b" can\'t continue. Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.', reasons: ["The program ffmpeg: It converts sound"], effect: "The agent then continues where it stopped. This does not count as an attempt of the task.", wayOut: null, other: null, guide: null, subject: subjectOf("missing:b", "The agent is missing something") },
   ]);
+});
+
+const ATTEMPTS = ["Step 1, node service/main.ts: Cannot find module", "Step 3, node cli/src/main.ts list: expected “1: Buy milk”, and saw “1 Buy milk”", "Step 3, node cli/src/main.ts list: the same"];
+const guideWaits = (o: Partial<ReturnType<typeof guideOf>> = {}, shown?: Parameters<typeof view>[1]) =>
+  view(inPhase("closing", { items: [{ ...retry("guide", "An agent wrote the guide 3 times.\n- x"), options: ["try again", "complete without a checked guide"] }], guide: guideOf({ saw: { step: 3, saw: "1 Buy milk" }, attempt: 3, reasons: ATTEMPTS, ...o }) }), shown).retries[0]!;
+
+test("a guide that does not work shows the step that failed, the earlier attempts, and both answers", () => {
+  const r = guideWaits();
+  assert.deepEqual(r, {
+    item: "guide", title: "The guide does not work", text: "An agent wrote the guide 3 times.", reasons: [], wayOut: null, subject: subjectOf("guide", "The guide does not work"),
+    effect: "A new agent writes the guide, and gets the reasons of all attempts. It has 3 attempts again.",
+    other: { answer: "complete without a checked guide", label: "Complete without a checked guide", effect: "The product goes to the main branch. The guide says at its top that it was not checked, and which step failed." },
+    guide: { step: { number: 3, text: "List all notes.", run: "node cli/src/main.ts list", expect: "1: Buy milk" }, saw: "1 Buy milk", earlier: ATTEMPTS.slice(0, 2).map((reason, i) => ({ attempt: i + 1, reason })) },
+  });
+  // The last agent returned no guide, so the step is from an earlier one, and all reasons are shown.
+  assert.deepEqual(guideWaits({ attempt: 2 }).guide!.earlier.map((e) => e.attempt), [1, 2, 3]);
+  assert.deepEqual(guideWaits({ saw: { step: null, saw: "No step has a command" } }).guide, { step: null, saw: "No step has a command", earlier: ATTEMPTS.slice(0, 2).map((reason, i) => ({ attempt: i + 1, reason })) });
+});
+
+test("when no agent returned a guide, the other answer says what happens to the one of the project", () => {
+  const none = { last: null, attempt: null, saw: null };
+  const without = guideWaits(none);
+  assert.deepEqual([without.guide!.step, without.guide!.saw, without.guide!.earlier.length], [null, null, 3]);
+  assert.equal(without.other!.effect, "The product goes to the main branch. It has no guide.");
+  assert.equal(guideWaits(none, { shown: { ...notes, guide } }).other!.effect, "The product goes to the main branch. The guide that the project has already says at its top that it was not checked.");
+});
+
+test("a guide that could not be saved is not called a problem of the main branch", () => {
+  const [r] = view(refusedEnd("Guide: The disk is full")).retries;
+  assert.deepEqual([r!.text, r!.reasons, r!.effect], ["The guide could not be saved.", ["Guide: The disk is full"], "Maket then saves the guide again, runs the tests across all parts, and updates the main branch."]);
 });
 
 test("an agent that can't be started can be tried again", () => {
   const [harness] = view(inPhase("planning", { items: [retry("harness", "The agent can't be started. Reason: Nobody is signed in")] })).retries;
   assert.deepEqual(harness, {
     item: "harness", title: "The agent can't be started", text: "The agent can't be started. Reason: Nobody is signed in", reasons: [],
-    effect: "Maket then starts the agent again. This does not count as an attempt of a task.", wayOut: null, subject: subjectOf("harness", "The agent can't be started"),
+    effect: "Maket then starts the agent again. This does not count as an attempt of a task.", wayOut: null, other: null, guide: null, subject: subjectOf("harness", "The agent can't be started"),
   });
 });
 

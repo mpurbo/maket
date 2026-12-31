@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { EventSchema } from "@maket/contracts";
 import { GUIDE, guideText } from "@maket/description";
-import type { BuildResult, Command, Event, Files, Harness, PlanResult, Problem, Role, SessionEvent, SessionRequest, ShapeResult, Task, TestRun } from "@maket/contracts";
+import type { BuildResult, Command, Event, Files, GuideResult, Harness, PlanResult, Problem, Role, SessionEvent, SessionRequest, ShapeResult, Task, TestRun } from "@maket/contracts";
 import { notesFiles } from "../../description/src/fixture.ts";
 import { createRunner } from "./index.ts";
 import type { Options, Ports, Runner } from "./index.ts";
@@ -23,18 +23,20 @@ export const tasks: Task[] = [
 ];
 
 export const shaped: ShapeResult = { files: Object.entries(notesFiles).map(([path, text]) => ({ path, text })), questions: [] };
+/** What an agent returns that writes the guide of the example. */
+export const operates: GuideResult = {
+  title: "Operate Notes", intro: "How to start the notes service.",
+  start: [{ text: "Start the notes service.", run: "node service/src/main.ts", expect: "listens", stays: true }], test: [{ text: "List all notes.", run: "node cli/src/main.ts list" }],
+  stop: [{ text: "Press Ctrl+C.", person: true }], configure: [], problems: [],
+};
 /** The description of the example, with a guide that Maket has checked. */
 export const withGuide: Files = {
   ...notesFiles,
-  [GUIDE]: guideText({
-    title: "Operate Notes", intro: "How to start the notes service.", warning: false, checked: { at: "2026-12-31T10:57:00.000Z", passed: true },
-    start: [{ text: "Start the notes service.", run: "node service/src/main.ts", expect: "listens", stays: true }], test: [{ text: "List all notes.", run: "node cli/src/main.ts list" }],
-    stop: [{ text: "Press Ctrl+C.", person: true }], configure: [], problems: [], temporary: [],
-  }),
+  [GUIDE]: guideText({ ...operates, warning: false, checked: { at: "2026-12-31T10:57:00.000Z", passed: true }, temporary: [] }),
 };
 export const planned: PlanResult = { tasks };
 export const built: BuildResult = { summary: "Done", decisions: [], standIns: [] };
-const results: Record<Role, unknown> = { shape: shaped, read: { answers: [], unclear: [] }, plan: planned, build: built, review: { approved: true, findings: [] }, answer: { answer: "The request asks for it." } };
+const results: Record<Role, unknown> = { shape: shaped, read: { answers: [], unclear: [] }, plan: planned, build: built, review: { approved: true, findings: [] }, answer: { answer: "The request asks for it." }, guide: operates };
 
 /** The answer of one session: a result, or how the session ends. `message` is null, except when it is resumed. */
 export type Answer = (r: SessionRequest, message: string | null) => { result: unknown } | Extract<SessionEvent, { kind: "ended" }> | "hangs";
@@ -50,6 +52,8 @@ export type Memory = {
   sources: Files;
   /** What was called, in order, for example "mergeTask cli-notes". */
   calls: string[];
+  /** The messages of the commits of the description. */
+  messages: string[];
   requests: SessionRequest[];
   /** The messages of the sessions that were continued. */
   resumed: string[];
@@ -67,6 +71,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
     return dir;
   };
   const calls: string[] = [];
+  const messages: string[] = [];
   const requests: SessionRequest[] = [];
   const resumed: string[] = [];
   const continued: string[] = [];
@@ -111,11 +116,11 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
     ({ finished: true, tests: behaviours.map((b) => ({ name: `[${b}] works`, passed })), output: "" });
 
   const m: Memory = {
-    repo: folder("repo"), changeDir: folder("change"), log, calls, requests, resumed, continued, notifications,
+    repo: folder("repo"), changeDir: folder("change"), log, calls, messages, requests, resumed, continued, notifications,
     get main() { return state.main; },
     sources: {},
     ports: {
-      harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness },
+      harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness, guide: harness },
       store: { append: async (events) => void log.push(...events), read: async () => [...log] },
       computer: { power: async () => ({ percent: null, isOnPower: true }), keepAwake: () => () => {} },
       scanner: { scan: async () => ({ imports: [], notChecked: [] }) },
@@ -132,7 +137,8 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
       workspace: {
         description: async (from) => state[from],
         openChange: async (change) => called(`openChange ${change}`, undefined),
-        commitDescription: async (files, _message, sources = {}) => {
+        commitDescription: async (files, message, sources = {}) => {
+          messages.push(message);
           state.change = files;
           Object.assign(m.sources, sources);
           return called("commitDescription", "commit-0");

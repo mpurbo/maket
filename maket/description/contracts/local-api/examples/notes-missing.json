@@ -80,7 +80,9 @@
         "says": "not-needed",
         "text": "The agent is missing something",
         "isOn": false
-      }
+      },
+      "other": null,
+      "guide": null
     }
   ],
   "raise": null,

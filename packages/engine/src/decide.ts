@@ -1,7 +1,7 @@
-import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
+import { BuildResultSchema, GuideResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReviewResultSchema, ShapeResultSchema, WITHOUT_GUIDE } from "@maket/contracts";
 import type { Command, Effect, EventData, Fact, Missing, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
 import { gate, holdBack, release, repeated } from "./hold.ts";
-import { answerId, apply, attemptIn, HARNESS, hasProposal, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, noticeOf, questionOf, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
+import { answerId, apply, attemptIn, GUIDE, HARNESS, hasProposal, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, noticeOf, questionOf, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
 export const MAX_PARALLEL = 2;
@@ -28,8 +28,8 @@ const phase = (to: Phase): Decided => emit({ kind: "phase-changed", phase: to })
 const notify = (about: string, text: string): Decided => ask({ id: `notify:${about}`, kind: "notify", text });
 const taskTo = (t: TaskState, status: TaskStatus, notes = t.notes): Decided => emit({ kind: "task-changed", task: t.id, status, notes });
 /** Asks the owner to say when Maket shall try again. `event` is an id that is used only once. */
-const askAgain = (id: string, text: string, event: string): Decided => both(
-  emit({ kind: "item-queued", item: { id, kind: "retry", text, options: [TRY_AGAIN], recommendation: TRY_AGAIN, blocks: true } }),
+const askAgain = (id: string, text: string, event: string, others: string[] = []): Decided => both(
+  emit({ kind: "item-queued", item: { id, kind: "retry", text, options: [TRY_AGAIN, ...others], recommendation: TRY_AGAIN, blocks: true } }),
   notify(event, text),
 );
 const lines = (notes: string[]): string => notes.map((n) => `- ${n}`).join("\n");
@@ -183,20 +183,50 @@ const prepareReady: Step = (s) => {
   return inOrder(...ready.slice(0, Math.max(0, MAX_PARALLEL - inWork)).map((t): Step => (hasStarted(t) ? continueTask(t) : () => prepare(t, []))))(s);
 };
 
-const close: Step = (s) => {
-  const refusedBefore = s.items.filter((i) => i.id.startsWith("close:")).length;
-  return both(phase("closing"), ask({ id: `close:${refusedBefore + 1}`, kind: "close-change" }));
+// The guide, and the end
+
+/** The id of the next try to finish the request. */
+const closeId = (s: State): string => `close:${s.items.filter((i) => i.id.startsWith("close:")).length + 1}`;
+const closing: Step = (s) => (s.phase === "closing" ? nothing : phase("closing"));
+
+const close: Step = (s) => both(closing(s), ask({ id: closeId(s), kind: "close-change" }));
+
+/** The agent begins again without the work of the attempts before, so it gets the reasons of all of them. */
+const writeGuide: Step = (s) => {
+  const attempt = s.guide.attempts + 1;
+  return ask({ id: `guide:${attempt}`, kind: "run-session", role: "guide", task: null, attempt, notes: s.guide.reasons });
 };
 
-const closeWhenDone: Step = (s) => (s.tasks.every((t) => t.status === "merged") ? close(s) : nothing);
+const guideFailed: Step = (s) => {
+  const { attempts, failed, reasons, isEachByStep } = s.guide;
+  if (failed < MAX_ATTEMPTS) return writeGuide(s);
+  const text = isEachByStep
+    ? `An agent wrote the guide ${attempts} times, and each time a step failed on a clean copy of the project.`
+    : `An agent tried to write the guide ${attempts} times, and no guide works.`;
+  return askAgain(GUIDE, `${text}\n${lines(reasons)}`, `${GUIDE}:${attempts}`, [WITHOUT_GUIDE]);
+};
+
+const NO_GUIDE = { step: null, saw: "No agent could write a guide for the last request." };
+
+/** Saves the last guide, also when it failed. */
+const commitGuide = (id: string): Step => (s) =>
+  ask({ id, kind: "commit-guide", result: s.guide.last, failed: s.guide.last === null ? NO_GUIDE : s.guide.saw });
+
+/** After a refused end, only what is left is done again. */
+const finishAgain: Step = (s) => (s.guide.attempts === 0 || s.guide.isDone ? close(s) : both(closing(s), commitGuide(repeated(s, `commit-guide:${s.guide.attempts}`))(s)));
+
+const closeWhenDone: Step = (s) => {
+  if (!s.tasks.every((t) => t.status === "merged")) return nothing;
+  return s.tasks.length === 0 ? close(s) : inOrder(closing, writeGuide)(s);
+};
 
 /** Starts everything that can start now. */
 const continueBuilding: Step = (s) => (s.phase === "building" ? inOrder(mergeNext, prepareReady, closeWhenDone)(s) : nothing);
 
-const closeRefused = (closeId: string, reasons: string[]): Decided => {
+const closeRefused = (id: string, reasons: string[]): Decided => {
   const text = `Maket could not finish the request.\n${lines(reasons)}`;
-  const item: NewItem = { id: closeId, kind: "question", text, options: [TRY_AGAIN], recommendation: TRY_AGAIN, blocks: true };
-  return both(emit({ kind: "item-queued", item }), phase("waiting-for-owner"), notify(`refused:${closeId}`, text));
+  const item: NewItem = { id, kind: "question", text, options: [TRY_AGAIN], recommendation: TRY_AGAIN, blocks: true };
+  return both(emit({ kind: "item-queued", item }), phase("waiting-for-owner"), notify(`refused:${id}`, text));
 };
 
 /** Nothing starts until the owner says "try again". Two agents that fail lead to one question. */
@@ -246,9 +276,10 @@ const onCommand = (c: Command): Step => (s) => {
 
   if (c.kind === "item-answered") {
     const item = s.items.find((i) => i.id === c.item);
+    if (item?.id === GUIDE) return (c.answer === WITHOUT_GUIDE ? commitGuide(`commit-guide:${s.guide.attempts}`) : writeGuide)(s);
     if (item?.kind === "retry") return inOrder(tryAgain(item.id), continueBuilding)(s);
     if (item?.blocks !== true) return nothing;
-    if (s.proposal === null) return close(s);
+    if (s.proposal === null) return finishAgain(s);
     if (isWaiting(s)) return nothing;
   }
   const decision = s.decisions.at(-1)!;
@@ -287,6 +318,10 @@ const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step =
     case "answer": {
       const question = questionOf(s, session);
       return question?.state === "open" ? answer(question.number, session.attempt + 1)(s) : nothing;
+    }
+    case "guide": {
+      const r = resultOf(f, session, GuideResultSchema);
+      return r.ok ? ask({ id: `check-guide:${session.attempt}`, kind: "check-guide", result: r.value }) : guideFailed(s);
     }
     case "plan": {
       const r = resultOf(f, session, PlanResultSchema);
@@ -330,6 +365,8 @@ const effectFailed = (f: Extract<Fact, { kind: "effect-failed" }>, effect: Effec
     case "prepare-task":
     case "verify-task":
     case "merge-task": return task === null ? nothing : attemptFailed(task, notes);
+    case "check-guide": return guideFailed(s);
+    case "commit-guide": return closeRefused(closeId(s), notes);
     case "close-change": return closeRefused(effect.id, notes);
     case "wait-for-harness": return pauseHarness(f.reason, effect.id)(s);
     case "notify": return nothing;
@@ -363,6 +400,8 @@ const onFact = (f: Fact): Step => (s) => {
     case "task-merged": return task === null ? nothing : merged(task, s);
     case "merge-refused": return task === null ? nothing : attemptFailed(task, f.problems.map(say));
     case "change-closed": return both(phase("closed"), notify("closed", `The request is complete. The result is in the main branch.${copyText(f.copy)}`));
+    case "guide-checked": return (f.problems.length === 0 ? commitGuide(`commit-guide:${s.guide.attempts}`) : guideFailed)(s);
+    case "guide-committed": return close(s);
     case "close-refused": return closeRefused(effect.id, f.problems.map(say));
     case "notified": return nothing;
   }

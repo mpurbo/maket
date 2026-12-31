@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { DecisionBodySchema, FeedbackBodySchema, LimitBodySchema, QuestionBodySchema, RequestBodySchema } from "@maket/contracts";
+import { DecisionBodySchema, FeedbackBodySchema, LimitBodySchema, QuestionBodySchema, RequestBodySchema, RetryBodySchema, WITHOUT_GUIDE } from "@maket/contracts";
 import type { Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
 import { agentsView, conversation, coverageView, dashboard, guideView, health, openRetries, pageView, subjects, trace } from "@maket/views";
@@ -237,13 +237,14 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
   };
 
   const retried = async (req: IncomingMessage, by: string): Promise<Answer> => {
-    const { item: name = null, ...others } = (await readBody(req)) ?? { item: false };
-    if ((name !== null && typeof name !== "string") || Object.keys(others).length > 0) return text(400, `The body must be JSON such as {} or { "item": "missing:<task>" }.`);
+    const body = RetryBodySchema.safeParse(await readBody(req));
+    if (!body.success) return text(400, `The body must be JSON such as {} or { "item": "missing:<task>" }. It can also have an answer: { "item": "guide", "answer": "${WITHOUT_GUIDE}" }.`);
+    const { item: name, answer = "try again" } = body.data;
     const open = openRetries(runner.snapshot());
-    const item = name === null ? open[0] : open.find((i) => i.id === name);
-    return item === undefined
-      ? json(409, { reason: name === null ? "There is nothing to try again." : `${name} does not wait to be tried again.` })
-      : commandAnswer(await runner.send({ kind: "item-answered", item: item.id, answer: "try again", by }));
+    // Without a name, the answer says which item is meant.
+    const item = name === undefined ? open.find((i) => i.options.includes(answer)) : open.find((i) => i.id === name);
+    if (item !== undefined) return commandAnswer(await runner.send({ kind: "item-answered", item: item.id, answer, by }));
+    return json(409, { reason: name !== undefined ? `${name} does not wait to be tried again.` : body.data.answer === undefined ? "There is nothing to try again." : "Nothing waits for this answer." });
   };
 
   const api = async (req: IncomingMessage, res: ServerResponse, path: string, by: string): Promise<Answer | null> => {

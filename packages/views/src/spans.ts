@@ -24,7 +24,7 @@ export const traceParent = (project: string, change: string, seq: number): strin
 
 /** The checks. The other effects are short, and say nothing about the time that a request takes. */
 const CHECKS: Partial<Record<Effect["kind"], string>> = {
-  "check-proposal": "check proposal", "check-plan": "check plan", "verify-task": "verify task", "merge-task": "merge task", "close-change": "finish request",
+  "check-proposal": "check proposal", "check-plan": "check plan", "verify-task": "verify task", "merge-task": "merge task", "check-guide": "check guide", "close-change": "finish request",
 };
 
 const taskOf = (e: Effect): string | null => ("task" in e ? e.task : null);
@@ -35,6 +35,7 @@ const hasPassed = (f: Fact): boolean => {
     case "effect-failed":
     case "merge-refused":
     case "close-refused": return false;
+    case "guide-checked":
     case "proposal-checked":
     case "plan-checked": return f.problems.length === 0;
     case "task-verified": return f.report.ok;

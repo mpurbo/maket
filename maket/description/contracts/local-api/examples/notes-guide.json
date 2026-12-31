@@ -1,0 +1,331 @@
+{
+  "title": "Notes",
+  "purpose": "Save short notes and list them from the terminal.",
+  "simulated": "Simulated agent. A script returns prepared results. It does not react to your comments.",
+  "notice": null,
+  "signIn": null,
+  "request": {
+    "id": "20261226121809-1",
+    "title": "Save short notes from the terminal and list them later.",
+    "text": "Save short notes from the terminal and list them later.\n\n- `notes add <text>` saves a note and prints its id.\n- `notes list` prints all notes, oldest first, one note per line.\n- A note without text is refused.\n\nA small service keeps the notes. The command line tool talks to it over HTTP, and never reads its data in another way.\n",
+    "source": null,
+    "steps": [
+      {
+        "name": "Proposal",
+        "state": "done"
+      },
+      {
+        "name": "Your decision",
+        "state": "done"
+      },
+      {
+        "name": "Plan",
+        "state": "done"
+      },
+      {
+        "name": "Build",
+        "state": "done"
+      },
+      {
+        "name": "Complete",
+        "state": "current"
+      }
+    ],
+    "now": "Maket waits, because the guide does not work.",
+    "action": "Action is required. All tasks are built and tested.",
+    "tasks": {
+      "complete": 3,
+      "all": 3,
+      "current": []
+    },
+    "decided": [
+      {
+        "proposal": 1,
+        "answers": [
+          {
+            "question": "Where should notes be stored?",
+            "choice": "In memory"
+          }
+        ],
+        "verdict": "Approved",
+        "text": null
+      }
+    ],
+    "cost": null,
+    "wait": null,
+    "time": {
+      "workedMs": 420000,
+      "stoodStillMs": 180000
+    },
+    "problems": []
+  },
+  "agents": {
+    "rows": [],
+    "limitMinutes": 45
+  },
+  "decision": null,
+  "retries": [
+    {
+      "item": "guide",
+      "title": "The guide does not work",
+      "text": "An agent wrote the guide 3 times, and each time a step failed on a clean copy of the project.",
+      "reasons": [],
+      "effect": "A new agent writes the guide, and gets the reasons of all attempts. It has 3 attempts again.",
+      "wayOut": null,
+      "subject": {
+        "about": "retry:guide",
+        "says": "not-needed",
+        "text": "The guide does not work",
+        "isOn": false
+      },
+      "other": {
+        "answer": "complete without a checked guide",
+        "label": "Complete without a checked guide",
+        "effect": "The product goes to the main branch. The guide says at its top that it was not checked, and which step failed."
+      },
+      "guide": {
+        "step": {
+          "number": 3,
+          "text": "List all notes.",
+          "run": "node cli/src/main.ts list",
+          "expect": "1: Buy milk"
+        },
+        "saw": "1 Buy milk",
+        "earlier": [
+          {
+            "attempt": 1,
+            "reason": "Step 1, node service/main.ts: Cannot find module 'service/main.ts'"
+          },
+          {
+            "attempt": 2,
+            "reason": "Step 3, node cli/src/main.ts list: expected “1: Buy milk”, and saw “1 Buy milk”"
+          }
+        ]
+      }
+    }
+  ],
+  "raise": null,
+  "failed": [],
+  "decidedAlone": [
+    {
+      "title": "Use the service on one computer only",
+      "why": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "The request names no other computer. Without a sign-in, notes that can be read over a network would be open to everybody there.",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        }
+      ],
+      "who": "Decided in proposal 1",
+      "subject": {
+        "about": "proposal:1:decision:one-computer",
+        "says": "should-have-told",
+        "text": "Decision: Use the service on one computer only",
+        "isOn": false
+      }
+    },
+    {
+      "title": "The ids of notes are 1, 2, 3 and so on.",
+      "why": [
+        {
+          "kind": "paragraph",
+          "text": [
+            {
+              "text": "The examples of the contract use these ids.",
+              "look": "plain",
+              "to": null
+            }
+          ]
+        }
+      ],
+      "who": "Decided by the agent of “Save and list notes in the service”",
+      "subject": {
+        "about": "task:service-notes:1:0",
+        "says": "should-have-told",
+        "text": "Decision: The ids of notes are 1, 2, 3 and so on.",
+        "isOn": false
+      }
+    }
+  ],
+  "structure": {
+    "title": "Structure",
+    "shows": "status",
+    "width": 430,
+    "height": 100,
+    "boxes": [
+      {
+        "id": "cli",
+        "title": "Command line tool",
+        "isExternal": false,
+        "kind": "Complete",
+        "words": "Complete",
+        "x": 0,
+        "y": 42,
+        "width": 184,
+        "height": 58,
+        "rows": [],
+        "text": [
+          {
+            "kind": "paragraph",
+            "text": [
+              {
+                "look": "plain",
+                "to": null,
+                "text": "Reads the arguments, sends a request to the service and prints the answer."
+              }
+            ]
+          }
+        ],
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "Complete"
+          },
+          {
+            "title": "List all notes",
+            "words": "Complete"
+          }
+        ],
+        "uses": [
+          {
+            "title": "Notes API",
+            "from": "Notes service"
+          }
+        ],
+        "provides": []
+      },
+      {
+        "id": "service",
+        "title": "Notes service",
+        "isExternal": false,
+        "kind": "Temporary solution",
+        "words": "Temporary solution",
+        "x": 246,
+        "y": 0,
+        "width": 184,
+        "height": 84,
+        "rows": [
+          {
+            "contract": "notes-api",
+            "title": "Notes API",
+            "mark": null,
+            "y": 71
+          }
+        ],
+        "text": [
+          {
+            "kind": "paragraph",
+            "text": [
+              {
+                "look": "plain",
+                "to": null,
+                "text": "Keeps the notes and answers requests over HTTP."
+              }
+            ]
+          }
+        ],
+        "features": [
+          {
+            "title": "Add a note",
+            "words": "Temporary solution"
+          },
+          {
+            "title": "List all notes",
+            "words": "Temporary solution"
+          }
+        ],
+        "uses": [],
+        "provides": [
+          {
+            "title": "Notes API",
+            "to": [
+              "Command line tool"
+            ]
+          }
+        ]
+      }
+    ],
+    "lines": [
+      {
+        "user": "cli",
+        "provider": "service",
+        "contract": "notes-api",
+        "mark": null,
+        "path": "M 184 71 C 210.5 71, 210.5 71, 237 71",
+        "head": "M 245 71 l -9 -5 v 10 z"
+      }
+    ]
+  },
+  "temporary": [
+    {
+      "id": "memory-store",
+      "title": "Notes are stored in memory",
+      "effect": "Notes are lost when the service stops.",
+      "parts": [
+        "Notes service"
+      ],
+      "todo": "Send a request to store the notes in a file."
+    }
+  ],
+  "version": null,
+  "features": [
+    {
+      "title": "Add a note",
+      "to": "#/feature/notes.add",
+      "parts": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        },
+        {
+          "title": "Notes service",
+          "to": "#/part/service"
+        }
+      ],
+      "status": "Temporary solution"
+    },
+    {
+      "title": "List all notes",
+      "to": "#/feature/notes.list",
+      "parts": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        },
+        {
+          "title": "Notes service",
+          "to": "#/part/service"
+        }
+      ],
+      "status": "Temporary solution"
+    }
+  ],
+  "contracts": [
+    {
+      "title": "Notes API",
+      "to": "#/contract/notes-api",
+      "provider": {
+        "title": "Notes service",
+        "to": "#/part/service"
+      },
+      "users": [
+        {
+          "title": "Command line tool",
+          "to": "#/part/cli"
+        }
+      ]
+    }
+  ],
+  "problems": [],
+  "notChecked": [],
+  "guide": null,
+  "commands": {
+    "request": "node /opt/maket/packages/cli/src/main.ts request /tmp/notes request.md",
+    "deleteRunData": "node /opt/maket/packages/cli/src/main.ts delete-run-data /tmp/notes"
+  }
+}

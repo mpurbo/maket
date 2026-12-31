@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AnswerResult, BuildResult, Covered, PlanResult, ReadResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
+import type { AnswerResult, BuildResult, Covered, GuideResult, PlanResult, ReadResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../packages/description/src/fixture.ts";
 
@@ -133,6 +133,21 @@ if (!cli["cli/src/notes.ts"]?.includes(LIST)) throw new Error("The script can't 
 /** The first attempt prints all notes on one line. */
 const cliWithMistake = { ...cli, "cli/src/notes.ts": cli["cli/src/notes.ts"].replace(LIST, `.join(", ")`) };
 
+const operates: GuideResult = {
+  title: "Operate Notes", intro: "How to start the notes service, use it and stop it. You need Node 22.18 or later.",
+  start: [{ text: "Start the notes service.", run: "node service/src/main.ts", expect: "The notes service listens on http://127.0.0.1:4318", stays: true }],
+  test: [
+    { text: "Save a note. The tool prints its id.", run: `node cli/src/main.ts add "Buy milk"`, expect: "1" },
+    { text: "List all notes.", run: "node cli/src/main.ts list", expect: "1 Buy milk" },
+  ],
+  stop: [{ text: "Press Ctrl+C in the terminal window of step 1.", person: true }],
+  configure: [
+    { variable: "NOTES_PORT", meaning: "The port on which the service listens.", without: "4318" },
+    { variable: "NOTES_URL", meaning: "The address at which the command line tool finds the service.", without: "http://127.0.0.1:4318" },
+  ],
+  problems: [{ see: "The notes service can't be reached at http://127.0.0.1:4318.", do: "Start the service, as in step 1." }],
+};
+
 export const script: FakeStep[] = [
   // The first step that fits is played, so the steps for the answer "In a file" come first, and of them those for the document.
   { role: "shape", task: null, attempt: 1, when: ["Answer: In a file", DOCUMENT], result: coveredInAFile, tokens: 5600 },
@@ -161,4 +176,5 @@ export const script: FakeStep[] = [
   { role: "build", task: "cli-notes", attempt: 1, files: cliWithMistake, result: built("The tool adds and lists notes.", { decisions: [HELP] }), tokens: 7300, delayMs, reports: REPORTS.cli },
   { role: "build", task: "cli-notes", attempt: 2, files: cli, result: built("`notes list` now prints one note per line.", { decisions: [HELP] }), tokens: 3900, delayMs, reports: REPORTS.cli },
   { role: "build", task: "e2e-notes", attempt: 1, files: filesOf("e2e"), result: built("A test adds notes with the tool and finds them in the list."), tokens: 2600, delayMs, reports: REPORTS.e2e },
+  { role: "guide", task: null, attempt: 1, result: operates, tokens: 3200, delayMs, reports: ["Reads service/src/main.ts", "Reads cli/src/main.ts"] },
 ];

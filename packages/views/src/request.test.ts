@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Cause, Readiness, Snapshot } from "@maket/contracts";
-import { answered, approval, decided, inPhase, log, ownerQuestion, proposalOf, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
+import { answered, approval, decided, guideOf, inPhase, log, ownerQuestion, proposalOf, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
 import { requestView } from "./request.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof requestView>[1]> = {}) => requestView(s, { now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o })!;
@@ -41,6 +41,11 @@ const rows: [string, Snapshot, RegExp | string, RegExp | string, string][] = [  
   ["the agent can't be started during the build", inPhase("building", { decisions: approved, tasks: [task("a", [], "building")], items: [retry("harness", "x")] }), "Maket waits, because the agent can't be started.", "Action is required.", "dddcn"],
   ["the spending limit is reached", inPhase("building", { decisions: approved, tasks: [task("a", [], "building")], items: [spending()], cost: { usd: 16, limitUsd: 16 } }), "Maket waits, because the spending limit of the request is reached.", "Action is required.", "dddcn"],
   ["closing", inPhase("closing", { decisions: approved, tasks: merged }), "Maket runs the tests across all parts, and updates the main branch.", "No action is required.", "ddddc"],
+  ["an agent writes the guide", inPhase("closing", { decisions: approved, tasks: merged, guide: guideOf({ last: null, attempt: null }) }), "An agent writes the guide for operating the product.", "No action is required.", "ddddc"],
+  ["an agent writes the guide again", inPhase("closing", { decisions: approved, tasks: merged, guide: guideOf({ reasons: ["x"] }) }), "An agent writes the guide for operating the product.", "No action is required.", "ddddc"],
+  ["the guide is checked", inPhase("closing", { decisions: approved, tasks: merged, guide: guideOf() }), "Maket runs the steps of the guide on a clean copy of the project.", "No action is required.", "ddddc"],
+  ["the guide does not work", inPhase("closing", { decisions: approved, tasks: merged, guide: guideOf({ reasons: ["x"] }), items: [retry("guide", "x")] }), "Maket waits, because the guide does not work.", "Action is required. All tasks are built and tested.", "ddddc"],
+  ["the guide is saved", inPhase("closing", { decisions: approved, tasks: merged, guide: guideOf({ isDone: true }) }), "Maket runs the tests across all parts, and updates the main branch.", "No action is required.", "ddddc"],
   ["complete", inPhase("closed", { decisions: approved, tasks: merged }), "Complete. All tasks are built and tested, and the result is in the main branch.", "No action is required.", "ddddd"],
   ["complete without a decision and without tasks", inPhase("closed"), "Complete. The proposal added no new behaviour, so nothing was built.", "No action is required.", "d---d"],
   ["no valid proposal", inPhase("stopped", { stopped: { step: "proposal", problems: ["a: b"] } }), "Stopped. The agent could not write a valid proposal in 3 attempts.", "To try again, send a new request.", "snnnn"],

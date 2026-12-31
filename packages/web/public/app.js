@@ -265,12 +265,26 @@ const raiseNode = (raise) => {
   return { node, update };
 };
 
+/** The step of the last guide that failed, what Maket saw there, and why the attempts before failed. */
+const guideFailedNodes = (item, { step, saw, earlier }) => {
+  const box = (title, text) => h("div", {}, h("p", { class: "kind" }, title), output([text]));
+  const expected = step?.expect ?? null;
+  return [
+    step === null ? null : h("p", { class: "label-line" }, `Step ${step.number} of the last guide: ${step.text}`),
+    step === null || step.run === null ? null : command(step.run),
+    saw === null ? null : h("div", { class: `exchange more${expected === null ? " single" : ""}` }, expected === null ? null : box("The guide says that you see", expected), box("Maket saw", saw)),
+    earlier.length === 0 ? null : onDemand(`attempts:${item}`, "Show why the earlier attempts failed", earlier.map(({ attempt, reason }) => [h("p", { class: "label-line" }, `Attempt ${attempt}`), output([reason])])),
+  ];
+};
+
 const retryNodes = ({ retries, raise, request, deleteRunData }) => {
   const limit = raise === null ? null : raiseNode(raise);
   const buttons = retries.map(({ item }) =>
     button("Try again", () => void send("/api/retry", { item }), { "id": `retry:${item}`, "class": "button main", "aria-describedby": `retry-effect:${item}` }));
+  const others = retries.map(({ item, other }) => (other === null ? null
+    : button(other.label, () => void send("/api/retry", { item, answer: other.answer }), { "id": `other:${item}`, "aria-describedby": `other-effect:${item}` })));
   updateButtons = () => {
-    for (const b of buttons) b.disabled = isSending;
+    for (const b of [...buttons, ...others]) if (b !== null) b.disabled = isSending;
     limit?.update();
   };
   updateButtons();
@@ -278,12 +292,16 @@ const retryNodes = ({ retries, raise, request, deleteRunData }) => {
     heading("Action required", retries.length + (raise === null ? 0 : 1)),
     h("p", { class: "sub" }, `For the request “${request.title}”`),
     limit?.node ?? null,
-    retries.map(({ item, title, text, reasons, effect, wayOut, subject }, i) => h("article", { class: "card" },
+    retries.map(({ item, title, text, reasons, effect, wayOut, other, guide, subject }, i) => h("article", { class: "card" },
       h("p", { class: "kind" }, title),
       h("h3", {}, text),
       // A reason can be a command to run, on a line of its own.
       reasons.map((r) => (r.startsWith("git ") ? command(r) : output([r]))),
-      h("div", { class: "act" }, buttons[i], h("p", { id: `retry-effect:${item}`, class: "quiet" }, effect),
+      guide === null ? null : guideFailedNodes(item, guide),
+      other !== null ? h("div", { class: "act" }, h("div", { class: "choices" },
+        h("div", { class: "choice" }, buttons[i], h("p", { id: `retry-effect:${item}` }, effect)),
+        h("div", { class: "choice" }, others[i], h("p", { id: `other-effect:${item}` }, other.effect))))
+      : h("div", { class: "act" }, buttons[i], h("p", { id: `retry-effect:${item}`, class: "quiet" }, effect),
         wayOut === null ? null : [h("p", { class: "quiet" }, wayOut), command(deleteRunData)]),
       sayNode(request.id, subject))),
   ].flat();

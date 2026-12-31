@@ -10,7 +10,8 @@
     "plan": 14000,
     "build": 172000,
     "review": 26000,
-    "answer": 1200
+    "answer": 1200,
+    "guide": 22000
   },
   "workedMs": 4500000,
   "stoodStillMs": 600000,

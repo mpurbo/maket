@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { ProblemSchema } from "./description.ts";
+import { GuideResultSchema, ProblemSchema } from "./description.ts";
 import { StandInSchema, TaskSchema } from "./tasks.ts";
 
-export const RoleSchema = z.enum(["shape", "read", "plan", "build", "review", "answer"]);
+export const RoleSchema = z.enum(["shape", "read", "plan", "build", "review", "answer", "guide"]);
 export type Role = z.infer<typeof RoleSchema>;
 
 /** `interrupted` means that something stopped the agent that is not its fault. `Cause` says what. */
@@ -93,4 +93,5 @@ export const resultSchemas: Record<Role, unknown> = {
   build: z.toJSONSchema(BuildResultSchema),
   review: z.toJSONSchema(ReviewResultSchema),
   answer: z.toJSONSchema(AnswerResultSchema),
+  guide: z.toJSONSchema(GuideResultSchema),
 };

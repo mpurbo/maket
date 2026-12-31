@@ -255,6 +255,13 @@ const decisionLines = (d: Dashboard, decision: Decision, command: Command, addre
   ];
 };
 
+/** The step of the last guide that failed, what Maket saw there, and why the attempts before failed. */
+const guideFailedLines = ({ step, saw, earlier }: NonNullable<Dashboard["retries"][number]["guide"]>): string[] => [
+  ...(step === null ? [] : [`Step ${step.number} of the last guide: ${step.text}`, ...(step.run === null ? [] : [indent(step.run)]), ...(step.expect === null ? [] : ["The guide says that you see:", indent(step.expect)])]),
+  ...(saw === null ? [] : ["Maket saw:", indent(saw)]),
+  ...earlier.flatMap(({ attempt, reason }) => [`Attempt ${attempt} failed:`, indent(reason)]),
+];
+
 // The reasons can hold commands on lines of their own, so nothing stands before them.
 const retryLines = ({ retries, raise, commands }: Dashboard, command: Command): string[] => [
   withCount("Action required", retries.length + (raise === null ? 0 : 1)),
@@ -271,9 +278,11 @@ const retryLines = ({ retries, raise, commands }: Dashboard, command: Command): 
     retry.title,
     retry.text,
     ...retry.reasons.map((r) => indent(r)),
+    ...(retry.guide === null ? [] : guideFailedLines(retry.guide)),
     "To try again, run:",
     indent(command("retry", "--item", retry.item)),
     retry.effect,
+    ...(retry.other === null ? [] : [`${retry.other.label}:`, indent(command("retry", "--complete-without-guide")), retry.other.effect]),
     ...(retry.wayOut === null ? [] : [retry.wayOut, indent(commands.deleteRunData)]),
   ]),
 ];

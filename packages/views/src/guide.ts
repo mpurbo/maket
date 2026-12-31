@@ -1,12 +1,15 @@
 import { commandLine, GUIDE_CHAPTERS, GUIDE_WARNING } from "@maket/contracts";
-import type { Dashboard, GuidePage, GuideStep, GuideView } from "@maket/contracts";
+import type { Dashboard, GuidePage, GuideResult, GuideStep, GuideView } from "@maket/contracts";
 import { listed } from "./coverage.ts";
 import type { DashboardInput } from "./dashboard.ts";
 
 // The module that writes the file has the same path, but this one may not import it.
 const FILE = "maket/description/guide/guide.md";
 
-type Numbered = GuideStep & { number: number };
+type Numbered = GuideStep & { number: number; title: string };
+
+/** All steps with the title of their chapter, and the numbers that a person sees. */
+export const stepsOf = (guide: GuideResult): Numbered[] => GUIDE_CHAPTERS.flatMap(({ key, title }) => guide[key].map((s) => ({ ...s, title }))).map((s, i) => ({ ...s, number: i + 1 }));
 
 const stateOf = ({ checked }: GuidePage): GuideView["state"] => (checked?.passed === true ? "Checked" : "Not checked");
 
@@ -40,7 +43,7 @@ const noteOf = ({ checked }: GuidePage, steps: Numbered[]): string => {
 export const guideView = ({ shown, project }: Pick<DashboardInput, "shown" | "project">): GuideView | null => {
   const { guide } = shown;
   if (guide === undefined) return null;
-  const all = GUIDE_CHAPTERS.flatMap(({ key, title }) => guide[key].map((s) => ({ ...s, title }))).map((s, i) => ({ ...s, number: i + 1 }));
+  const all = stepsOf(guide);
   return {
     kind: "Guide", title: guide.title, project: shown.system.title, intro: guide.intro, warning: guide.warning ? GUIDE_WARNING : null, state: stateOf(guide), note: noteOf(guide, all),
     folder: commandLine("cd", project), file: FILE,

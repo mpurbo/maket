@@ -279,9 +279,17 @@ export const DashboardSchema = z.strictObject({
     /** What to know before a text is sent. */
     note: z.string().nullable(),
   }).nullable(),
-  /** What waits until the owner says "try again". `effect` says what happens then. */
+  /**
+   * What waits until the owner says "try again". `effect` says what happens then. `other` is a second answer that the item accepts.
+   * `guide` is there for a guide that does not work: the step that failed, what Maket saw there, and why each earlier attempt failed.
+   */
   retries: z.array(z.strictObject({
     item: z.string(), title: z.string(), text: z.string(), reasons: z.array(z.string()), effect: z.string(), wayOut: z.string().nullable(), subject: SubjectSchema,
+    other: z.strictObject({ answer: z.string(), label: z.string(), effect: z.string() }).nullable(),
+    guide: z.strictObject({
+      step: z.strictObject({ number: z.int(), text: z.string(), run: z.string().nullable(), expect: z.string().nullable() }).nullable(),
+      saw: z.string().nullable(), earlier: z.array(z.strictObject({ attempt: z.int(), reason: z.string() })),
+    }).nullable(),
   })),
   /** The spending limit is reached, and the agents wait for a higher one. */
   raise: z.strictObject({ usedUsd: z.number(), limitUsd: z.number(), proposedUsd: z.number() }).nullable(),

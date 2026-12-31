@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Cause, Command, Covered, EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
 import { apply, decide, pending, snapshot } from "@maket/engine";
 import {
-  alwaysFail, answer, badly, built, but, checked, decision, effect, ended, extra, failed, happy, interruptOnce, play, playOn, proposal, questionTo, request, requested, start, statesOf, step, tasks, verified,
+  alwaysFail, answer, badly, built, but, checked, decision, effect, ended, extra, failed, guide, happy, interruptOnce, play, playOn, proposal, questionTo, request, requested, start, statesOf, step, tasks, verified,
 } from "./run.ts";
 import type { Facts, Played } from "./run.ts";
 
@@ -30,7 +30,7 @@ test("a complete run asks for every effect once, in this order", () => {
     "shape:1:1", "check-proposal:1:1", "read:1:1", "commit-proposal:1:1", "plan:1", "check-plan:1",
     "prepare:service-notes:1", "prepare:cli-notes:1", "build:service-notes:1", "build:cli-notes:1",
     "verify:service-notes:1", "verify:cli-notes:1", "merge:service-notes:1", "merge:cli-notes:1",
-    "prepare:e2e-notes:1", "build:e2e-notes:1", "verify:e2e-notes:1", "merge:e2e-notes:1", "close:1", "notify:closed",
+    "prepare:e2e-notes:1", "build:e2e-notes:1", "verify:e2e-notes:1", "merge:e2e-notes:1", "guide:1", "check-guide:1", "commit-guide:1", "close:1", "notify:closed",
   ]);
   assert.equal(phase(p), "closed");
   assert.deepEqual(pending(p.state), []);
@@ -460,6 +460,141 @@ test("every task is merged: the change closes", () => {
   const p = play(but({ "close:1": null }));
   assert.equal(phase(p), "closing");
   assert.deepEqual(pending(p.state), [{ id: "close:1", kind: "close-change" }]);
+});
+
+// The guide
+
+const guideOf = (p: Played) => p.state.guide;
+const noGuide = (e: string): EventData => ended(e, "failed", null, "It crashed");
+const wrongGuide = (e: string, step = 3): EventData =>
+  ({ kind: "guide-checked", effect: e, problems: [{ where: `Step ${step}, node a.ts`, what: `expected "${e}"` }], failed: { step, saw: `saw ${e}` } });
+const failsIn = (...attempts: number[]): Facts => but(Object.fromEntries(attempts.map((n) => [`check-guide:${n}`, (e: string) => wrongGuide(e)])));
+const commitOf = (p: Played, id: string) => {
+  const e = effect(p.events, id);
+  assert.ok(e.kind === "commit-guide");
+  return e;
+};
+const guideItem = (p: Played) => snapshot(p.state).items.find((i) => i.id === "guide");
+
+test("the guide is written after the last merge, and before the request is completed", () => {
+  const p = play(happy);
+  const ids = requested(p.events);
+  assert.deepEqual(ids.slice(ids.indexOf("merge:e2e-notes:1") + 1), ["guide:1", "check-guide:1", "commit-guide:1", "close:1", "notify:closed"]);
+  const written = play(but({ "guide:1": null }));
+  assert.equal(phase(written), "closing");
+  assert.deepEqual(effect(written.events, "guide:1"), { id: "guide:1", kind: "run-session", role: "guide", task: null, attempt: 1, notes: [] });
+  assert.deepEqual(commitOf(p, "commit-guide:1"), { id: "commit-guide:1", kind: "commit-guide", result: guide, failed: null });
+});
+
+test("a request without tasks has no guide", () => {
+  const p = play(but({ "commit-proposal:1:1": (e) => ({ kind: "proposal-committed", effect: e, commit: "c0", behaviours: [] }) }));
+  assert.equal(phase(p), "closed");
+  assert.deepEqual(requested(p.events).filter((id) => id.includes("guide")), []);
+});
+
+test("the third attempt knows the reasons of the first two, and after it the owner is asked", () => {
+  const p = play(but({ "guide:1": noGuide, "check-guide:2": (e) => wrongGuide(e), "check-guide:3": (e) => wrongGuide(e) }));
+  const [first, second] = ["Guide, attempt 1: It crashed", 'Step 3, node a.ts: expected "check-guide:2"'];
+  assert.deepEqual(notesOf(p, "guide:2"), [first]);
+  assert.deepEqual(notesOf(p, "guide:3"), [first, second]);
+  assert.deepEqual([phase(p), requested(p.events).filter((id) => id.startsWith("close"))], ["closing", []]);
+  assert.deepEqual([guideItem(p)?.kind, guideItem(p)?.options, guideItem(p)?.blocks, guideItem(p)?.answer], ["retry", ["try again", "complete without a checked guide"], true, null]);
+  assert.match(guideItem(p)!.text, /^An agent tried to write the guide 3 times, and no guide works\.\n- Guide, attempt 1: It crashed\n/);
+  assert.equal(notifications(p).filter((t) => t.includes("the guide")).length, 1);
+  assert.equal(snapshot(p.state).isWorking, false);
+});
+
+test("when a step failed each time, the owner reads that", () => {
+  const p = play(failsIn(1, 2, 3));
+  assert.match(guideItem(p)!.text, /^An agent wrote the guide 3 times, and each time a step failed on a clean copy of the project\.\n/);
+  assert.deepEqual(snapshot(p.state).guide, {
+    isDone: false, last: guide, attempt: 3, saw: { step: 3, saw: "saw check-guide:3" }, reasons: [1, 2, 3].map((n) => `Step 3, node a.ts: expected "check-guide:${n}"`),
+  });
+});
+
+test("try again gives three more attempts, with all reasons", () => {
+  const before = play(failsIn(1, 2, 3, 4, 5, 6));
+  const p = playOn(step(before, answer("guide", "try again")), failsIn(1, 2, 3, 4, 5, 6));
+  assert.deepEqual(notesOf(p, "guide:4"), [1, 2, 3].map((n) => `Step 3, node a.ts: expected "check-guide:${n}"`));
+  assert.deepEqual([requested(p.events).includes("guide:6"), requested(p.events).includes("guide:7"), guideItem(p)?.answer], [true, false, null]);
+  assert.match(guideItem(p)!.text, /^An agent wrote the guide 6 times/);
+  assert.equal(phase(playOn(step(p, answer("guide", "try again")), happy)), "closed");
+});
+
+test("complete without a checked guide: the last one is committed with its failed step", () => {
+  const p = playOn(step(play(failsIn(1, 2, 3)), answer("guide", "complete without a checked guide")), happy);
+  assert.deepEqual(commitOf(p, "commit-guide:3"), { id: "commit-guide:3", kind: "commit-guide", result: guide, failed: { step: 3, saw: "saw check-guide:3" } });
+  assert.deepEqual([phase(p), requested(p.events).slice(-3)], ["closed", ["commit-guide:3", "close:1", "notify:closed"]]);
+});
+
+test("the last guide that an agent returned is committed, also when later agents returned none", () => {
+  const p = playOn(step(play(but({ "check-guide:1": (e) => wrongGuide(e, 1), "guide:2": noGuide, "guide:3": noGuide })), answer("guide", "complete without a checked guide")), happy);
+  assert.deepEqual([commitOf(p, "commit-guide:3").result, commitOf(p, "commit-guide:3").failed], [guide, { step: 1, saw: "saw check-guide:1" }]);
+});
+
+test("no agent returned a guide: null is committed, and the request is complete", () => {
+  const p = playOn(step(play(but({ "guide:1": noGuide, "guide:2": noGuide, "guide:3": noGuide })), answer("guide", "complete without a checked guide")), happy);
+  assert.deepEqual(commitOf(p, "commit-guide:3"), { id: "commit-guide:3", kind: "commit-guide", result: null, failed: { step: null, saw: "No agent could write a guide for the last request." } });
+  assert.equal(phase(p), "closed");
+});
+
+test("a check that can't be carried out, and a problem without a step, are failed attempts", () => {
+  const p = play(but({ "check-guide:1": (e) => failed(e, "The disk is full"), "check-guide:2": (e) => ({ kind: "guide-checked", effect: e, problems: [{ where: "guide", what: "No step has a command" }] }), "guide:3": null }));
+  assert.deepEqual(notesOf(p, "guide:3"), ["Guide, attempt 1: The disk is full", "guide: No step has a command"]);
+  assert.deepEqual(guideOf(p).saw, { step: null, saw: "No step has a command" });
+});
+
+test("another answer than the two is refused, and the guide still waits", () => {
+  const p = step(play(failsIn(1, 2, 3)), answer("guide", "yes"));
+  assert.match(refusals(p)[0]!, /try again, complete without a checked guide$/);
+  assert.equal(guideItem(p)?.answer, null);
+});
+
+test("a refused end does not write the guide again", () => {
+  const p = playOn(step(play(but({ "close:1": (e) => ({ kind: "close-refused", effect: e, problems: badly }) })), answer("close:1", "try again")), happy);
+  assert.deepEqual([phase(p), requested(p.events).slice(-3)], ["closed", ["notify:refused:close:1", "close:2", "notify:closed"]]);
+});
+
+test("a guide that can't be saved counts as a refused end, and only the saving is repeated", () => {
+  const p = play(but({ "commit-guide:1": (e) => failed(e, "The disk is full") }));
+  assert.deepEqual([phase(p), snapshot(p.state).items.at(-1)?.id], ["waiting-for-owner", "close:1"]);
+  assert.match(snapshot(p.state).items.at(-1)!.text, /Guide: The disk is full/);
+  const again = playOn(step(p, answer("close:1", "try again")), happy);
+  const ids = requested(again.events);
+  assert.deepEqual([phase(again), ids.slice(ids.indexOf("notify:refused:close:1") + 1)], ["closed", ["commit-guide:1:r1", "close:2", "notify:closed"]]);
+  assert.deepEqual(commitOf(again, "commit-guide:1:r1").result, guide);
+});
+
+test("a log that asked for the end already goes on without a guide", () => {
+  const p = step(play(but({ "merge:e2e-notes:1": null })), { kind: "effect-requested", request: { id: "close:1", kind: "close-change" } });
+  assert.equal(guideOf(p).isDone, true);
+});
+
+test("a session of the guide waits at the spending limit and continues", () => {
+  const isGuide: Facts = (s, e) => (e.kind === "run-session" && e.role === "guide" ? null : happy(s, e));
+  const p = playOn(step(start, { ...request, limitUsd: 10 } as EventData), (s, e) => {
+    const f = isGuide(s, e);
+    return e.id === "build:e2e-notes:1" && f?.kind === "session-ended" ? { ...f, costUsd: 9.8 } : f;
+  });
+  assert.deepEqual([requested(p.events).some((id) => id.startsWith("guide")), snapshot(p.state).items.some((i) => i.id === "spending")], [false, true]);
+  const raised = step(p, { kind: "limit-set", usd: 20, by: "owner" });
+  const started = effect(raised.events, "guide:1");
+  assert.ok(started.kind === "run-session");
+  // Nothing runs beside it, so it may use everything that is left.
+  assert.ok(Math.abs(started.budgetUsd! - 10.2) < 1e-9, String(started.budgetUsd));
+  assert.equal(phase(playOn(raised, happy)), "closed");
+});
+
+test("a guide session that is interrupted continues, and no attempt is counted", () => {
+  const p = play(interruptOnce("guide:1"));
+  assert.ok(requested(p.events).includes("guide:1:r1"));
+  assert.deepEqual([phase(p), requested(p.events).includes("guide:2")], ["closed", false]);
+});
+
+test("the next request begins with its own guide", () => {
+  const p = step(play(failsIn(1)), { ...request, change: "c2" } as EventData);
+  assert.deepEqual(guideOf(p), { attempts: 0, failed: 0, reasons: [], isEachByStep: true, last: null, from: null, saw: null, isDone: false });
+  assert.equal(snapshot(p.state).guide, null);
 });
 
 test("change-closed: the phase is closed and the owner is told", () => {

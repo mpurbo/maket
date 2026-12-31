@@ -19,6 +19,8 @@ export type Options = { ports: Ports; repo: string; now: () => Date; limits?: Pa
   paidByUse?: () => Promise<{ limitUsd: number | null } | null>;
   /** Where a copy of main goes when a request is complete, or null. It is read each time. */
   sharedFolder?: () => Promise<string | null>;
+  /** Whether a guide says at its top that it is only for trying the product. It does when this is left out. */
+  hasWarning?: boolean;
   /** The span of the event with the number `seq`, when somebody collects traces. */
   traceParent?: (change: string, seq: number) => string;
 };
@@ -147,7 +149,7 @@ export const createRunner = (o: Options): Runner => {
   };
 
   const shell: Shell = {
-    ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), sharedFolder: o.sharedFolder ?? (async () => null), paidByUse: o.paidByUse ?? (async () => null), running: new Set(), signal: stopping.signal,
+    ports, repo, limits, now: o.now, awake, check, batteryPercent: o.batteryPercent ?? (async () => BATTERY_PERCENT), hasWarning: o.hasWarning ?? true, sharedFolder: o.sharedFolder ?? (async () => null), paidByUse: o.paidByUse ?? (async () => null), running: new Set(), signal: stopping.signal,
     report: (effect, text) => live.report(effect, text, o.now().toISOString()),
     state: () => state,
     traceParent: (effect) => {

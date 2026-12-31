@@ -1,5 +1,5 @@
-import { AnswerResultSchema, BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReadResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
-import type { Command, Covered, Effect, EventData, Fact, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, ProposedDecision, Result, ShapeResult, Snapshot, Source, StandIn, Stopped, StructuralChange, Task, TaskDecision, TaskStatus, Unclear, Wait } from "@maket/contracts";
+import { AnswerResultSchema, BuildResultSchema, GuideResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReadResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
+import type { Command, Covered, Effect, EventData, Fact, GuideResult, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, ProposedDecision, Result, ShapeResult, Snapshot, Source, StandIn, Stopped, StructuralChange, Task, TaskDecision, TaskStatus, Unclear, Wait } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
@@ -88,6 +88,12 @@ export type State = {
   costUsd: number;
   /** The sessions that said what they cost, for this estimate. */
   priced: { usd: number; tokens: number };
+  /**
+   * The guide of the change. `attempts` is the number of the last attempt, and `failed` how many failed since the owner said "try again" last.
+   * `reasons` holds one text for each failed attempt. `isEachByStep` is true as long as each of them failed because of a step.
+   * `last` is what an agent returned last, `from` the attempt that did, and `saw` where it failed. `isDone` means that no agent writes a guide any more.
+   */
+  guide: { attempts: number; failed: number; reasons: string[]; isEachByStep: boolean; last: GuideResult | null; from: number | null; saw: { step: number | null; saw: string } | null; isDone: boolean };
   proven: string[];
   standIns: StandIn[];
   structure: Snapshot["structure"];
@@ -102,6 +108,7 @@ const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
   change: null, source: null, coverage: null, phase: "closed", round: 0, failures: [], proposal: null, decided: [], decisions: [], questions: [], feedback: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
+  guide: { attempts: 0, failed: 0, reasons: [], isEachByStep: true, last: null, from: null, saw: null, isDone: false },
   proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -109,6 +116,9 @@ export const TRY_AGAIN = "try again";
 
 /** The item that asks the owner to try again after the harness failed. */
 export const HARNESS = "harness";
+
+/** The item that asks the owner what to do after the guide failed too often. */
+export const GUIDE = "guide";
 
 /** The item that asks the owner for a higher limit. */
 export const SPENDING = "spending";
@@ -206,8 +216,8 @@ const refusal = (s: State, c: Command): string | null => {
   if (item === undefined) return `There is no item ${c.item}.`;
   if (item.answer !== null) return `The item ${c.item} already has an answer: ${item.answer}`;
   if (item.id === SPENDING) return "The request has reached its spending limit, so only a new limit helps.";
-  // A blocking item outside a proposal is a refused close. Another answer would leave the run waiting for ever.
-  if (item.blocks && s.proposal === null && c.answer !== TRY_AGAIN) return `The only possible answer is "${TRY_AGAIN}".`;
+  // A blocking item outside a proposal often has one answer. Another one would leave the run waiting for ever.
+  if (item.blocks && s.proposal === null && item.options.length < 2 && c.answer !== TRY_AGAIN) return `The only possible answer is "${TRY_AGAIN}".`;
   // A mistyped answer would otherwise count as "the owner wants something else", and start the shaping again.
   return item.options.length > 0 && !item.options.includes(c.answer) ? `The item ${c.item} can be answered only with one of these: ${item.options.join(", ")}` : null;
 };
@@ -247,6 +257,7 @@ const decisionSent = (s: State, c: Sent): State => {
 /** What the owner starts again gets three more starts. */
 const countAgain = (s: State, item: string): State => {
   if (item === HARNESS) return { ...s, harnessFailures: 0 };
+  if (item === GUIDE) return { ...s, guide: { ...s.guide, failed: 0 } };
   const [about, task, n] = item.split(":");
   return about === "review" ? updateTask(s, task!, (t) => ({ ...t, failedReviews: t.failedReviews.filter((f) => f !== Number(n)) })) : s;
 };
@@ -295,6 +306,8 @@ const answers: Record<Exclude<Fact["kind"], "effect-failed">, Effect["kind"]> = 
   "merge-refused": "merge-task",
   "change-closed": "close-change",
   "close-refused": "close-change",
+  "guide-checked": "check-guide",
+  "guide-committed": "commit-guide",
   "harness-ready": "wait-for-harness",
   "notified": "notify",
 };
@@ -371,6 +384,7 @@ export const nameOf = (e: Effect): string => {
     case "run-session":
       if (e.role === "review") return `Review ${attemptIn(e.id)} of ${e.task}`;
       if (e.role === "answer") return `Answer to a question, attempt ${e.attempt}`;
+      if (e.role === "guide") return `Guide, attempt ${e.attempt}`;
       if (e.role === "read") return `Reading of the proposal, attempt ${e.attempt}`;
       return e.role === "shape" ? `Proposal, attempt ${e.attempt}` : e.role === "plan" ? `Plan, attempt ${e.attempt}` : `Task ${e.task}, attempt ${e.attempt}`;
     case "check-proposal": return `Proposal, attempt ${attemptIn(e.id)}`;
@@ -379,6 +393,8 @@ export const nameOf = (e: Effect): string => {
     case "prepare-task":
     case "verify-task":
     case "merge-task": return `Task ${e.task}, attempt ${attemptIn(e.id)}`;
+    case "check-guide": return `Guide, attempt ${attemptIn(e.id)}`;
+    case "commit-guide": return "Guide";
     case "close-change": return "End of the request";
     case "wait-for-harness": return "Agent";
     case "notify": return "Notification";
@@ -442,6 +458,27 @@ const addBuild = (s: State, f: Ended, answered: Session, session: string | null)
   return updateTask(s, answered.task, (t) => ({ ...t, session, denied: [...new Set([...t.denied, ...(f.denied ?? [])])], decisions: r.ok ? r.value.decisions : t.decisions }));
 };
 
+/** Keeps the guide of this attempt, or why the attempt failed. */
+const guideAfter = ({ guide }: State, f: Fact, answered: Effect): State["guide"] => {
+  const failedFor = (reason: string, saw = guide.saw): State["guide"] =>
+    ({ ...guide, failed: guide.failed + 1, reasons: [...guide.reasons, reason], isEachByStep: guide.isEachByStep && f.kind === "guide-checked" && f.failed !== undefined, saw });
+  if (answered.kind === "run-session" && answered.role === "guide" && !(f.kind === "session-ended" && f.outcome === "interrupted")) {
+    const r = resultOf(f, answered, GuideResultSchema);
+    return r.ok ? { ...guide, last: r.value, from: guide.attempts, saw: null } : failedFor(r.problems.map(say).join("\n"));
+  }
+  if (answered.kind === "check-guide") {
+    if (f.kind === "effect-failed") return failedFor(say({ where: nameOf(answered), what: f.reason }), { step: null, saw: f.reason });
+    if (f.kind === "guide-checked" && f.problems.length > 0) return failedFor(f.problems.map(say).join("\n"), f.failed ?? { step: null, saw: f.problems.map((p) => p.what).join(". ") });
+  }
+  return f.kind === "guide-committed" ? { ...guide, isDone: true } : guide;
+};
+
+/** The guide after an effect was requested. A log of an earlier version asks for the end without a guide. */
+const guideWith = ({ guide }: State, e: Effect): State["guide"] => {
+  if (e.kind === "close-change") return { ...guide, isDone: true };
+  return e.kind === "run-session" && e.role === "guide" ? { ...guide, attempts: e.attempt } : guide;
+};
+
 /** Why this attempt of a proposal or a plan failed. The saving of a proposal is another step, and no agent repeats it. */
 const failuresIn = (f: Fact, answered: Effect): string[] => {
   if (f.kind === "proposal-checked" || f.kind === "plan-checked") return f.problems.map(say);
@@ -462,7 +499,7 @@ const fact = (s: State, f: Fact): State => {
     latest: { answered, refused: null },
   };
   if (isOfEarlierChange(s, answered)) return ended;
-  const next = { ...addAnswer(addReview(ended, f, answered), f, answered), failures: [...new Set([...s.failures, ...failuresIn(f, answered)])] };
+  const next = { ...addAnswer(addReview(ended, f, answered), f, answered), failures: [...new Set([...s.failures, ...failuresIn(f, answered)])], guide: guideAfter(s, f, answered) };
 
   switch (f.kind) {
     case "session-ended": {
@@ -539,7 +576,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
       return { ...idle, lookedAt: seq };
     case "effect-requested":
       return {
-        ...idle, pending: [...s.pending, e.request], isWaitTold: isWaitTold(s, e.request), repeats: Math.max(s.repeats, repeatIn(e.request.id)),
+        ...idle, pending: [...s.pending, e.request], guide: guideWith(s, e.request), isWaitTold: isWaitTold(s, e.request), repeats: Math.max(s.repeats, repeatIn(e.request.id)),
         // A held session that starts keeps its id, apart from the number of the repetition.
         held: e.request.kind === "run-session" ? s.held.filter((h) => withoutRepeat(h.request.id) !== withoutRepeat(e.request.id)) : s.held,
       };

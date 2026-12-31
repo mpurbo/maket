@@ -14,7 +14,7 @@ const roleOf = (events: Event[]): Map<string, Role> => new Map(events.flatMap(({
 const tokensByRole = (events: Event[]): Record<Role, number> => {
   const roles = roleOf(events);
   const sum = (role: Role): number => events.reduce((n, { data }) => (data.kind === "session-ended" && roles.get(data.effect) === role ? n + data.tokens : n), 0);
-  return { shape: sum("shape"), read: sum("read"), plan: sum("plan"), build: sum("build"), review: sum("review"), answer: sum("answer") };
+  return { shape: sum("shape"), read: sum("read"), plan: sum("plan"), build: sum("build"), review: sum("review"), answer: sum("answer"), guide: sum("guide") };
 };
 
 /** For each merged task, how often it was prepared. Another change can use the same task id again. */
@@ -56,7 +56,7 @@ const feedbackOf = (events: Event[]): Health["feedback"] => byRequest(events).fl
   return sent.filter((f, i) => f.isOn && !sent.slice(i + 1).some((later) => later.about === f.about)).map((f) => ({ says: SAYS[f.says], about: f.text, request: title }));
 }).toReversed();
 
-/** Measures over the whole log. The numbers for each merged task count everything, also the proposals, the plans and the reviews. */
+/** Measures over the whole log. The numbers for each merged task count everything, also the proposals, the questions, the plans, the reviews and the guides. */
 export const health = (events: Event[], now: string): Health => {
   const attempts = attemptsOfMerged(events);
   const byRole = tokensByRole(events);

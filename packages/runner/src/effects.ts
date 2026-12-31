@@ -4,13 +4,14 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
-import { checkCoverage, compareWithCode, coverageText, pageChanges, parseDescription, structuralChanges } from "@maket/description";
+import { checkCoverage, checkGuide, compareWithCode, coverageText, GUIDE, guideText, pageChanges, parseDescription, structuralChanges } from "@maket/description";
 import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, ProposedDecision, Readiness, ReadResult, Role, Scanner, SessionRequest, ShapeResult, StandIn, StructuralChange, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { questionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
 import { answerPrompt } from "./answer.ts";
 import type { Awake } from "./awake.ts";
+import { guidePrompt } from "./guide.ts";
 import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
 import { fromElsewhere, newPackages } from "./packages.ts";
 import { checkProposal, isEmpty, newBehaviours, withProposal } from "./pages.ts";
@@ -60,6 +61,8 @@ export type Shell = {
   setLimit(usd: number): Promise<void>;
   /** Where a copy of main goes when a request is complete, or null. */
   sharedFolder(): Promise<string | null>;
+  /** Whether a guide says at its top that it is only for trying the product. */
+  hasWarning: boolean;
   /** The span of this effect, when somebody collects traces. */
   traceParent(effect: string): Pick<SessionRequest, "traceParent">;
   /** Asks the harness of a role whether it is available, and keeps the answer. */
@@ -145,6 +148,7 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   if (e.role === "read") return { cwd: s.repo, prompt: readPrompt(await pagesToRead(s)) };
   const description = await descriptionOfChange(s);
   if (e.role === "plan") return { cwd: await workspace.changeDir(), prompt: planPrompt({ description, behaviours: s.required(), notes }) };
+  if (e.role === "guide") return { cwd: await workspace.changeDir(), prompt: guidePrompt({ description, standIns: s.state().standIns, notes }) };
   if (e.task === null) throw new Error(`The session ${e.id} has no task.`);
   const input = { task: taskOf(s, e.task), description, notes };
   // A review needs the code of the task, which is not in the change yet.
@@ -341,6 +345,27 @@ const merge = async (s: Shell, e: { id: string; task: string }): Promise<Fact> =
     : { effect: e.id, kind: "merge-refused", problems: merged.problems };
 };
 
+// The guide
+
+/** Follows the guide of an agent. The number of the step that failed stands at the end of the place of its problem. */
+const guideChecked = async (e: EffectOf<"check-guide">): Promise<Fact> => {
+  const problems = checkGuide(e.result);
+  const [step, saw] = [/step (\d+)$/.exec(problems[0]?.where ?? "")?.[1], problems[0]?.what];
+  return { effect: e.id, kind: "guide-checked", problems, ...(step === undefined || saw === undefined ? {} : { failed: { step: Number(step), saw } }) };
+};
+
+const commitGuide = async (s: Shell, e: EffectOf<"commit-guide">): Promise<Fact> => {
+  const { workspace } = s.ports;
+  const files = await workspace.description("change");
+  const description = await descriptionOfChange(s);
+  const guide = e.result ?? description.guide;
+  const at = s.now().toISOString();
+  const temporary = s.state().standIns.map((i) => ({ title: i.title ?? `Used instead of ${i.insteadOf}`, effect: i.effect ?? null, todo: i.todo }));
+  // Without any guide there is nothing to save, and the commit is the one that the branch has already.
+  const next = guide === undefined ? files : { ...files, [GUIDE]: guideText({ ...guide, temporary, warning: s.hasWarning, checked: e.failed === null ? { at, passed: true } : { at, passed: false, ...e.failed } }) };
+  return { effect: e.id, kind: "guide-committed", commit: await workspace.commitDescription(next, `Guide: how to operate ${firstLine(description.system.title)}`) };
+};
+
 // Closing and waiting
 
 /** A copy that fails says why, because the request is complete all the same. */
@@ -425,6 +450,8 @@ const carry = async (s: Shell, e: Effect): Promise<Fact> => {
       return { effect: e.id, kind: "task-prepared" };
     case "verify-task": return verify(s, e);
     case "merge-task": return merge(s, { id: e.id, task: e.task });
+    case "check-guide": return guideChecked(e);
+    case "commit-guide": return commitGuide(s, e);
     case "close-change": return close(s, e);
     case "wait-for-harness": return waitUntilReady(s, e);
     case "notify":

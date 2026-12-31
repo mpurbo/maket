@@ -44,10 +44,38 @@ test("an approval without a question has one command to approve", () => {
 });
 
 test("each thing that can be tried again has its own command", () => {
-  const retry = (item: string, text: string, wayOut: string | null) => ({ item, title: "The agent is missing something", text, reasons: ["The program ffmpeg: It converts sound"], effect: "The agent continues.", wayOut, subject: { about: `retry:${item}`, says: "not-needed" as const, text: "The agent is missing something", isOn: false } });
+  const retry = (item: string, text: string, wayOut: string | null) => ({ item, title: "The agent is missing something", text, reasons: ["The program ffmpeg: It converts sound"], effect: "The agent continues.", wayOut, other: null, guide: null, subject: { about: `retry:${item}`, says: "not-needed" as const, text: "The agent is missing something", isOn: false } });
   const text = textOf({ ...example("notes-complete.json"), retries: [retry("missing:a", "The task A can't continue.", null), retry("close:1", "The tests failed.", "The only way out:")] });
   assert.match(text, /Action required \(2\)\n\nThe agent is missing something\nThe task A can't continue\.\n {2}The program ffmpeg: It converts sound\nTo try again, run:\n {2}maket retry --item missing:a\nThe agent continues\.\n\n/);
   assert.match(text, /The tests failed\.[^]*maket retry --item close:1\nThe agent continues\.\nThe only way out:\n {2}node \S+ delete-run-data /);
+});
+
+test("a guide that does not work shows its failed step, and a command for each answer", () => {
+  const retry = {
+    item: "guide", title: "The guide does not work", text: "An agent wrote the guide 3 times.", reasons: [], effect: "A new agent writes the guide.", wayOut: null,
+    other: { answer: "complete without a checked guide", label: "Complete without a checked guide", effect: "The product goes to the main branch." },
+    guide: { step: { number: 3, text: "List all notes.", run: "node a.ts list", expect: "1: Buy milk" }, saw: "1 Buy milk\n2 Call Ana", earlier: [{ attempt: 1, reason: "Step 1, node a.ts: x" }, { attempt: 2, reason: "Step 3" }] },
+    subject: { about: "retry:guide", says: "not-needed" as const, text: "The guide does not work", isOn: false },
+  };
+  assert.ok(textOf({ ...example("notes-complete.json"), retries: [retry] }).includes(`The guide does not work
+An agent wrote the guide 3 times.
+Step 3 of the last guide: List all notes.
+  node a.ts list
+The guide says that you see:
+  1: Buy milk
+Maket saw:
+  1 Buy milk
+  2 Call Ana
+Attempt 1 failed:
+  Step 1, node a.ts: x
+Attempt 2 failed:
+  Step 3
+To try again, run:
+  maket retry --item guide
+A new agent writes the guide.
+Complete without a checked guide:
+  maket retry --complete-without-guide
+The product goes to the main branch.`));
 });
 
 test("a spending limit that is reached shows what was used, and complete commands", () => {

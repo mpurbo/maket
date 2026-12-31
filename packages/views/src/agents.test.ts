@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { AgentsViewSchema } from "@maket/contracts";
 import type { Effect, LiveWork, Role } from "@maket/contracts";
 import { agentsView } from "./agents.ts";
-import { inPhase, task } from "./fixture.ts";
+import { inPhase, operates, task } from "./fixture.ts";
 
 const since = "2026-12-27T10:00:00.000Z";
 const reports = [{ at: "2026-12-27T10:00:05.000Z", text: "Reads a.ts" }];
@@ -41,6 +41,15 @@ test("the other agents and the other work have their titles, and what takes a mo
     { id: "prepare:a:1", kind: "prepare-task", task: "a" }, { id: "wait:1", kind: "wait-for-harness", role: "build" }, { id: "notify:1", kind: "notify", text: "Hello" },
     { id: "check-plan:1", kind: "check-plan", result: { tasks: [] } }, { id: "check-proposal:1:1", kind: "check-proposal", result: { files: [], questions: [] } },
   ), []);
+});
+
+test("the agent that writes the guide has three attempts each time, and reads why the last one failed", () => {
+  const guide = { isDone: false, last: null, attempt: null, saw: null, reasons: ["Step 1, node a.ts: no such file", "Step 3, node b.ts: x"] };
+  const rows = (...effects: Effect[]) => agentsView({ ...s, guide }, effects.map((e) => works(e)), LIMIT_MS).rows.map((r) => [r.title, r.detail, r.isAgent, r.reasons]);
+  assert.deepEqual(rows(session("guide:1", "guide", null), session("guide:5:r1", "guide", null, 5)), [
+    ["Writes the guide", "Attempt 1 of 3", true, []], ["Writes the guide", "Attempt 2 of 3", true, ["Step 3, node b.ts: x"]],
+  ]);
+  assert.deepEqual(rows({ id: "check-guide:1", kind: "check-guide", result: operates }), [["Maket runs the steps of the guide", null, false, []]]);
 });
 
 test("only an attempt after a failed one says why the last one failed", () => {

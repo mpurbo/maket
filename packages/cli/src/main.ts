@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { commandLine, DashboardSchema, TraceLineSchema } from "@maket/contracts";
+import { commandLine, DashboardSchema, TraceLineSchema, WITHOUT_GUIDE } from "@maket/contracts";
 import type { DecisionBody, QuestionBody, RequestBody } from "@maket/contracts";
 import { readSource } from "@maket/description";
 import { checkProject } from "./check.ts";
@@ -33,8 +33,9 @@ Each command starts with: ${commandLine("node", PROGRAM)} <command>
   ask <project> --request <id> --proposal <n> <text>
       Ask a question about a proposal. An agent answers, and the proposal stays the same. The command status
       shows the answer
-  retry <project> [--item <id>]
-      Try again what Maket could not do. Without --item, this is what waits longest. The command status shows each id
+  retry <project> [--item <id> | --complete-without-guide]
+      Try again what Maket could not do. Without --item, this is what waits longest. The command status shows each id.
+      With --complete-without-guide, a request whose guide does not work is completed, and the guide says so
   limit <project> <dollars | none>
       Change the most that the agents may spend for the open request. With none, nothing limits it
   trace <project> <task>
@@ -183,10 +184,10 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
   },
 
   retry: async (args, io) => {
-    const { values: { item }, positionals: [project, ...more] } = parseArgs({ args, allowPositionals: true, options: { item: { type: "string" } } });
-    if (project === undefined || more.length > 0) throw new WrongUse();
-    accepted(await (await clientFor(project, io.env))("POST", "/api/retry", item === undefined ? {} : { item }));
-    io.out(sentText("Maket tries again.", project));
+    const { values: { item, "complete-without-guide": isWithoutGuide }, positionals: [project, ...more] } = parseArgs({ args, allowPositionals: true, options: { "item": { type: "string" }, "complete-without-guide": { type: "boolean", default: false } } });
+    if (project === undefined || more.length > 0 || (isWithoutGuide && item !== undefined)) throw new WrongUse();
+    accepted(await (await clientFor(project, io.env))("POST", "/api/retry", isWithoutGuide ? { answer: WITHOUT_GUIDE } : item === undefined ? {} : { item }));
+    io.out(sentText(isWithoutGuide ? "Maket completes the request without a checked guide." : "Maket tries again.", project));
     return 0;
   },
 

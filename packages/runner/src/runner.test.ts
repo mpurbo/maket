@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { itemsBeforeRun, standInItem } from "@maket/attention";
 import type { Command, Covered, Event, EventData, Fact, Harness, LiveWork, SessionEvent, ShapeResult } from "@maket/contracts";
-import { parseDescription } from "@maket/description";
+import { GUIDE, parseDescription } from "@maket/description";
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
 import { notesFiles } from "../../description/src/fixture.ts";
@@ -991,7 +991,7 @@ const reporting = (h: Harness): Harness => {
 };
 const allReport = ({ ports }: Memory): Pick<Memory["ports"], "harness"> => {
   const harness = reporting(ports.harness.build);
-  return { harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness } };
+  return { harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness, guide: harness } };
 };
 
 test("nothing of the live view is in the log, or in a file", async () => {
@@ -1049,7 +1049,8 @@ test("pages that a proposal does not name stay, and an empty text removes a page
   const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": shapedFrom({ "features/notes/add.md": add, "contracts/notes-api/examples/list.json": "" }), "plan:1": { tasks: [{ ...tasks[0], behaviours: ["notes.add/1"] }] } }) });
   const runner = await complete(m);
   const { "contracts/notes-api/examples/list.json": _removed, ...rest } = notesFiles;
-  assert.deepEqual(m.main, { ...rest, "features/notes/add.md": add });
+  const { [GUIDE]: _guide, ...pages } = m.main;
+  assert.deepEqual(pages, { ...rest, "features/notes/add.md": add });
   const fact = factOf(runner.events(0), "commit-proposal:1:1");
   assert.ok(fact.kind === "proposal-committed");
   assert.deepEqual(fact.behaviours, ["notes.add/1"]);

@@ -1,8 +1,8 @@
-import { commandLine } from "@maket/contracts";
+import { commandLine, WITHOUT_GUIDE } from "@maket/contracts";
 import type { Dashboard, Description, Item, LiveWork, Problem, Snapshot } from "@maket/contracts";
 import { agentsView } from "./agents.ts";
 import { decisionView } from "./decision.ts";
-import { guideLine } from "./guide.ts";
+import { guideLine, stepsOf } from "./guide.ts";
 import { decidedAlone, subject } from "./origins.ts";
 import { contractRow, featureRows } from "./refs.ts";
 import { isLimitReached, openRetries, requestView, titleOf, versionOf } from "./request.ts";
@@ -48,6 +48,7 @@ type Retry = Dashboard["retries"][number];
 
 const RETRIES: Record<string, Pick<Retry, "title" | "effect">> = {
   close: { title: "The request could not be finished", effect: "Maket then runs the tests across all parts again. When they pass, it updates the main branch." },
+  guide: { title: "The guide does not work", effect: "A new agent writes the guide, and gets the reasons of all attempts. It has 3 attempts again." },
   harness: { title: "The agent can't be started", effect: "Maket then starts the agent again. This does not count as an attempt of a task." },
   missing: { title: "The agent is missing something", effect: "The agent then continues where it stopped. This does not count as an attempt of the task." },
   review: { title: "A review could not be completed", effect: "A new agent then reviews the task. This does not count as an attempt of the task." },
@@ -55,14 +56,32 @@ const RETRIES: Record<string, Pick<Retry, "title" | "effect">> = {
 
 const WHAT_TO_DO = "Install or allow it in the account where Maket runs, and then try again. README.md says how. Until then, the task waits.";
 
+/** What the owner sees of a guide that does not work, and what happens without a checked one. */
+const guideRetry = ({ guide }: Snapshot, shown: Description): Pick<Retry, "guide" | "other"> => {
+  const { last = null, attempt = null, saw = null, reasons = [] } = guide ?? {};
+  const step = last === null || saw === null ? undefined : stepsOf(last).find((s) => s.number === saw.step);
+  const effect = last !== null ? `The guide says at its top that it was not checked${saw?.step == null ? "" : ", and which step failed"}.`
+    : shown.guide === undefined ? "It has no guide." : "The guide that the project has already says at its top that it was not checked.";
+  return {
+    other: { answer: WITHOUT_GUIDE, label: "Complete without a checked guide", effect: `The product goes to the main branch. ${effect}` },
+    guide: {
+      step: step === undefined ? null : { number: step.number, text: step.text, run: step.run ?? null, expect: step.expect ?? null }, saw: saw?.saw ?? null,
+      // What Maket saw stands above them. When the last attempt gave no guide, that is from an earlier one, and all reasons are listed.
+      earlier: reasons.map((reason, i) => ({ attempt: i + 1, reason })).slice(0, attempt === reasons.length ? -1 : undefined),
+    },
+  };
+};
+
 /** The first line of an item says what happened, and each other line is a reason. */
-const retryOf = (s: Snapshot, i: Item): Retry => {
+const retryOf = (s: Snapshot, i: Item, shown: Description): Retry => {
   const [text = "", ...rest] = i.text.split("\n");
   const reasons = rest.map((line) => line.replace(/^- /, "")).filter((line) => line.trim() !== "");
   const about = i.id.split(":")[0]!;
-  const retry = { item: i.id, ...RETRIES[about]!, text, reasons, wayOut: null, subject: subject(s, `retry:${i.id}`, "not-needed", RETRIES[about]!.title) };
+  const retry = { item: i.id, ...RETRIES[about]!, text, reasons, wayOut: null, other: null, guide: null, subject: subject(s, `retry:${i.id}`, "not-needed", RETRIES[about]!.title) };
   if (about === "missing") return { ...retry, text: `${text} ${WHAT_TO_DO}` };
+  if (about === "guide") return { ...retry, reasons: [], ...guideRetry(s, shown) };
   if (about !== "close") return retry;
+  if (reasons.some((r) => r.startsWith("Guide: "))) return { ...retry, text: "The guide could not be saved.", effect: "Maket then saves the guide again, runs the tests across all parts, and updates the main branch." };
   return reasons.some((r) => r.startsWith("end to end: "))
     ? { ...retry, text: "The tests across all parts failed.", wayOut: "If they fail each time, the only way out in this version is to delete the run data." }
     : { ...retry, text: "The main branch could not be updated." };
@@ -109,7 +128,7 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     request: requestView(snapshot, i),
     agents: agentsView(snapshot, i.live, i.sessionMs),
     decision: decisionView(i),
-    retries: openRetries(snapshot).map((item) => retryOf(snapshot, item)),
+    retries: openRetries(snapshot).map((item) => retryOf(snapshot, item, shown)),
     raise: raiseOf(snapshot),
     failed: failedOf(snapshot),
     decidedAlone: decidedAlone(snapshot),

@@ -23,13 +23,13 @@ type Step = { role: string; task: string | null; attempt: number; when?: string;
 type Session = Pick<Step, "role" | "task" | "attempt">;
 
 /** Which field of the result only this role has. */
-const FIELDS = { shape: "questions", read: "answers", plan: "tasks", build: "standIns", review: "approved", answer: "answer" };
+const FIELDS = { shape: "questions", read: "answers", plan: "tasks", build: "standIns", review: "approved", answer: "answer", guide: "intro" };
 
 /** The program does not learn its role, task and attempt from Maket. The schema, the folder and the earlier sessions tell them. */
 const newSession = (folder: string): Session => {
   const { properties } = JSON.parse(valueOf("--json-schema")!) as { properties: object };
   const role = Object.entries(FIELDS).find(([, field]) => field in properties)![0];
-  if (role === "shape" || role === "read" || role === "plan" || role === "answer") return { role, task: null, attempt: 1 };
+  if (role === "shape" || role === "read" || role === "plan" || role === "answer" || role === "guide") return { role, task: null, attempt: 1 };
   // The folder is .../tasks/<task>/head.
   const task = basename(dirname(process.cwd()));
   const builds = readdirSync(folder).filter((file) => file.startsWith("session-")).map((file) => JSON.parse(readFileSync(join(folder, file), "utf8")) as Session)

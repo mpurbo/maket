@@ -7,7 +7,7 @@ import { pagesSection } from "./templates.ts";
 export const paragraphs = (...parts: string[]): string => `${parts.filter((p) => p !== "").join("\n\n")}\n`;
 const list = (items: string[]): string => items.map((i) => `- ${i}`).join("\n");
 
-const notesSection = (heading: string, notes: string[], rule?: string): string =>
+export const notesSection = (heading: string, notes: string[], rule?: string): string =>
   (notes.length === 0 ? "" : [`## ${heading}`, ...(rule === undefined ? [] : [rule]), list(notes)].join("\n\n"));
 
 const page = ([path, text]: [string, string]): string => `### ${path}\n\n\`\`\`\`\n${text.trimEnd()}\n\`\`\`\``;

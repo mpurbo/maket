@@ -355,6 +355,7 @@ ${refuses("notes.add/5", "a long text", '"a".repeat(201)')}${refuses("notes.add/
     },
     // Nothing is left to do, so this agent changes no file.
     { role: "build", task: "line-breaks", attempt: 1, result: built },
+    { role: "guide", task: null, attempt: 1, result: { title: "Operate Notes", intro: "", start: [{ text: "Show how the tool is used.", run: "node --version" }], test: [], stop: [], configure: [], problems: [] } },
   ];
 };
 

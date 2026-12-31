@@ -31,7 +31,7 @@ test("the file replaces only the defaults that it names", async () => {
 });
 
 test("the models of the proposal and the reader go to their roles", () => {
-  assert.deepEqual(modelsByRole({ proposal: "a", reader: "b", plan: "c", build: "d", review: "e", answer: "f" }), { shape: "a", read: "b", plan: "c", build: "d", review: "e", answer: "f" });
+  assert.deepEqual(modelsByRole({ proposal: "a", reader: "b", plan: "c", build: "d", review: "e", answer: "f", guide: "g" }), { shape: "a", read: "b", plan: "c", build: "d", review: "e", answer: "f", guide: "g" });
   assert.deepEqual(modelsByRole({}), {});
 });
 

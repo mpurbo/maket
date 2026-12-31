@@ -53,3 +53,16 @@ for (const [milestone, logOf] of [["1b", milestone1bLog], ["2", milestone2Log], 
     await runner.stop();
   }
 });
+
+test("a log of an earlier milestone that asked for the end already is completed without a guide", async () => {
+  for (const logOf of [milestone1Log, milestone1bLog, milestone2Log, milestone3aLog]) {
+    const all = logOf("complete");
+    const end = all.findIndex(({ data: d }) => d.kind === "effect-requested" && d.request.kind === "close-change");
+    const runner = runnerFor(memory({ log: all.slice(0, end + 1) }));
+    await runner.start();
+    await runner.idle();
+    assert.equal(runner.snapshot().change?.phase, "closed");
+    assert.ok(!runner.events(0).some(({ data: d }) => d.kind === "effect-requested" && d.request.id.startsWith("guide:")));
+    await runner.stop();
+  }
+});

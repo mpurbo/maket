@@ -68,6 +68,15 @@ const buildMoment = (s: Snapshot): Omit<Moment, "step"> => {
   return { now: "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", action };
 };
 
+/** All tasks are merged. The guide comes before the last tests. A log of an earlier version has none. */
+const closingMoment = (s: Snapshot): Omit<Moment, "step"> => {
+  const { guide } = s;
+  if (openRetries(s).some((i) => i.id === "guide")) return { now: "Maket waits, because the guide does not work.", action: `${ACTION} All tasks are built and tested.` };
+  if (guide === null || guide.isDone) return { now: "Maket runs the tests across all parts, and updates the main branch.", action: NO_ACTION };
+  // Each attempt that has ended without a guide that works has a reason.
+  return { now: guide.attempt !== null && guide.attempt > guide.reasons.length ? "Maket runs the steps of the guide on a clean copy of the project." : "An agent writes the guide for operating the product.", action: NO_ACTION };
+};
+
 /** Where the copy of main is, or why there is none. Without a shared folder there is nothing to say. */
 const copyText = (events: Event[]): string => {
   const closed = events.findLast((e) => e.data.kind === "change-closed")?.data;
@@ -94,7 +103,7 @@ const momentInPhase = (s: Snapshot, events: Event[]): Moment => {
     }
     case "planning": return { step: PLAN, now: "The agent divides the proposal into tasks.", action: NO_ACTION };
     case "building": return { step: BUILD, ...buildMoment(s) };
-    case "closing": return { step: COMPLETE, now: "Maket runs the tests across all parts, and updates the main branch.", action: NO_ACTION };
+    case "closing": return { step: COMPLETE, ...closingMoment(s) };
     case "closed": return {
       step: COMPLETE, action: NO_ACTION,
       now: `${s.tasks.length === 0

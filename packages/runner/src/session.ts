@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { AnswerResultSchema, BuildResultSchema, PlanResultSchema, ReadResultSchema, resultSchemas, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
+import { AnswerResultSchema, BuildResultSchema, GuideResultSchema, PlanResultSchema, ReadResultSchema, resultSchemas, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Cause, Harness, Outcome, Role, SessionEvent, SessionRequest } from "@maket/contracts";
 import type { Awake } from "./awake.ts";
 import { repairMessage } from "./prompts.ts";
@@ -26,7 +26,7 @@ const LAST_MS = 200;
 /** How many different refused actions the log keeps for one session. */
 const MAX_DENIED = 20;
 
-const schemas = { shape: ShapeResultSchema, read: ReadResultSchema, plan: PlanResultSchema, build: BuildResultSchema, review: ReviewResultSchema, answer: AnswerResultSchema };
+const schemas = { shape: ShapeResultSchema, read: ReadResultSchema, plan: PlanResultSchema, build: BuildResultSchema, review: ReviewResultSchema, answer: AnswerResultSchema, guide: GuideResultSchema };
 
 const duration = (ms: number): string => (ms < 60_000 ? `${ms / 1000} seconds` : `${Math.round(ms / 60_000)} minutes`);
 

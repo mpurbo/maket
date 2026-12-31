@@ -92,7 +92,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       now: () => new Date(),
       limits: Number.isNaN(afterResetMs) ? {} : { afterResetMs },
       ports: {
-        harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness },
+        harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness, guide: harness },
         workspace, store, checks: createLocalChecks({ env: PACKAGE_RULES }), scanner: createTypeScriptScanner(), notifier: notifications,
         computer: createComputer({ env: o.env }),
       },
@@ -102,6 +102,8 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       },
       // Wrong settings are told when the next agent starts.
       paidByUse: () => readSettings(o.env).then(({ apiKey, spendingLimitUsd }) => (apiKey ? { limitUsd: spendingLimitUsd } : null), () => null),
+      // The simulated agent builds an example that is only for trying Maket.
+      hasWarning: o.script === null,
       sharedFolder: async () => (await readSettings(o.env)).sharedFolder,
       ...(traceUrl === null ? {} : { traceParent: (change: string, seq: number) => traceParent(id, change, seq) }),
     });

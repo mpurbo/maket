@@ -10,10 +10,13 @@ const SMALLEST_PART = 0.05;
 const freeUsd = (s: State): number | null =>
   (s.limitUsd === null ? null : s.limitUsd - s.costUsd - s.pending.reduce((sum, e) => sum + (e.kind === "run-session" && !isOfEarlierChange(s, e) ? e.budgetUsd ?? 0 : 0), 0));
 
+/** The agents beside which nothing else runs. */
+const ALONE: readonly Role[] = ["shape", "read", "plan", "guide"];
+
 /** The most that a session which starts now may cost. A task and an answer leave half, because something else can run beside them. */
 export const share = (s: State, role: Role): number | null => {
   const free = freeUsd(s);
-  return free === null || role === "shape" || role === "read" || role === "plan" ? free : free / 2;
+  return free === null || ALONE.includes(role) ? free : free / 2;
 };
 
 /** Why no session may start: Maket waits for the harness, the owner must say "try again", or the spending limit is reached. */

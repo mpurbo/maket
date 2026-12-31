@@ -1,4 +1,4 @@
-import type { BuildResult, Command, Effect, EventData, NewItem, Outcome, Problem, ProposedDecision, Says, ShapeResult, Snapshot, StandIn, StructuralChange, Task } from "@maket/contracts";
+import type { BuildResult, Command, Effect, EventData, GuideResult, NewItem, Outcome, Problem, ProposedDecision, Says, ShapeResult, Snapshot, StandIn, StructuralChange, Task } from "@maket/contracts";
 import { apply, decide, initial, pending, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 
@@ -66,7 +66,11 @@ export const tasks = [
 
 export const proposal: ShapeResult = { files: [{ path: "system.md", text: "Notes" }], questions: [] };
 export const built: BuildResult = { summary: "Done", decisions: [], standIns: [] };
-const results = { shape: proposal, read: { answers: [], unclear: [] }, plan: { tasks }, build: built, review: { approved: true, findings: [] }, answer: { answer: "Because of the request." } };
+export const guide: GuideResult = {
+  title: "Operate Notes", intro: "How to use it.", start: [{ text: "Start it.", run: "node a.ts", expect: "ready", stays: true }],
+  test: [{ text: "Save a note.", run: "node b.ts" }, { text: "List all notes.", run: "node c.ts", expect: "1: Buy milk" }], stop: [{ text: "Press Ctrl+C.", person: true }], configure: [], problems: [],
+};
+const results = { shape: proposal, read: { answers: [], unclear: [] }, plan: { tasks }, build: built, review: { approved: true, findings: [] }, answer: { answer: "Because of the request." }, guide };
 
 export const ended = (e: string, outcome: Outcome, result: unknown = null, reason: string | null = null): EventData =>
   ({ kind: "session-ended", effect: e, outcome, result, reason, tokens: 100 });
@@ -86,6 +90,8 @@ export const happy: Facts = (_, e): EventData => {
     case "prepare-task": return { kind: "task-prepared", effect: e.id };
     case "verify-task": return verified(e.id, {});
     case "merge-task": return { kind: "task-merged", effect: e.id, commit: `merge-${e.task}` };
+    case "check-guide": return { kind: "guide-checked", effect: e.id, problems: [] };
+    case "commit-guide": return { kind: "guide-committed", effect: e.id, commit: "guide1" };
     case "close-change": return { kind: "change-closed", effect: e.id, commit: "main1" };
     case "wait-for-harness": return { kind: "harness-ready", effect: e.id };
     case "notify": return { kind: "notified", effect: e.id };

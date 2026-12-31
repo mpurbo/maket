@@ -37,6 +37,7 @@ const factFor = (s: Snapshot, e: Effect, { how, cause }: Omit<Choice, "which">):
     case "check-plan": return { kind: "plan-checked", effect: e.id, problems: badly, tasks: [] };
     case "verify-task": return how === "needs more" ? verified(e.id, { risks: ["money"] }) : verified(e.id, { problems: badly });
     case "merge-task": return { kind: "merge-refused", effect: e.id, problems: badly };
+    case "check-guide": return { kind: "guide-checked", effect: e.id, problems: badly, ...(how === "needs more" ? {} : { failed: { step: 1, saw: "x" } }) };
     case "close-change": return { kind: "close-refused", effect: e.id, problems: badly };
     default: return works;
   }
@@ -46,7 +47,7 @@ const factFor = (s: Snapshot, e: Effect, { how, cause }: Omit<Choice, "which">):
 const ownerSays = (s: Snapshot, open: Item, { which, how }: Choice): EventData => {
   const n = s.proposal?.number ?? 0;
   if (open.id === "spending") return { kind: "limit-set", usd: how === "works" ? null : s.cost.usd + (which + 1) * 5, by: "owner" };
-  const single = answer(open.id, how === "works" || open.kind !== "question" ? open.options[0]! : open.options.at(-1)!);
+  const single = answer(open.id, how === "works" || open.kind !== "question" && open.id !== "guide" ? open.options[0]! : open.options.at(-1)!);
   if (s.proposal === null || open.kind === "retry") return single;
   const hasApproval = s.proposal.items.includes(approval.id);
   switch (how) {

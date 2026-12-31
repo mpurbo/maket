@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { EventSchema } from "@maket/contracts";
-import type { Event, EventData } from "@maket/contracts";
+import type { Event, EventData, Problem } from "@maket/contracts";
 import { accepted, build, ended, log, merge, merged, prepare, prepared, verified, verify } from "./fixture.ts";
 import { spans, traceParent } from "./index.ts";
 import type { Span } from "./index.ts";
@@ -45,6 +45,20 @@ test("a task holds its sessions and its checks, and the failed first attempt of 
   ]);
   assert.deepEqual([task.isError, task.attributes["attempt"]], [false, 2]);
   assert.deepEqual(named(all, "session plan").map((s) => s.parentSpanId), [only(all, "request").spanId]);
+});
+
+test("the check of the guide is a span, and one that found a problem is an error", () => {
+  const operates = { title: "", intro: "", start: [], test: [], stop: [], configure: [], problems: [] };
+  const events = (problems: Problem[]): Event[] => ([
+    [null, { kind: "change-requested", change: "c1", text: "Save notes", by: "owner" }],
+    [1, { kind: "effect-requested", request: { id: "guide:2", kind: "run-session", role: "guide", task: null, attempt: 2, notes: [] } }],
+    [2, { kind: "session-ended", effect: "guide:2", outcome: "finished", result: operates, reason: null, tokens: 5 }],
+    [3, { kind: "effect-requested", request: { id: "check-guide:2", kind: "check-guide", result: operates } }],
+    [4, { kind: "guide-checked", effect: "check-guide:2", problems }],
+  ] as [number | null, EventData][]).map(([cause, data], i) => ({ seq: i + 1, at: `2026-12-31T10:00:0${i}.000Z`, cause, data }));
+  const seen = (problems: Problem[]) => spans(events(problems), PROJECT).map((s) => [s.name, s.attributes["attempt"], s.isError]);
+  assert.deepEqual(seen([]), [["session guide", 2, false], ["check guide", 2, false]]);
+  assert.deepEqual(seen([{ where: "guide", what: "x" }]).at(-1), ["check guide", 2, true]);
 });
 
 test("the spans hold no text of a prompt, a result or the owner", () => {

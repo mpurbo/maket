@@ -25,6 +25,7 @@ export const snapshot = (s: State): Snapshot => ({
   items: s.items,
   proven: s.proven,
   standIns: s.standIns,
+  guide: s.guide.attempts === 0 ? null : { isDone: s.guide.isDone, last: s.guide.last, attempt: s.guide.from, saw: s.guide.saw, reasons: s.guide.reasons },
   structure: s.structure,
   notChecked: s.notChecked,
   lookedAt: s.lookedAt,
