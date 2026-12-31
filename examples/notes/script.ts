@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BuildResult, PlanResult, ReadResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
+import type { AnswerResult, BuildResult, PlanResult, ReadResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../packages/description/src/fixture.ts";
 
@@ -80,6 +80,10 @@ const service = built("The service saves and lists notes. Its tests replay the e
 
 const serviceInAFile = built("The service saves notes in a file and lists them, also after a restart.", { decisions: [ids] });
 
+const answered: AnswerResult = { answer: `The request asks for it: “A small service keeps the notes. The command line tool talks to it over HTTP, and never reads its data in another way.” Your source document says the same in entry 6.
+
+Without a service, the system would have one part and no contract. If you want this, request changes.` };
+
 const approved: ReviewResult = { approved: true, findings: [] };
 
 const cli = filesOf("cli");
@@ -103,6 +107,8 @@ export const script: FakeStep[] = [
 
   { role: "shape", task: null, attempt: 1, result: shaped, tokens: 5200 },
   { role: "read", task: null, attempt: 1, result: understood, tokens: 1400 },
+  // Every question about a proposal gets this answer.
+  { role: "answer", task: null, attempt: 1, result: answered, tokens: 1200, delayMs },
   { role: "plan", task: null, attempt: 1, result: planned, tokens: 1800 },
   { role: "build", task: "service-notes", attempt: 1, files: filesOf("service"), result: service, tokens: 9400, delayMs },
   // Both reviews of the task get this step.

@@ -104,7 +104,7 @@ test("an unknown command, or none, prints the list of commands and exits with 2"
     const { code, out } = await maket(root, ...args);
     assert.equal(code, 2, args.join(" "));
     assert.ok(out.includes(`node ${MAIN} <command>`), out);
-    for (const command of ["serve", "request", "status", "decide", "retry", "limit", "trace", "check"]) assert.match(out, new RegExp(`^  ${command} <project>`, "m"), args.join(" "));
+    for (const command of ["serve", "request", "status", "decide", "ask", "retry", "limit", "trace", "check"]) assert.match(out, new RegExp(`^  ${command} <project>`, "m"), args.join(" "));
   }
 });
 
@@ -253,6 +253,26 @@ test("request changes with a text that begins with a hyphen is sent unchanged", 
   const sent = await maket(home, "decide", repo, "--request", id, "--proposal", "1", "--request-changes", "- Use a database.\n- Use colours.");
   assert.equal(sent.code, 0, sent.out);
   assert.match(await statusWith(home, repo, "Changes requested"), /Changes requested: - Use a database\.\n\s*- Use colours\./);
+});
+
+test("a question from the terminal is answered, and status shows it with the proposal that still waits", async () => {
+  const { repo, home } = emptyProject();
+  engines.push(await serve(repo, home));
+  await maket(home, "request", repo, join(EXAMPLE, "request.md"));
+  const [ask] = commandsIn(await statusWith(home, repo, "Action required"), "ask");
+  const id = /--request (\S+)/.exec(ask!)![1]!;
+  const options = ["--request", id, "--proposal", "1"];
+  const sent = await maket(home, "ask", repo, ...options, "- Why is there a service?");
+  assert.equal(sent.code, 0, sent.out);
+  const out = await statusWith(home, repo, "Without a service, the system would have one part");
+  assert.match(out, /Your questions about this proposal \(1\):\n- - Why is there a service\?/);
+  assert.match(out, /Do you approve this proposal\?/);
+  const refused = await maket(home, "ask", repo, "--request", id, "--proposal", "2", "Why?");
+  assert.deepEqual([refused.code, refused.out.trim()], [1, "Proposal 2 does not wait for a decision. Proposal 1 does."]);
+  for (const wrong of [options, ["Why?"], ["--request", id, "Why?"], ["--request", id, "--proposal", "one", "Why?"], [...options, "Why", "this?"]]) {
+    const { code, out: text } = await maket(home, "ask", repo, ...wrong);
+    assert.equal(code, 2, `${wrong.join(" ")}\n${text}`);
+  }
 });
 
 test("`serve` refuses a folder that is not a git repository with a branch main", async () => {

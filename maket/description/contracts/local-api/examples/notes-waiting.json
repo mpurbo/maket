@@ -147,6 +147,25 @@
     ],
     "glossary": null,
     "unclear": [],
+    "asked": [
+      {
+        "number": 1,
+        "text": "Why is there a service?",
+        "state": "answered",
+        "answer": [
+          {
+            "kind": "paragraph",
+            "text": [
+              {
+                "text": "Without a service, the system would have one part and no contract. If you want this, request changes.",
+                "look": "plain",
+                "to": null
+              }
+            ]
+          }
+        ]
+      }
+    ],
     "note": "This is the simulated agent. Your text is stored, but it does not change the next proposal."
   },
   "retries": [],

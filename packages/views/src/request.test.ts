@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Cause, Readiness, Snapshot } from "@maket/contracts";
-import { answered, approval, decided, inPhase, log, proposalOf, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
+import { answered, approval, decided, inPhase, log, ownerQuestion, proposalOf, question, refusedEnd, retry, snapshot, spending, task, waitsFor } from "./fixture.ts";
 import { requestView } from "./request.ts";
 
 const view = (s: Snapshot, o: Partial<Parameters<typeof requestView>[1]> = {}) => requestView(s, { now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o })!;
@@ -20,6 +20,8 @@ const rows: [string, Snapshot, RegExp | string, RegExp | string, string][] = [  
   ["a later proposal is read", inPhase("shaping", { round: 2, proposal: proposalOf({ number: 2, step: "reading" }), decisions: [decided({ answers: [answered("In a file", false)] })] }),
     "Another agent checks if proposal 2 is clear.", "No action is required. Maket asks for your decision when the proposal is ready. Reason for the new proposal: you answered “In a file”.", "cnnnn"],
   ["a proposal waits", waitsFor([question, approval]), "Maket waits for your decision.", "Action is required. Nothing is built before you decide.", "dcnnn"],
+  ["an agent answers a question about the proposal", waitsFor([question, approval], [], { ownerQuestions: [ownerQuestion({ state: "open", answer: null })] }),
+    "Maket waits for your decision.", "Action is required. An agent answers your question, and proposal 1 stays the same.", "dcnnn"],
   ["the approved proposal is saved", inPhase("waiting-for-owner", { proposal: proposalOf({ items: ["approval:structure"] }), items: [{ ...approval, answer: "approve" }], decisions: approved }),
     "Maket saves the proposal in the description.", "No action is required.", "ddcnn"],
   ["a proposal is saved that needed no decision", inPhase("shaping", saved), "Maket saves the proposal in the description.", "No action is required.", "d-cnn"],

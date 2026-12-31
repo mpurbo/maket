@@ -14,7 +14,7 @@ const textOf = (d: Dashboard): string => dashboardText(d, command, address);
 const decides = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("maket decide"));
 
 const recorded = example("notes-waiting.json");
-const waiting = { ...recorded, decision: { ...recorded.decision!, request: "r1" } };
+const waiting = { ...recorded, decision: { ...recorded.decision!, request: "r1", asked: [] } };
 const [question] = waiting.decision!.questions;
 const other = { id: "size", text: "How long may a note be?", again: "Its text changed.", selected: null, choices: [
   { name: "80", effect: null, isRecommended: false }, { name: "200", effect: null, isRecommended: true },
@@ -139,6 +139,34 @@ Glossary:
     Before: A text.
 - Write “note”, and not “memo” or “text” (new)
 `), text);
+});
+
+test("status prints the questions of the owner with their answers, and a complete command to ask the next one", () => {
+  const plain = (text: string) => [{ text, look: "plain" as const, to: null }];
+  const asked = [
+    { number: 1, text: "Why two parts?\nOne is enough.", state: "answered" as const, answer: [{ kind: "paragraph" as const, text: plain("The request says so.") }, { kind: "paragraph" as const, text: plain("Request changes.") }] },
+    { number: 2, text: "Why?", state: "failed" as const, answer: null },
+  ];
+  const command = "maket ask --request r1 --proposal 1 'Write here what you want to know.'";
+  const text = textOf({ ...waiting, decision: { ...waiting.decision!, asked } });
+  assert.ok(text.includes(`
+Your questions about this proposal (2):
+- Why two parts?
+  One is enough.
+    The request says so.
+
+    Request changes.
+- Why?
+    No agent could answer this. You can ask again.
+
+To decide,`), text);
+  assert.ok(text.includes(`  Ask a question. An agent answers, and the proposal stays the same.\n    ${command}`), text);
+  assert.doesNotMatch(textOf(waiting), /Your questions/);
+  assert.ok(textOf(waiting).includes(command));
+
+  const open = textOf({ ...waiting, decision: { ...waiting.decision!, asked: [{ number: 1, text: "Why?", state: "open", answer: null }] } });
+  assert.ok(open.includes("- Why?\n    An agent writes the answer. You can already decide, or wait for it."), open);
+  assert.ok(!open.includes("maket ask") && open.includes("  You can ask the next question when this one is answered."), open);
 });
 
 test("problems in the description and parts without an import check are shown", () => {

@@ -100,3 +100,9 @@ test("a wait for Try again and for a higher limit counts, and a wait for the pla
   // While the plan limit holds the agents, the owner alone can't help.
   assert.deepEqual(waited(numbered([[0, request], [2, item("missing:a", "retry")], [4, waitRequested], [18, ready], [19, again]]), 20), [3]);
 });
+
+test("the time stands still while an agent answers a question of the owner", () => {
+  const answers = asks({ id: "answer:c1:1:1", kind: "run-session", role: "answer", task: null, attempt: 1, notes: [] });
+  const events = numbered([[0, request], [3, phase("waiting-for-owner")], [5, { kind: "question-asked", request: "c1", proposal: 1, text: "Why?", by: "owner" }], [5, answers], [9, { kind: "session-ended", effect: "answer:c1:1:1", outcome: "finished", result: {}, reason: null, tokens: 1 }], [13, phase("building")]]);
+  assert.deepEqual([minutes(events, 20), waited(events, 20)], [[10, 10], [10]]);
+});

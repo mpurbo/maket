@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { DecisionBodySchema, LimitBodySchema } from "@maket/contracts";
+import { DecisionBodySchema, LimitBodySchema, QuestionBodySchema } from "@maket/contracts";
 import type { Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
 import { dashboard, health, openRetries, pageView, trace } from "@maket/views";
@@ -167,6 +167,13 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
       : text(400, `The body must be JSON such as { "proposal": 1, "answers": { "<question>": "<choice>" }, "verdict": "approved", "text": null }. The verdict can also be "changes-requested", with a text, or null.`);
   };
 
+  const asked = async (req: IncomingMessage, by: string): Promise<Answer> => {
+    const body = QuestionBodySchema.safeParse(await readBody(req));
+    return body.success
+      ? commandAnswer(await runner.send({ kind: "question-asked", ...body.data, by }))
+      : text(400, `The body must be JSON such as { "request": "<id>", "proposal": 1, "text": "what you want to know" }.`);
+  };
+
   const limited = async (req: IncomingMessage, by: string): Promise<Answer> => {
     const body = LimitBodySchema.safeParse(await readBody(req));
     return body.success
@@ -201,6 +208,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
         }
         case "requests": return expects("POST") ?? requested(req, by);
         case "decisions": return expects("POST") ?? decided(req, by);
+        case "questions": return expects("POST") ?? asked(req, by);
         case "retry": return expects("POST") ?? retried(req, by);
         case "limit": return expects("POST") ?? limited(req, by);
         default: return notFound;

@@ -53,6 +53,16 @@ export type OwnerDecision = z.infer<typeof OwnerDecisionSchema>;
 export const DecisionBodySchema = z.strictObject({ request: z.string(), proposal: z.int(), answers: z.record(z.string(), z.string()), verdict: VerdictSchema.nullable(), text: z.string().nullable() });
 export type DecisionBody = z.infer<typeof DecisionBodySchema>;
 
+/** What a client sends when the owner wants to know something about a proposal. The proposal stays the same. */
+export const QuestionBodySchema = z.strictObject({ request: z.string(), proposal: z.int(), text: z.string() });
+export type QuestionBody = z.infer<typeof QuestionBodySchema>;
+
+/** What the owner asked about a proposal. The first question of a request has the number 1. `failed` means that no agent could answer. */
+export const OwnerQuestionSchema = z.strictObject({
+  number: z.int(), proposal: z.int(), text: z.string(), state: z.enum(["open", "answered", "failed"]), answer: z.string().nullable(),
+});
+export type OwnerQuestion = z.infer<typeof OwnerQuestionSchema>;
+
 /** What a client sends to change the most that the active request may cost, in dollars. Null means that nothing limits it. */
 export const LimitBodySchema = z.strictObject({ usd: z.number().positive().nullable() });
 
@@ -62,6 +72,7 @@ export const CommandSchema = z.discriminatedUnion("kind", [
   LimitBodySchema.extend({ kind: z.literal("limit-set"), by: z.string() }),
   z.strictObject({ kind: z.literal("item-answered"), item: z.string(), answer: z.string(), by: z.string() }),
   DecisionBodySchema.extend({ kind: z.literal("decision-sent"), by: z.string() }),
+  QuestionBodySchema.extend({ kind: z.literal("question-asked"), by: z.string() }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
 
@@ -185,6 +196,8 @@ export const SnapshotSchema = z.strictObject({
   round: z.int(),
   /** Every decision of the active request. */
   decisions: z.array(OwnerDecisionSchema),
+  /** Every question of the owner about a proposal of the active request, the oldest first. */
+  ownerQuestions: z.array(OwnerQuestionSchema),
   /** Null while the request has not stopped. A log of milestone 1 does not say why it stopped, so it is null there too. */
   stopped: StoppedSchema.nullable(),
   /**

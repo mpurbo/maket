@@ -469,8 +469,9 @@ test("the terminal shows the same waits, cost and times as the Build Dashboard",
   // The texts of the Build Dashboard, as a browser gets them.
   const response = await fetch(`${engine.url}/words.js`, { headers: { authorization: `Bearer ${engine.token}` } });
   assert.equal(response.status, 200);
-  const browser = await import(`data:text/javascript,${encodeURIComponent(await response.text())}`) as Pick<typeof terminal, "costText" | "timeText" | "waitText" | "signInText" | "DECISIONS">;
+  const browser = await import(`data:text/javascript,${encodeURIComponent(await response.text())}`) as Pick<typeof terminal, "costText" | "timeText" | "waitText" | "signInText" | "DECISIONS" | "ASKED">;
   assert.equal(browser.DECISIONS, terminal.DECISIONS);
+  assert.deepEqual(browser.ASKED, terminal.ASKED);
 
   for (const limitUsd of [null, 20]) for (const isPlan of [true, false]) {
     assert.equal(browser.costText({ usd: 3.2, limitUsd, isPlan }), terminal.costText({ usd: 3.2, limitUsd, isPlan }));

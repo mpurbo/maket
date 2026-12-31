@@ -9,7 +9,8 @@
     "read": 9000,
     "plan": 14000,
     "build": 172000,
-    "review": 26000
+    "review": 26000,
+    "answer": 1200
   },
   "workedMs": 4500000,
   "stoodStillMs": 600000,

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Cause, Command, EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
 import { apply, decide, pending, snapshot } from "@maket/engine";
 import {
-  alwaysFail, answer, badly, built, but, checked, decision, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, request, requested, start, statesOf, step, tasks, verified,
+  alwaysFail, answer, badly, built, but, checked, decision, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, questionTo, request, requested, start, statesOf, step, tasks, verified,
 } from "./run.ts";
 import type { Facts, Played } from "./run.ts";
 
@@ -822,6 +822,114 @@ test("a limit is refused when no request is active, and the next request begins 
   assert.equal(phase(p), "closed");
   assert.match(refusals(step(p, limit(50)))[0]!, /No request is active/);
   assert.deepEqual(snapshot(step(p, { ...request, change: "c2" } as EventData).state).cost, { usd: 0, limitUsd: null });
+});
+
+// Questions of the owner
+
+const sessions = (p: Played): string[] => pending(p.state).flatMap((e) => (e.kind === "run-session" ? [e.id] : []));
+const questions = (p: Played) => snapshot(p.state).ownerQuestions;
+/** The owner asked about proposal 1, and one agent answers. */
+const asked = (text = "Why two parts?"): Played => step(play(asks), questionTo(1, text));
+const says = (e: string, text = "Because of the request."): EventData => ended(e, "finished", { answer: text });
+const approves = decision(1, { answers: { storage: "In memory" }, verdict: "approved" });
+const wantsLess = decision(1, { answers: { storage: "In memory" }, verdict: "changes-requested", text: "Use one part." });
+
+test("a question starts one agent, and the proposal still waits", () => {
+  const p = asked();
+  assert.deepEqual(sessions(p), ["answer:c1:1:1"]);
+  assert.deepEqual(effect(p.events, "answer:c1:1:1"), { id: "answer:c1:1:1", kind: "run-session", role: "answer", task: null, attempt: 1, notes: [] });
+  assert.deepEqual([phase(p), snapshot(p.state).proposal!.number, snapshot(p.state).proposal!.step], ["waiting-for-owner", 1, "ready"]);
+  assert.deepEqual(questions(p), [{ number: 1, proposal: 1, text: "Why two parts?", state: "open", answer: null }]);
+  const q = step(p, says("answer:c1:1:1"));
+  assert.deepEqual(questions(q), [{ number: 1, proposal: 1, text: "Why two parts?", state: "answered", answer: "Because of the request." }]);
+  assert.deepEqual([phase(q), pending(q.state), snapshot(q.state).items], ["waiting-for-owner", [], snapshot(play(asks).state).items]);
+  assert.deepEqual(sessions(step(q, questionTo(1, "And why not one?"))), ["answer:c1:2:1"]);
+});
+
+test("the owner decides while an agent answers: the request goes on, and the late answer is kept", () => {
+  const p = playOn(step(asked(), approves), but({ "answer:c1:1:1": null, "plan:1": null }));
+  assert.deepEqual([phase(p), sessions(p), questions(p)[0]!.state], ["planning", ["answer:c1:1:1", "plan:1"], "open"]);
+  const q = step(p, says("answer:c1:1:1"));
+  assert.deepEqual([phase(q), sessions(q), questions(q)[0]!.state, questions(q)[0]!.answer], ["planning", ["plan:1"], "answered", "Because of the request."]);
+  assert.equal(phase(playOn(q, happy)), "closed");
+});
+
+test("a held answer is dropped when the owner decides", () => {
+  for (const [decides, next] of [[approves, "commit-proposal:1:1"], [wantsLess, "shape:2:1"]] as const) {
+    const held = step(asked(), interrupted("answer:c1:1:1", "network"));
+    assert.deepEqual([held.state.held.length, questions(held)[0]!.state], [1, "open"]);
+    const ready = step(step(held, decides), { kind: "harness-ready", effect: "wait:answer:c1:1:1" });
+    assert.deepEqual([ready.state.held, questions(ready)[0]!.state, pending(ready.state).map((e) => e.id).filter((id) => !id.startsWith("notify"))[0]?.replace(/:r\d+$/, "")], [[], "failed", next]);
+  }
+});
+
+test("an interrupted answer waits, and continues while the proposal waits", () => {
+  const p = step(step(step(asked(), startedAs("answer:c1:1:1", "s-1")), interrupted("answer:c1:1:1", "network")), { kind: "harness-ready", effect: "wait:answer:c1:1:1" });
+  const [next] = pending(p.state).filter((e) => e.kind === "run-session");
+  assert.deepEqual([next!.id, next!.kind === "run-session" && next!.resume], ["answer:c1:1:1:r1", { session: "s-1", because: "interrupted" }]);
+  assert.equal(questions(step(p, says("answer:c1:1:1:r1")))[0]!.state, "answered");
+});
+
+test("an answer that is interrupted after the decision does not start again", () => {
+  const p = step(playOn(step(asked(), approves), but({ "answer:c1:1:1": null, "plan:1": null })), interrupted("answer:c1:1:1", "network"));
+  assert.deepEqual([p.state.held, sessions(p), waitsOf(p), questions(p)[0]!.state], [[], ["plan:1"], [], "failed"]);
+  const q = step(playOn(step(asked(), approves), but({ "answer:c1:1:1": null, "plan:1": null })), ended("answer:c1:1:1", "failed"));
+  assert.deepEqual([sessions(q), questions(q)[0]!.state], [["plan:1"], "failed"]);
+});
+
+test("an answer that arrives during the next request changes nothing there", () => {
+  const closed = playOn(step(asked(), approves), but({ "answer:c1:1:1": null }));
+  assert.deepEqual([phase(closed), sessions(closed)], ["closed", ["answer:c1:1:1"]]);
+  const next = step(closed, { ...request, change: "c2", limitUsd: 16 } as EventData);
+  assert.deepEqual(questions(next), []);
+  for (const fact of [{ ...says("answer:c1:1:1"), costUsd: 3 } as EventData, ended("answer:c1:1:1", "failed"), interrupted("answer:c1:1:1", "network"), failed("answer:c1:1:1", "x")]) {
+    const p = step(next, fact);
+    assert.deepEqual(sessions(p), ["shape:1:1"]);
+    assert.deepEqual({ ...snapshot(p.state) }, { ...snapshot(next.state) });
+    assert.deepEqual([p.state.held, waitsOf(p)], [[], []]);
+  }
+});
+
+test("after 3 sessions without a result the question has failed, and the proposal waits", () => {
+  const p = playOn(asked(), (s, e) => (e.kind === "run-session" && e.role === "answer" ? ended(e.id, "failed") : happy(s, e)));
+  assert.deepEqual(requested(p.events).filter((id) => id.startsWith("answer")), ["answer:c1:1:1", "answer:c1:1:2", "answer:c1:1:3"]);
+  assert.deepEqual([phase(p), questions(p)[0]!.state, questions(p)[0]!.answer], ["waiting-for-owner", "failed", null]);
+  // The owner can ask again.
+  assert.deepEqual(sessions(step(p, questionTo(1, "Why two parts?"))), ["answer:c1:2:1"]);
+  const other = playOn(asked(), (_, e) => (e.kind === "run-session" ? ended(e.id, "finished", { answer: " " }) : null));
+  assert.equal(questions(other)[0]!.state, "failed", "An empty answer is no answer");
+});
+
+test("each reason for which a question is refused", () => {
+  const waiting = play(asks);
+  const rows: [Played, Command, string][] = [
+    [step(start, request), questionTo(1, "Why?"), "No proposal waits for a decision."],
+    [step(waiting, approves), questionTo(1, "Why?"), "No proposal waits for a decision."],
+    [waiting, questionTo(1, "Why?", "c0"), "This question is for another request."],
+    [waiting, questionTo(2, "Why?"), "Proposal 2 does not wait for a decision. Proposal 1 does."],
+    [waiting, questionTo(1, " \n"), "Write what you want to know."],
+    [asked(), questionTo(1, "Why?"), "An agent still answers your last question."],
+  ];
+  for (const [p, question, reason] of rows) {
+    const q = step(p, question);
+    assert.deepEqual(refusals(q), [reason]);
+    assert.deepEqual([questions(q), sessions(q)], [questions(p), sessions(p)], reason);
+  }
+});
+
+test("the next proposal is written with the questions and answers in view", () => {
+  const p = step(step(step(asked(), says("answer:c1:1:1")), questionTo(1, "Can it be one?")), wantsLess);
+  assert.deepEqual(notesOf(p, "shape:2:1"), [
+    "Proposal 1, question: Where should notes be stored?\nAnswer: In memory", "Proposal 1, requested changes: Use one part.",
+    "The owner asked about proposal 1: Why two parts?\nAnswer: Because of the request.\nThis was only a question, and no request for a change.",
+  ]);
+});
+
+test("a question gets half of what is left", () => {
+  const p = playOn(step(start, { ...request, limitUsd: 10 } as EventData), but({
+    "shape:1:1": (e) => ({ ...ended(e, "finished", proposal), costUsd: 2 } as EventData), "check-proposal:1:1": (e) => checked(e, { changes, items: [question, approval] }),
+  }));
+  assert.deepEqual(budgets(step(p, questionTo(1, "Why?"))), [4]);
 });
 
 test("a notification that fails changes nothing", () => {

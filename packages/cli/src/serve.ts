@@ -92,7 +92,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       now: () => new Date(),
       limits: Number.isNaN(afterResetMs) ? {} : { afterResetMs },
       ports: {
-        harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness },
+        harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness },
         workspace, store, checks: createLocalChecks({ env: PACKAGE_RULES }), scanner: createTypeScriptScanner(), notifier: notifications,
         computer: createComputer({ env: o.env }),
       },

@@ -1,9 +1,10 @@
 // The Build Dashboard. It draws what the local API gives: the dashboard, or one page of the description.
-import { changesBody, firstButton, limitBody, situationOf } from "./decision.js";
+import { changesBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
 import { markNode, structure as structureNode } from "./diagrams.js";
 import { blocks, button, command, h, heading, onDemand, output } from "./nodes.js";
 import { contractNodes, featureRows, healthNodes, nothingNodes, pageNodes, proposalNodes, temporaryCards } from "./pages.js";
-import { draftKeys, readDraft, routeOf, writeText } from "./route.js";
+import { draftKeys, readDraft, readField, routeOf, sentKeys, writeText } from "./route.js";
+import { askedNodes } from "./talk.js";
 import { costText, DECISIONS, dollars, signInText, timeText, waitText } from "./words.js";
 
 const byId = (id) => document.getElementById(id);
@@ -102,24 +103,52 @@ const questionNode = (q, proposal, draft, changed) => h("article", { class: "car
     h("span", {}, h("span", { class: "name" }, c.name), c.isRecommended ? h("span", { class: "tag" }, "Recommended") : null),
     c.effect === null ? null : h("span", { class: "effect" }, c.effect)))));
 
-/** The two buttons, or the text field of "Request changes". */
-const actNode = (decision, draft, keys, changed) => {
+/** A text field that a button opens, with "Send" and "Cancel". `draft` holds its text, and `body` gives what is sent, or null when nothing can be sent. */
+const fieldNode = ({ id, label, placeholder, note = null, effect, decision, draft, body, onSend, onCancel, changed }) => {
+  const field = h("textarea", { "id": `${id}-text`, placeholder, "aria-describedby": note === null ? null : `${id}-note`, "value": draft.text, "oninput": () => { Object.assign(draft, writeText(draft, field.value, decision.proposal)); changed(); } });
+  const earlier = h("p", { class: "quiet" });
+  const go = button("Send", () => onSend(body()), { "id": `send-${id}`, "class": "button main", "aria-describedby": `send-${id}-effect` });
+  const node = h("div", {}, h("label", { class: "field", for: `${id}-text` }, label), note === null ? null : h("p", { id: `${id}-note`, class: "quiet" }, note), earlier, field,
+    h("div", { class: "row" }, go, button("Cancel", onCancel, { id: `cancel-${id}` }), h("span", { id: `send-${id}-effect`, class: "quiet" }, effect)));
+  const update = () => {
+    go.disabled = isSending || body() === null;
+    earlier.textContent = `You wrote this for proposal ${draft.writtenFor}.`;
+    earlier.hidden = draft.text === "" || draft.writtenFor === decision.proposal;
+    node.hidden = !draft.isAsking;
+  };
+  return { node, field, update };
+};
+
+/** The three buttons, or the text field of "Request changes" or of "Ask a question". Only one of the two is open. */
+const actNode = (decision, draft, question, keys, changed) => {
   const notice = h("p", { class: "notice" });
   const effect = h("p", { id: "first-effect" });
-  const first = button("", () => void send("/api/decisions", firstButton(decision, draft.answers).body, [keys.answers]), { "id": "first-button", "class": "button main", "aria-describedby": "first-effect" });
-  const ask = button("Request changes", () => { draft.isAsking = true; changed(); field.focus(); }, { "id": "ask-button", "aria-describedby": "ask-effect" });
-  const buttons = h("div", {}, notice, h("div", { class: "choices" },
+  const decide = (body) => void send("/api/decisions", body, sentKeys(keys, body));
+  const first = button("", () => decide(firstButton(decision, draft.answers).body), { "id": "first-button", "class": "button main", "aria-describedby": "first-effect" });
+  const change = button("Request changes", () => { draft.isAsking = true; changed(); changes.field.focus(); }, { "id": "change-button", "aria-describedby": "change-effect" });
+  const ask = button("Ask a question", () => { question.isAsking = true; changed(); asks.field.focus(); }, { "id": "ask-button", "aria-describedby": "ask-effect" });
+  const buttons = h("div", {}, notice, h("div", { class: "choices three" },
     h("div", { class: "choice" }, first, effect),
-    h("div", { class: "choice" }, ask, h("p", { id: "ask-effect" }, "Opens a text field. You describe what should change, and the agent writes a new proposal."))));
+    h("div", { class: "choice" }, change, h("p", { id: "change-effect" }, "Opens a text field. You describe what should change, and the agent writes a new proposal.")),
+    h("div", { class: "choice" }, ask, h("p", { id: "ask-effect" }, isAnswering(decision)
+      ? "You can ask the next question when this one is answered."
+      : "Opens a text field. An agent answers, and the proposal stays the same."))));
 
-  const field = h("textarea", { "id": "changes-text", "placeholder": "The agent receives this text.", "aria-describedby": decision.note === null ? null : "changes-note", "value": draft.text, "oninput": () => { Object.assign(draft, writeText(draft, field.value, decision.proposal)); changed(); } });
-  const earlier = h("p", { class: "quiet" });
-  const sendChanges = button("Send", () => void send("/api/decisions", changesBody(decision, draft.answers, draft.text), [keys.answers, keys.text]), { "id": "send-changes", "class": "button main", "aria-describedby": "send-effect" });
-  const cancel = button("Cancel", () => { draft.isAsking = false; changed(); ask.focus(); }, { id: "cancel-changes" });
-  const form = h("div", {}, h("label", { class: "field", for: "changes-text" }, "What should change?"), decision.note === null ? null : h("p", { id: "changes-note", class: "quiet" }, decision.note), earlier, field, h("div", { class: "row" }, sendChanges, cancel,
-    h("span", { id: "send-effect", class: "quiet" }, decision.questions.length === 0
+  const changes = fieldNode({
+    id: "changes", label: "What should change?", placeholder: "The agent receives this text.", note: decision.note, decision, draft, changed,
+    effect: decision.questions.length === 0
       ? "The agent receives your text and writes a new proposal, and you decide again. Nothing is built before that."
-      : "The agent receives your text and the answers that you selected. It writes a new proposal, and you decide again. Nothing is built before that.")));
+      : "The agent receives your text and the answers that you selected. It writes a new proposal, and you decide again. Nothing is built before that.",
+    body: () => changesBody(decision, draft.answers, draft.text), onSend: decide,
+    onCancel: () => { draft.isAsking = false; changed(); change.focus(); },
+  });
+  const asks = fieldNode({
+    id: "question", label: "What do you want to know?", placeholder: "For example: Why is there a service?", decision, draft: question, changed,
+    effect: "An agent answers. The proposal stays the same, and Maket still waits for your decision.",
+    // The answer appears where the person reads, so the page does not go to its top.
+    body: () => questionBody(decision, question.text), onSend: (body) => void send("/api/questions", body, [keys.question], () => byId("asked-title")?.focus()),
+    onCancel: () => { question.isAsking = false; changed(); ask.focus(); },
+  });
 
   updateButtons = () => {
     const now = firstButton(decision, draft.answers);
@@ -128,15 +157,14 @@ const actNode = (decision, draft, keys, changed) => {
     effect.textContent = now.effect;
     notice.textContent = now.notice ?? "";
     notice.hidden = now.notice === null;
-    ask.disabled = isSending;
-    sendChanges.disabled = isSending || changesBody(decision, draft.answers, draft.text) === null;
-    earlier.textContent = `You wrote this for proposal ${draft.writtenFor}.`;
-    earlier.hidden = draft.text === "" || draft.writtenFor === decision.proposal;
-    buttons.hidden = draft.isAsking;
-    form.hidden = !draft.isAsking;
+    change.disabled = isSending;
+    ask.disabled = isSending || isAnswering(decision);
+    changes.update();
+    asks.update();
+    buttons.hidden = draft.isAsking || question.isAsking;
   };
   updateButtons();
-  return h("div", { class: "act" }, buttons, form);
+  return h("div", { class: "act" }, buttons, changes.node, asks.node);
 };
 
 const reasonNode = ({ reason, kept }) => {
@@ -157,19 +185,21 @@ const approvalNode = (decision, structure, act) => h("article", { class: "card a
     decision.approval.decisions.map((d, i) => onDemand(`decision:${i}`, [markNode(d.mark), d.title], h("div", { class: "reading" }, blocks(d.text))))),
   decision.approval.breaks.length === 0 ? null : h("div", { class: "more" }, h("h3", {}, "Contracts that change in a way that breaks their current users"),
     h("ul", {}, decision.approval.breaks.map((b) => h("li", {}, h("b", {}, b.contract), `, used by ${b.users.join(", ")}`)))),
-  act);
+  askedNodes(decision), act);
 
 const decisionNodes = ({ decision, structure, request }) => {
   const keys = draftKeys(request.id, decision.proposal);
   const selected = Object.fromEntries(decision.questions.flatMap((q) => (q.selected === null ? [] : [[q.id, q.selected]])));
   const draft = readDraft(sessionStorage.getItem(keys.answers), sessionStorage.getItem(keys.text), decision.proposal, selected);
+  const question = readField(sessionStorage.getItem(keys.question), decision.proposal);
   const changed = () => {
     const { answers, text, writtenFor, isAsking } = draft;
     sessionStorage.setItem(keys.answers, JSON.stringify(answers));
     sessionStorage.setItem(keys.text, JSON.stringify({ text, writtenFor, isAsking }));
+    sessionStorage.setItem(keys.question, JSON.stringify(question));
     updateButtons();
   };
-  const act = actNode(decision, draft, keys, changed);
+  const act = actNode(decision, draft, question, keys, changed);
   const changes = decision.approval === null ? proposalNodes(decision) : [];
   return [
     heading("Action required", decision.count),
@@ -177,7 +207,7 @@ const decisionNodes = ({ decision, structure, request }) => {
     reasonNode(decision),
     decision.questions.map((q) => questionNode(q, decision.proposal, draft, changed)),
     changes.length === 0 ? null : h("article", { class: "card" }, h("p", { class: "kind" }, `Proposal ${decision.proposal}`), changes),
-    decision.approval === null ? h("article", { class: "card" }, h("p", { class: "kind" }, "Your decision"), act) : approvalNode(decision, structure, act),
+    decision.approval === null ? h("article", { class: "card" }, h("p", { class: "kind" }, "Your decision"), askedNodes(decision), act) : approvalNode(decision, structure, act),
   ].flat();
 };
 
@@ -380,8 +410,8 @@ const openView = () => {
   void refresh();
 };
 
-/** Sends a decision. `keys` name what the browser has stored of it. That is deleted when the server has accepted it. */
-const send = async (path, body, keys = []) => {
+/** Sends a decision. `keys` name what the browser has stored of it. That is deleted when the server has accepted it, and then `next` is called. */
+const send = async (path, body, keys = [], next = null) => {
   if (isSending || body === null) return;
   isSending = true;
   updateButtons();
@@ -399,6 +429,7 @@ const send = async (path, body, keys = []) => {
   refused = byId("refusal").hidden ? null : { situation, at: Date.now(), isOld: false };
   isSending = false;
   updateButtons();
+  if (next !== null && response?.ok === true) return next();
   // What happens next stands at the top.
   scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 };

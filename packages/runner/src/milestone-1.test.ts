@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decide, memory, milestone1bLog, milestone1Log, milestone2Log, runnerFor } from "./memory.ts";
+import { decide, memory, milestone1bLog, milestone1Log, milestone2Log, milestone3aLog, runnerFor } from "./memory.ts";
 
-// Logs that milestones 1, 1b and 2 wrote. They must stay readable, and a run that waits must be able to continue.
+// Logs that milestones 1, 1b, 2 and 3a wrote. They must stay readable, and a run that waits must be able to continue.
 
 test("the recorded logs of milestone 1 open", async () => {
   for (const [name, phase, answers] of [["complete", "closed", null], ["waiting", "waiting-for-owner", [null, null]], ["one-answer", "waiting-for-owner", ["In memory for now", null]]] as const) {
@@ -38,7 +38,7 @@ test("a waiting run of milestone 1 continues after one decision, which replaces 
   }
 });
 
-for (const [milestone, logOf] of [["1b", milestone1bLog], ["2", milestone2Log]] as const) test(`the recorded logs of milestone ${milestone} open, and the unfinished ones can be completed`, async () => {
+for (const [milestone, logOf] of [["1b", milestone1bLog], ["2", milestone2Log], ["3a", milestone3aLog]] as const) test(`the recorded logs of milestone ${milestone} open, and the unfinished ones can be completed`, async () => {
   for (const name of ["complete", "waiting", "building"] as const) {
     const log = logOf(name);
     const runner = runnerFor(memory({ log }));

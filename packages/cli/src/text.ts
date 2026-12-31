@@ -90,7 +90,7 @@ const boxLines = (b: Box): string[] => [
 ];
 
 /** One command for the recommended answers, one for each other choice, and one for "Request changes". */
-const decideLines = ({ request, proposal, questions, approval, note }: Decision, command: Command): string[] => {
+const decideLines = ({ request, proposal, questions, approval, asked, note }: Decision, command: Command): string[] => {
   const decide = (...options: string[]): string => indent(command("decide", "--request", request, "--proposal", String(proposal), ...options), "    ");
   const chosen = questions.map((q) => ({ id: q.id, name: (q.choices.find((c) => c.isRecommended) ?? q.choices[0])?.name ?? "" }));
   const answers = (list: typeof chosen): string[] => list.flatMap((a) => ["--answer", `${a.id}=${a.name}`]);
@@ -111,8 +111,15 @@ const decideLines = ({ request, proposal, questions, approval, note }: Decision,
     "  Request changes. The agent receives your text and writes a new proposal, and you decide again.",
     ...(note === null ? [] : [`  ${note}`]),
     decide("--request-changes", "Write here what should change."),
+    ...(asked.some((q) => q.state === "open") ? ["  You can ask the next question when this one is answered."] : [
+      "  Ask a question. An agent answers, and the proposal stays the same.",
+      indent(command("ask", "--request", request, "--proposal", String(proposal), "Write here what you want to know."), "    "),
+    ]),
   ];
 };
+
+/** What stands below a question of the owner that has no answer. The Build Dashboard shows the same sentences. */
+export const ASKED = { open: "An agent writes the answer. You can already decide, or wait for it.", failed: "No agent could answer this. You can ask again." };
 
 /** What stands above the decisions of a proposal. The Build Dashboard shows the same sentence. */
 export const DECISIONS = "The agent asks only about choices that are costly to undo, and makes the other decisions itself. Request changes if you disagree with one.";
@@ -153,6 +160,12 @@ const pageLines = ({ pages, unclear }: Decision, address: Address): string[] => 
   ...unclear,
 ];
 
+const askedLines = ({ asked }: Decision): string[] => (asked.length === 0 ? [] : [
+  "",
+  `${withCount("Your questions about this proposal", asked.length)}:`,
+  ...asked.flatMap((q) => [`- ${indent(q.text).trimStart()}`, indent(q.state === "answered" ? (q.answer ?? []).map(blockText).join("\n\n") : ASKED[q.state], "    ")]),
+]);
+
 const decisionLines = (d: Dashboard, decision: Decision, command: Command, address: Address): string[] => {
   const { proposal, reason, kept, questions, approval } = decision;
   return [
@@ -180,6 +193,7 @@ const decisionLines = (d: Dashboard, decision: Decision, command: Command, addre
     ]),
     ...pageLines(decision, address),
     ...glossaryLines(decision),
+    ...askedLines(decision),
     "",
     ...decideLines(decision, command),
   ];

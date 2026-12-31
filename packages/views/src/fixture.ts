@@ -1,4 +1,4 @@
-import type { Behaviour, ContractPage, Description, Event, EventData, FeaturePage, Item, OwnerDecision, PartPage, Snapshot, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Behaviour, ContractPage, Description, Event, EventData, FeaturePage, Item, OwnerDecision, OwnerQuestion, PartPage, Snapshot, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 import type { DashboardInput } from "./dashboard.ts";
 
@@ -132,7 +132,7 @@ export const task = (id: string, behaviours: string[], status: TaskStatus): Snap
   ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], ...o });
 
 /** The snapshot in a phase of the change. */
 export const inPhase = (phase: NonNullable<Snapshot["change"]>["phase"], o: Partial<Snapshot> = {}): Snapshot =>
@@ -145,6 +145,8 @@ export const question: Item = {
 export const approval: Item = {
   id: "approval:structure", kind: "approval", text: "", options: ["approve", "change it"], recommendation: null, blocks: true, answer: null, answeredBy: null,
 };
+/** A question of the owner about proposal 1 that an agent has answered. */
+export const ownerQuestion = (o: Partial<OwnerQuestion> = {}): OwnerQuestion => ({ number: 1, proposal: 1, text: "Why two parts?", state: "answered", answer: "The request asks for it.", ...o });
 /** A proposal that the reader has read, without changes to the structure. */
 export const proposalOf = (o: Partial<NonNullable<Snapshot["proposal"]>> = {}): NonNullable<Snapshot["proposal"]> =>
   ({ number: 1, changes: [], items: [], unclear: [], step: "ready", ...o });

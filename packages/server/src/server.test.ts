@@ -263,6 +263,29 @@ test("the text of a decision reaches the log unchanged, with the name of the cli
   assert.deepEqual(event, { kind: "decision-sent", request: approve.request, proposal: 1, answers: {}, verdict: "changes-requested", text, by: "cli" });
 });
 
+test("a question is answered while the proposal waits, and a second one at the same time is refused with a reason", async () => {
+  let finish = (): void => {};
+  const answered = new Promise<void>((done) => { finish = done; });
+  const s = await start(({ ports }) => ({ harness: { ...ports.harness, answer: { ...ports.harness.answer, run: async function* (r) {
+    await answered;
+    yield* ports.harness.answer.run(r);
+  } } } }));
+  await requestChange(s);
+  const { request } = await approval(s);
+  const question = { request, proposal: 1, text: "Why \"two\" parts?\n<b>$HOME</b>" };
+  for (const body of [{ ...question, by: "somebody" }, { request, proposal: 1 }, { request, text: "Why?" }, { ...question, proposal: "1" }, []]) {
+    assert.equal((await post(s.port, "/api/questions", body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await post(s.port, "/api/questions", question)).status, 200);
+  const second = await post(s.port, "/api/questions", { ...question, text: "And?" });
+  assert.deepEqual([second.status, JSON.parse(second.text)], [409, { reason: "An agent still answers your last question." }]);
+  assert.deepEqual((await dashboardOf(s)).decision?.asked, [{ number: 1, text: question.text, state: "open", answer: null }]);
+  finish();
+  await s.runner.idle();
+  const { decision } = await dashboardOf(s);
+  assert.deepEqual([decision?.proposal, decision?.asked.map((q) => q.state)], [1, ["answered"]]);
+});
+
 test("a decision that does not have the expected form gives 400 and sends no command", async () => {
   const s = await start();
   await requestChange(s);
@@ -409,7 +432,7 @@ test("the dashboard holds the time of the request, and the end of the sign-in", 
 test("an address that sends a command accepts only its method, no other website and no client without the token", async () => {
   const s = await start();
   const cookie = await signIn(s.port);
-  for (const path of ["/api/requests", "/api/decisions", "/api/retry", "/api/limit"]) {
+  for (const path of ["/api/requests", "/api/decisions", "/api/questions", "/api/retry", "/api/limit"]) {
     assert.equal((await post(s.port, path, { text: "Save notes" }, { cookie, origin: "https://example.com" })).status, 403, path);
     assert.equal((await post(s.port, path, {}, {})).status, 401, path);
     assert.equal((await call(s.port, path, { headers: bearer })).status, 405, path);

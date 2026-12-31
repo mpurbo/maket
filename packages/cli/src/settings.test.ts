@@ -26,12 +26,12 @@ test("without a file the defaults count", async () => {
 });
 
 test("the file replaces only the defaults that it names", async () => {
-  const given = { hosts: ["example.com"], models: { build: "large", reader: "small", review: "small" }, sandbox: false };
+  const given = { hosts: ["example.com"], models: { build: "large", reader: "small", review: "small", answer: "small" }, sandbox: false };
   assert.deepEqual(await settingsOf(given), { ...defaults, ...given });
 });
 
 test("the models of the proposal and the reader go to their roles", () => {
-  assert.deepEqual(modelsByRole({ proposal: "a", reader: "b", plan: "c", build: "d", review: "e" }), { shape: "a", read: "b", plan: "c", build: "d", review: "e" });
+  assert.deepEqual(modelsByRole({ proposal: "a", reader: "b", plan: "c", build: "d", review: "e", answer: "f" }), { shape: "a", read: "b", plan: "c", build: "d", review: "e", answer: "f" });
   assert.deepEqual(modelsByRole({}), {});
 });
 

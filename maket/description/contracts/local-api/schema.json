@@ -663,6 +663,50 @@
                     "type": "string"
                   }
                 },
+                "asked": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "number": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "open",
+                          "answered",
+                          "failed"
+                        ]
+                      },
+                      "answer": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/__schema2"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "number",
+                      "text",
+                      "state",
+                      "answer"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "note": {
                   "type": [
                     "string",
@@ -681,6 +725,7 @@
                 "pages",
                 "glossary",
                 "unclear",
+                "asked",
                 "note"
               ],
               "additionalProperties": false
@@ -1410,7 +1455,8 @@
               "read",
               "plan",
               "build",
-              "review"
+              "review",
+              "answer"
             ]
           },
           "additionalProperties": {
@@ -1421,7 +1467,8 @@
             "read",
             "plan",
             "build",
-            "review"
+            "review",
+            "answer"
           ]
         },
         "workedMs": {

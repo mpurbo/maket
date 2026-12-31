@@ -36,7 +36,7 @@ const writeFiles = async (cwd: string, files: Record<string, string>): Promise<v
 };
 
 /** The words of the owner for each role. */
-const ROLES: Record<Role, string> = { shape: "proposal", read: "reading", plan: "plan", build: "build", review: "review" };
+const ROLES: Record<Role, string> = { shape: "proposal", read: "reading", plan: "plan", build: "build", review: "review", answer: "answer" };
 
 const end = (outcome: Outcome, reason: string): SessionEvent => ({ kind: "ended", outcome, reason });
 

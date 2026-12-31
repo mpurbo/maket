@@ -3,7 +3,7 @@ import { rulesFor } from "@maket/description";
 import { buildContext, MAX_STEPS } from "@maket/planning";
 import { pagesSection } from "./templates.ts";
 
-const paragraphs = (...parts: string[]): string => `${parts.filter((p) => p !== "").join("\n\n")}\n`;
+export const paragraphs = (...parts: string[]): string => `${parts.filter((p) => p !== "").join("\n\n")}\n`;
 const list = (items: string[]): string => items.map((i) => `- ${i}`).join("\n");
 
 const notesSection = (heading: string, notes: string[], rule?: string): string =>
@@ -11,10 +11,17 @@ const notesSection = (heading: string, notes: string[], rule?: string): string =
 
 const page = ([path, text]: [string, string]): string => `### ${path}\n\n\`\`\`\`\n${text.trimEnd()}\n\`\`\`\``;
 
+/** One page of a proposal. An empty text removes the page. */
+export const pageSection = ({ path, text }: ShapeResult["files"][number]): string => (text === "" ? `### ${path}\n\nThis page is removed.` : page([path, text]));
+
+/** All pages of the description, or `none` when there is no page yet. */
+export const descriptionSection = (files: Files, none: string): string =>
+  `## The description now\n\n${Object.keys(files).length === 0 ? none : Object.entries(files).map(page).join("\n\n")}`;
+
 /** The pages of a proposal that is not part of the description, and its questions with the ids that the agent must use again. */
 const latestSection = (p: ShapeResult | null): string => (p === null ? "" : [
   "## The latest proposal",
-  ...p.files.map(({ path, text }) => (text === "" ? `### ${path}\n\nThis page is removed.` : page([path, text]))),
+  ...p.files.map(pageSection),
   ...(p.questions.length === 0 ? [] : [`### Questions of the latest proposal\n\n${list(p.questions.map((q) => `[${q.id}] ${q.text} Choices: ${q.options.join(", ")}`))}\n\nA question that is asked again keeps its id.`]),
 ].join("\n\n"));
 
@@ -22,7 +29,7 @@ export const shapePrompt = (i: { request: string; files: Files; notes: string[];
   "Change the description of this system so that it covers the request below. The description says what the system is and does. You write no code.",
   `## Request\n\n${i.request}`,
   notesSection("Answers of the owner, what was not clear, and problems of the last attempt", i.notes, "When another agent could not answer or understand something, make that page clear, and keep the rest of the latest proposal. Requested changes add to the request. They replace a part of it only when their text says so."),
-  `## The description now\n\n${Object.keys(i.files).length === 0 ? "There is no description yet. Write all pages." : Object.entries(i.files).map(page).join("\n\n")}`,
+  descriptionSection(i.files, "There is no description yet. Write all pages."),
   latestSection(i.latest),
   `## What to return
 

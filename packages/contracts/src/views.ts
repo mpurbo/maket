@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OwnerQuestionSchema } from "./events.ts";
 import { RoleSchema } from "./sessions.ts";
 
 export const PartStatusSchema = z.enum(["No features", "Planned", "Building", "No record", "Temporary solution", "Complete"]);
@@ -207,6 +208,8 @@ export const DashboardSchema = z.strictObject({
     glossary: GlossarySchema.nullable(),
     /** What is not clear on a page that is not in this list. */
     unclear: z.array(z.string()),
+    /** What the owner asked about this proposal, the oldest first. `answer` is null while an agent writes it, and when no agent could answer. */
+    asked: z.array(z.strictObject({ number: z.int(), text: z.string(), state: OwnerQuestionSchema.shape.state, answer: z.array(TextBlockSchema).nullable() })),
     /** What to know before a text is sent. */
     note: z.string().nullable(),
   }).nullable(),

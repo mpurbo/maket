@@ -114,6 +114,7 @@ pre.output { font: .8rem/1.5 ui-monospace, Menlo, monospace; }
 .more { margin-top: .9rem; }
 .act { margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--line); }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .75rem 1.5rem; }
+.choices.three { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
 .choice p, .act > p { margin-top: .4rem; color: var(--quiet); font-size: .92rem; }
 .button { min-width: 9.5rem; padding: .55rem 1.1rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .button:hover { border-color: var(--accent); }
@@ -312,6 +313,14 @@ summary .mark { font-size: .9rem; }
 .marked li + li { border-top: 1px solid var(--line); }
 .marked + .button { margin-top: .5rem; }
 .marked .mark { font-size: .9rem; line-height: 1.65; }
+
+/* Questions of the owner about a proposal, and the answers */
+.asked { margin-top: .6rem; }
+.asked li { padding: .8rem 0; }
+.asked li + li { border-top: 1px solid var(--line); }
+.asked .mine { max-width: 46rem; padding: .6rem .9rem; border-radius: .4rem; background: var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.asked .answer { max-width: 46rem; margin-top: .6rem; padding-left: .9rem; border-left: 3px solid var(--line); overflow-wrap: anywhere; }
+.asked .answer > * + * { margin-top: .4rem; }
 
 @media (max-width: 48rem) {
   /* The text of a step can be read without scrolling, and the arrows follow on the right. */

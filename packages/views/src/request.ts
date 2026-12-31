@@ -81,7 +81,8 @@ const momentInPhase = (s: Snapshot, events: Event[]): Moment => {
     case "shaping":
     case "waiting-for-owner": {
       if (refusedEnd(s) !== null) return { step: COMPLETE, now: "Maket waits, because it could not finish the request.", action: ACTION };
-      if (isWaiting(s)) return { step: DECISION, now: "Maket waits for your decision.", action: "Action is required. Nothing is built before you decide." };
+      if (isWaiting(s)) return { step: DECISION, now: "Maket waits for your decision.", action: s.ownerQuestions.some((q) => q.state === "open" && q.proposal === s.proposal!.number)
+        ? `${ACTION} An agent answers your question, and proposal ${s.proposal!.number} stays the same.` : `${ACTION} Nothing is built before you decide.` };
       // The run has no phase of its own for these moments.
       const step = s.proposal?.number === s.round ? s.proposal.step : null;
       if (step === "ready") return { step: PLAN, now: "Maket saves the proposal in the description.", action: NO_ACTION };

@@ -274,7 +274,7 @@ A change counts from the next start of an agent, and you do not have to start Ma
 |---|---|---|
 | `spendingLimitUsd` | `null`, or `20` with `apiKey` | The most that the agents may spend for a new request, in dollars. At the limit no agent starts, and the Build Dashboard asks you for a higher limit |
 | `sharedFolder` | `null` | The full path of a folder that exists. When a request is complete, Maket copies the files of main to a folder there with the name of the project, and replaces the copy of the request before. Use it with a separate account, to read the product from your own. Make the folder in the account in which Maket runs, for example with `mkdir -p /Users/Shared/maket`. **When you start the product in your own account, the code that agents wrote can reach your files.** The folder must not hold the project itself. Maket uses nothing from there |
-| `models` | `{}` | The model for `proposal`, `reader`, `plan`, `build` and `review`. For example `{ "reader": "sonnet" }`, which is recommended. What is left out uses the default of Claude Code |
+| `models` | `{}` | The model for `proposal`, `reader`, `plan`, `build`, `review` and `answer`, which answers your questions about a proposal. For example `{ "reader": "sonnet" }`, which is recommended. What is left out uses the default of Claude Code |
 | `sandbox` | `true` | Limits the shell commands of agents, as "Choose where Maket runs" says. With `false`, they can reach everything that the account can reach |
 | `hosts` | `[]` | More internet addresses that the commands of building agents may reach, for example `["api.example.com"]`. The registries of npm, Python and Rust are always allowed |
 | `tools` | `[]` | More tools of Claude Code that building agents may use, for example `["WebFetch"]` |

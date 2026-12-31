@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changesBody, firstButton, limitBody, situationOf } from "../public/decision.js";
+import { changesBody, firstButton, limitBody, questionBody, situationOf } from "../public/decision.js";
 
 // The button is not active yet, but the person must know what it will do.
 const FIRST = "Answer the question above first. With the recommended answer, this button sends it and starts the plan and the build. With another answer, the agent writes a new proposal.";
@@ -82,4 +82,16 @@ test("a new limit is a number above what was used", () => {
   const raise = { usedUsd: 15.8, limitUsd: 16, proposedUsd: 32 };
   assert.deepEqual([limitBody(raise, "32"), limitBody(raise, " 20.5 ")], [{ usd: 32 }, { usd: 20.5 }]);
   for (const text of ["", "  ", "ten", "-3", "15.8", "0", "1e999"]) assert.equal(limitBody(raise, text), null, text);
+});
+
+test("a question is sent as it was typed, and not while an agent still answers the last one", () => {
+  const waits = { ...decision([storage]), asked: [{ number: 1, state: "answered" }] };
+  assert.deepEqual(questionBody(waits, " Why?\n"), { request: "r7", proposal: 3, text: " Why?\n" });
+  assert.equal(questionBody(waits, " \n"), null);
+  assert.equal(questionBody({ ...waits, asked: [...waits.asked, { number: 2, state: "open" }] }, "Why?"), null);
+});
+
+test("a refusal of a question is out of date when the answer to the last one arrives", () => {
+  const at = (state) => situationOf({ request: { id: "r7" }, decision: { proposal: 3, asked: [{ number: 1, state }] }, retries: [], raise: null });
+  assert.notEqual(at("open"), at("answered"));
 });

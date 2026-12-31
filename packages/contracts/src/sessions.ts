@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ProblemSchema } from "./description.ts";
 import { StandInSchema, TaskSchema } from "./tasks.ts";
 
-export const RoleSchema = z.enum(["shape", "read", "plan", "build", "review"]);
+export const RoleSchema = z.enum(["shape", "read", "plan", "build", "review", "answer"]);
 export type Role = z.infer<typeof RoleSchema>;
 
 /** `interrupted` means that something stopped the agent that is not its fault. `Cause` says what. */
@@ -60,6 +60,10 @@ export type BuildResult = z.infer<typeof BuildResultSchema>;
 export const ReviewResultSchema = z.strictObject({ approved: z.boolean(), findings: z.array(ProblemSchema) });
 export type ReviewResult = z.infer<typeof ReviewResultSchema>;
 
+/** What an agent answers to a question of the owner about a proposal. */
+export const AnswerResultSchema = z.strictObject({ answer: z.string().trim().min(1) });
+export type AnswerResult = z.infer<typeof AnswerResultSchema>;
+
 /** The JSON Schema that a harness gets for the result of each role. */
 export const resultSchemas: Record<Role, unknown> = {
   shape: z.toJSONSchema(ShapeResultSchema),
@@ -67,4 +71,5 @@ export const resultSchemas: Record<Role, unknown> = {
   plan: z.toJSONSchema(PlanResultSchema),
   build: z.toJSONSchema(BuildResultSchema),
   review: z.toJSONSchema(ReviewResultSchema),
+  answer: z.toJSONSchema(AnswerResultSchema),
 };

@@ -1,7 +1,7 @@
 import { BuildResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Command, Effect, EventData, Fact, Missing, NewItem, OwnerDecision, Phase, StandIn, Stopped, TaskStatus } from "@maket/contracts";
 import { gate, holdBack, release, repeated } from "./hold.ts";
-import { apply, attemptIn, HARNESS, hasProposal, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, noticeOf, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
+import { answerId, apply, attemptIn, HARNESS, hasProposal, isPaused, isWaiting, isWaitPending, nameOf, needsCleanFolder, needsWait, noticeOf, questionOf, repeatIn, resultOf, say, SPENDING, TRY_AGAIN, waitId } from "./state.ts";
 import type { Session, State, TaskState } from "./state.ts";
 
 export const MAX_PARALLEL = 2;
@@ -41,11 +41,15 @@ const notesOf = (d: OwnerDecision): string[] => [
   ...(d.verdict === "changes-requested" ? [`Proposal ${d.proposal}, requested changes: ${d.text ?? "The owner did not write what should change."}`] : []),
 ];
 
+/** What the owner wanted to know. The next agent must not take it for a wish. */
+const askedBefore = (s: State): string[] => s.questions.filter((q) => q.state === "answered")
+  .map((q) => `The owner asked about proposal ${q.proposal}: ${q.text}\nAnswer: ${q.answer}\nThis was only a question, and no request for a change.`);
+
 /** What the reader did not understand in the proposal that is rewritten. Each attempt of the rewrite must know it. */
 const unclearOf = (s: State): string[] => (hasProposal(s) ? s.proposal!.unclear.map((u) => `${u.page}: ${u.text}`) : []);
 
 const shape = (attempt: number, problems: string[]): Step => (s) =>
-  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...s.decisions.flatMap(notesOf), ...unclearOf(s), ...problems] });
+  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...s.decisions.flatMap(notesOf), ...askedBefore(s), ...unclearOf(s), ...problems] });
 
 const STOPPED: Record<Stopped["step"], string> = {
   proposal: "the agent could not write a valid proposal",
@@ -88,6 +92,10 @@ const proposalChecked = (f: Extract<Fact, { kind: "proposal-checked" }>, attempt
 /** What is unclear is rewritten once. A reader that failed found nothing unclear. */
 const readingEnded = (attempt: number): Step => (s) =>
   (s.proposal !== null && s.proposal.unclear.length > 0 && !s.proposal.isRewrite && attempt < MAX_ATTEMPTS ? shape(attempt + 1, []) : present)(s);
+
+/** Lets an agent answer a question of the owner. The proposal stays as it is, and still waits. */
+const answer = (question: number, attempt: number): Step => (s) =>
+  ask({ id: answerId(s.change!.id, question, attempt), kind: "run-session", role: "answer", task: null, attempt, notes: [] });
 
 // Planning
 
@@ -233,6 +241,7 @@ const onCommand = (c: Command): Step => (s) => {
   if (c.kind === "change-requested") return inOrder(() => phase("shaping"), shape(1, []))(s);
   // The held sessions start after every event that opens the way for them.
   if (c.kind === "limit-set") return nothing;
+  if (c.kind === "question-asked") return answer(s.questions.at(-1)!.number, 1)(s);
 
   if (c.kind === "item-answered") {
     const item = s.items.find((i) => i.id === c.item);
@@ -249,6 +258,8 @@ const onCommand = (c: Command): Step => (s) => {
 };
 
 const sessionInterrupted = (f: Extract<Fact, { kind: "session-ended" }>, session: Session, task: TaskState | null): Step => (s) => {
+  // Nobody waits for this answer any more, so nothing has to be continued.
+  if (session.role === "answer" && questionOf(s, session)?.state !== "open") return nothing;
   if (needsCleanFolder(f, session)) return task === null ? nothing : prepareAgain(task, s);
   if (!needsWait(f, session)) return nothing;
   const { cause, until } = f;
@@ -272,6 +283,10 @@ const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step =
         : shapeAgain(session.attempt, r.problems.map(say))(s);
     }
     case "read": return readingEnded(session.attempt)(s);
+    case "answer": {
+      const question = questionOf(s, session);
+      return question?.state === "open" ? answer(question.number, session.attempt + 1)(s) : nothing;
+    }
     case "plan": {
       const r = resultOf(f, session, PlanResultSchema);
       return r.ok
@@ -358,6 +373,7 @@ export const decide = (s: State, e: EventData): Decided => {
     case "change-requested":
     case "item-answered":
     case "decision-sent":
+    case "question-asked":
     case "limit-set":
       return inOrder(onCommand(e), release, askForLimit)(s);
     case "harness-waits":

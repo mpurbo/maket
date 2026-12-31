@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { draftKeys, readDraft, routeOf, writeText } from "../public/route.js";
+import { draftKeys, readDraft, readField, routeOf, sentKeys, writeText } from "../public/route.js";
 
 test("an address leads to the Build Dashboard, a page, the run health or nothing", () => {
   for (const hash of ["", "#", "#/"]) assert.deepEqual(routeOf(hash), { view: "dashboard" }, hash);
@@ -33,4 +33,26 @@ test("an empty text field does not stay open at the next proposal, and stored va
   assert.deepEqual([readDraft(null, open, 1, {}).isAsking, readDraft(null, open, 2, {}).isAsking], [true, false]);
   for (const broken of ["{", "null", "1", "[]"]) assert.deepEqual(readDraft(broken, broken, 2, { a: "b" }), { answers: { a: "b" }, text: "", writtenFor: 2, isAsking: false }, broken);
   assert.deepEqual(readDraft('{"a":"c"}', null, 1, { a: "b" }).answers, { a: "c" });
+});
+
+test("a question has a draft of its own, which belongs to the request", () => {
+  const keys = draftKeys("r1", 2);
+  assert.equal(keys.question, "maket:r1:question");
+  assert.equal(new Set(Object.values(keys)).size, 3);
+});
+
+test("an approval deletes both drafts", () => {
+  const keys = draftKeys("r1", 1);
+  const sent = (verdict) => sentKeys(keys, { verdict });
+  assert.deepEqual(sent("approved"), [keys.answers, keys.text, keys.question]);
+  // The agent has received the text of a change. A question that was not sent stays for the next proposal.
+  assert.deepEqual(sent("changes-requested"), [keys.answers, keys.text]);
+  assert.deepEqual(sent(null), [keys.answers]);
+});
+
+test("a half-typed question is kept when the answer to another one arrives", () => {
+  const typed = { ...writeText(readField(null, 1), "Why a serv", 1), isAsking: true };
+  assert.deepEqual(readField(JSON.stringify(typed), 1), { text: "Why a serv", writtenFor: 1, isAsking: true });
+  // Also at the next proposal, with the number of the one that it was written for.
+  assert.deepEqual(readField(JSON.stringify(typed), 2), { text: "Why a serv", writtenFor: 1, isAsking: true });
 });

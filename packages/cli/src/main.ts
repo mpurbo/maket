@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { commandLine, DashboardSchema, TraceLineSchema } from "@maket/contracts";
-import type { DecisionBody } from "@maket/contracts";
+import type { DecisionBody, QuestionBody } from "@maket/contracts";
 import { checkProject } from "./check.ts";
 import { clientFor, NotRunning, pageAddressFor } from "./client.ts";
 import type { Answer } from "./client.ts";
@@ -28,6 +28,9 @@ Each command starts with: ${commandLine("node", PROGRAM)} <command>
   decide <project> --request <id> --proposal <n> [--answer <question>=<choice>]
          [--approve | --request-changes <text>]
       Send your decision about a proposal. Repeat --answer for each question. The command status prints complete ones
+  ask <project> --request <id> --proposal <n> <text>
+      Ask a question about a proposal. An agent answers, and the proposal stays the same. The command status
+      shows the answer
   retry <project> [--item <id>]
       Try again what Maket could not do. Without --item, this is what waits longest. The command status shows each id
   limit <project> <dollars | none>
@@ -96,6 +99,16 @@ const decisionBody = (args: string[]): { project: string; body: DecisionBody } =
   };
 };
 
+/** The text is the last word. It can begin with a hyphen, which would count as an option otherwise. */
+const questionBody = (args: string[]): { project: string; body: QuestionBody } => {
+  const last = args.at(-1) ?? "";
+  const { values, positionals: [project, text, ...more] } = parseArgs({
+    args: last.startsWith("-") ? [...args.slice(0, -1), "--", last] : args, allowPositionals: true, options: { request: { type: "string" }, proposal: { type: "string" } },
+  });
+  if (project === undefined || text === undefined || more.length > 0 || values.request === undefined || !/^\d+$/.test(values.proposal ?? "")) throw new WrongUse();
+  return { project, body: { request: values.request, proposal: Number(values.proposal), text } };
+};
+
 const sendRequest = async (args: string[], io: Io): Promise<number> => {
   const [project, file] = args;
   if (args.length !== 2 || project === undefined || file === undefined) throw new WrongUse();
@@ -147,6 +160,13 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
     const { project, body } = decisionBody(args);
     accepted(await (await clientFor(project, io.env))("POST", "/api/decisions", body));
     io.out(sentText("Your decision is sent.", project));
+    return 0;
+  },
+
+  ask: async (args, io) => {
+    const { project, body } = questionBody(args);
+    accepted(await (await clientFor(project, io.env))("POST", "/api/questions", body));
+    io.out(sentText("Your question is sent, and an agent answers it.", project));
     return 0;
   },
 

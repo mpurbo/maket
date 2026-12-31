@@ -954,6 +954,27 @@ test("[request.propose/2] the reader gets the changed pages and nothing else", a
   assert.ok(m.requests.filter((r) => r.role !== "read").every((r) => !("canRead" in r)));
 });
 
+test("the agent that answers a question gets the request, the description, the proposal and the earlier questions, and writes nothing", async () => {
+  const main = { ...notesFiles, "parts/cli/part.md": notesFiles["parts/cli/part.md"]!.replace("Reads the arguments", "Reads the words") };
+  const question = { id: "color", text: "Which color?", options: ["Red", "Blue"], recommendation: "Red", effects: ["It is warm.", "It is cold."] };
+  const m = memory({ main, answer: answers({ "shape:1:1": { files: [{ path: "parts/cli/part.md", text: notesFiles["parts/cli/part.md"]! }], questions: [question] }, "answer:c1:1:1": { answer: "The request asks for it." } }) });
+  const runner = await waiting(m);
+  const asks = (text: string): Command => ({ kind: "question-asked", request: "c1", proposal: 1, text, by: "owner" });
+  for (const text of ["Why red?", "Is blue possible?\n# Not a heading"]) {
+    assert.deepEqual(await runner.send(asks(text)), { ok: true });
+    await runner.idle();
+  }
+  const [first, second] = m.requests.filter((r) => r.role === "answer");
+  assert.deepEqual([second!.id, second!.task, second!.cwd, second!.canWrite, "canRead" in second!], ["answer:c1:2:1", null, m.repo, false, false]);
+  for (const part of ["## Request\n\n> Save notes", "Reads the words", "Reads the arguments", "- Which color? Choices: Red, Blue. Recommended: Red", "> Why red?", "> The request asks for it.", "## The question of the person\n\n> Is blue possible?\n> # Not a heading"]) {
+    assert.ok(second!.prompt.includes(part), `${part}\n\n${second!.prompt}`);
+  }
+  assert.ok(second!.prompt.indexOf("Reads the words") < second!.prompt.indexOf("## The proposal"));
+  assert.doesNotMatch(first!.prompt, /Earlier questions/);
+  assert.deepEqual(runner.snapshot().ownerQuestions.map((q) => q.state), ["answered", "answered"]);
+  assert.equal(phase(runner), "waiting-for-owner");
+});
+
 test("a proposal that changes no page starts no reader", async () => {
   const question = { id: "color", text: "Which color?", options: ["Red", "Blue"], recommendation: "Red", effects: ["It is warm.", "It is cold."] };
   const example = { path: "contracts/notes-api/examples/list.json", text: "" };

@@ -1,6 +1,6 @@
 import type { Effect, EventData, Role } from "@maket/contracts";
 import type { Decided, Step } from "./decide.ts";
-import { apply, isPaused, isWaitPending, withoutRepeat } from "./state.ts";
+import { apply, isOfEarlierChange, isPaused, isWaitPending, withoutRepeat } from "./state.ts";
 import type { Held, Session, State } from "./state.ts";
 
 /** Below this part of the limit, no session starts. It could not do much. */
@@ -8,9 +8,9 @@ const SMALLEST_PART = 0.05;
 
 /** What is neither used nor reserved for a session that runs. Null without a limit. */
 const freeUsd = (s: State): number | null =>
-  (s.limitUsd === null ? null : s.limitUsd - s.costUsd - s.pending.reduce((sum, e) => sum + (e.kind === "run-session" ? e.budgetUsd ?? 0 : 0), 0));
+  (s.limitUsd === null ? null : s.limitUsd - s.costUsd - s.pending.reduce((sum, e) => sum + (e.kind === "run-session" && !isOfEarlierChange(s, e) ? e.budgetUsd ?? 0 : 0), 0));
 
-/** The most that a session which starts now may cost. A task leaves half, because another one can run beside it. */
+/** The most that a session which starts now may cost. A task and an answer leave half, because something else can run beside them. */
 export const share = (s: State, role: Role): number | null => {
   const free = freeUsd(s);
   return free === null || role === "shape" || role === "read" || role === "plan" ? free : free / 2;

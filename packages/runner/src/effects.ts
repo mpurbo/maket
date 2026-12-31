@@ -6,9 +6,10 @@ import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
 import { compareWithCode, parseDescription, structuralChanges } from "@maket/description";
 import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, ReadResult, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
-import { snapshot } from "@maket/engine";
+import { questionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
 import { checkTasks, matches } from "@maket/planning";
+import { answerPrompt } from "./answer.ts";
 import type { Awake } from "./awake.ts";
 import { buildFolder, ignoreBuildFolder } from "./build-folder.ts";
 import { fromElsewhere, newPackages } from "./packages.ts";
@@ -131,6 +132,13 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   if (e.role === "shape") {
     const prompt = shapePrompt({ request: s.state().change?.text ?? "", files: await workspace.description("main"), notes, latest: s.state().proposal?.result ?? null });
     return { cwd: s.isOpen() ? await workspace.changeDir() : s.repo, prompt };
+  }
+  if (e.role === "answer") {
+    const { change, proposal, questions } = s.state();
+    const question = questionOf(s.state(), e);
+    if (change === null || proposal === null || question === null) throw new Error("The proposal of this question does not wait any more.");
+    const files = await workspace.description("main");
+    return { cwd: s.repo, prompt: answerPrompt({ request: change.text, files, proposal: proposal.result, earlier: questions.filter((q) => q.state === "answered"), question: question.text }) };
   }
   if (e.role === "read") return { cwd: s.repo, prompt: readPrompt(await pagesToRead(s)) };
   const description = await descriptionOfChange(s);

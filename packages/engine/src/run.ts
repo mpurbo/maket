@@ -27,6 +27,9 @@ export const answer = (item: string, text: string): EventData => ({ kind: "item-
 export const decision = (proposal: number, o: { request?: string; answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>
   ({ kind: "decision-sent", request: o.request ?? "c1", proposal, answers: o.answers ?? {}, verdict: o.verdict ?? null, text: o.text ?? null, by: "owner" });
 
+/** What the owner wants to know about a proposal. */
+export const questionTo = (proposal: number, text: string, request = "c1"): Command => ({ kind: "question-asked", request, proposal, text, by: "owner" });
+
 /** Answers pending effects, the oldest first, until none is left or `facts` answers none of them. */
 export const playOn = (from: Played, facts: Facts): Played => {
   let p = from;
@@ -59,7 +62,7 @@ export const tasks = [
 
 export const proposal: ShapeResult = { files: [{ path: "system.md", text: "Notes" }], questions: [] };
 export const built: BuildResult = { summary: "Done", decisions: [], standIns: [] };
-const results = { shape: proposal, read: { answers: [], unclear: [] }, plan: { tasks }, build: built, review: { approved: true, findings: [] } };
+const results = { shape: proposal, read: { answers: [], unclear: [] }, plan: { tasks }, build: built, review: { approved: true, findings: [] }, answer: { answer: "Because of the request." } };
 
 export const ended = (e: string, outcome: Outcome, result: unknown = null, reason: string | null = null): EventData =>
   ({ kind: "session-ended", effect: e, outcome, result, reason, tokens: 100 });

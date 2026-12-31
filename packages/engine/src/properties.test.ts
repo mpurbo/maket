@@ -5,7 +5,7 @@ import { EventDataSchema } from "@maket/contracts";
 import type { Cause, Effect, EventData, Item, NewItem, Snapshot } from "@maket/contracts";
 import { apply, initial, MAX_PARALLEL, pending, snapshot } from "@maket/engine";
 import { gate } from "./hold.ts";
-import { answer, badly, built, checked, decision, ended, failed, happy, request, start, statesOf, step, tasks, verified } from "./run.ts";
+import { answer, badly, built, checked, decision, ended, failed, happy, questionTo, request, start, statesOf, step, tasks, verified } from "./run.ts";
 import type { Played } from "./run.ts";
 
 const LIMIT = 40;
@@ -53,8 +53,8 @@ const ownerSays = (s: Snapshot, open: Item, { which, how }: Choice): EventData =
     case "works": return decision(n, { answers: { storage: "memory" }, verdict: hasApproval ? "approved" : null });
     case "is refused": return decision(n, { answers: which % 2 === 0 ? { storage: "file" } : {}, verdict: "changes-requested", text: "Use one part." });
     case "fails": return decision(n + which, { answers: { other: "memory" }, verdict: "approved" });
-    case "is interrupted":
-    case "is lost": return decision(n, { answers: { storage: "file" } });
+    case "is interrupted": return decision(n, { answers: { storage: "file" } });
+    case "is lost": return questionTo(n, "Why?");
     case "needs more": return single;
   }
 };

@@ -24,7 +24,7 @@ export const tasks: Task[] = [
 export const shaped: ShapeResult = { files: Object.entries(notesFiles).map(([path, text]) => ({ path, text })), questions: [] };
 export const planned: PlanResult = { tasks };
 export const built: BuildResult = { summary: "Done", decisions: [], standIns: [] };
-const results: Record<Role, unknown> = { shape: shaped, read: { answers: [], unclear: [] }, plan: planned, build: built, review: { approved: true, findings: [] } };
+const results: Record<Role, unknown> = { shape: shaped, read: { answers: [], unclear: [] }, plan: planned, build: built, review: { approved: true, findings: [] }, answer: { answer: "The request asks for it." } };
 
 /** The answer of one session: a result, or how the session ends. `message` is null, except when it is resumed. */
 export type Answer = (r: SessionRequest, message: string | null) => { result: unknown } | Extract<SessionEvent, { kind: "ended" }> | "hangs";
@@ -102,7 +102,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
     repo: folder("repo"), changeDir: folder("change"), log, calls, requests, resumed, continued, notifications,
     get main() { return state.main; },
     ports: {
-      harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness },
+      harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness },
       store: { append: async (events) => void log.push(...events), read: async () => [...log] },
       computer: { power: async () => ({ percent: null, isOnPower: true }), keepAwake: () => () => {} },
       scanner: { scan: async () => ({ imports: [], notChecked: [] }) },
@@ -167,6 +167,9 @@ export const milestone1bLog = (name: "complete" | "waiting" | "building"): Event
 
 /** The log of a run of the example, recorded with milestone 2: complete, before the decision, or killed while two tasks were built. */
 export const milestone2Log = (name: "complete" | "waiting" | "building"): Event[] => recorded(`milestone-2-${name}`);
+
+/** The log of a run of the example, recorded with milestone 3a: complete, before the decision, or killed while two tasks were built. */
+export const milestone3aLog = (name: "complete" | "waiting" | "building"): Event[] => recorded(`milestone-3a-${name}`);
 
 /** The owner's decision about a proposal. What is left out is empty. */
 export const decide = (proposal: number, o: { request?: string; answers?: Record<string, string>; verdict?: "approved" | "changes-requested" | null; text?: string | null } = {}): Command =>

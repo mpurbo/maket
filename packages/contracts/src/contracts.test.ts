@@ -13,7 +13,7 @@ test("an unknown key is refused", () => {
 });
 
 test("each role has a JSON Schema for its result", () => {
-  assert.deepEqual(Object.keys(resultSchemas).sort(), ["build", "plan", "read", "review", "shape"]);
+  assert.deepEqual(Object.keys(resultSchemas).sort(), ["answer", "build", "plan", "read", "review", "shape"]);
   assert.equal((resultSchemas.review as { type: string }).type, "object");
 });
 

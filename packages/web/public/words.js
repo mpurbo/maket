@@ -33,7 +33,7 @@ export const healthRows = (health) => {
     row("Requests", number(health.requests), "The requests that Maket accepted, also one that is not complete."),
     row("Merged tasks", number(mergedTasks), "The tasks whose code was tested and merged."),
     row("Merged at the first attempt", mergedTasks === 0 ? NOT_KNOWN : `${number(firstTime)} of ${number(mergedTasks)}`, "The other merged tasks needed two or three attempts."),
-    row("Tokens for each merged task", tokensPerMergedTask === null ? NOT_KNOWN : number(tokensPerMergedTask), "All tokens, also those for proposals, plans and reviews, divided by the merged tasks."),
+    row("Tokens for each merged task", tokensPerMergedTask === null ? NOT_KNOWN : number(tokensPerMergedTask), "All tokens, also those for proposals, questions, plans and reviews, divided by the merged tasks."),
     row("Time for each merged task", workedMsPerMergedTask === null ? NOT_KNOWN : time(workedMsPerMergedTask), "The time that Maket worked, divided by the merged tasks."),
     row("Maket worked", time(health.workedMs), "The time in which agents, tests or merges were running."),
     row("Maket stood still", time(health.stoodStillMs), "The time in which a request was open and nothing was running, for example while the computer was asleep."),
@@ -43,6 +43,7 @@ export const healthRows = (health) => {
     tokens("Plan", health.tokensByRole.plan, "The agents that divide a request into tasks."),
     tokens("Build", health.tokensByRole.build, "The agents that write tests and code."),
     tokens("Review", health.tokensByRole.review, "The agents that review a task that another agent built."),
+    tokens("Answers", health.tokensByRole.answer, "The agents that answer your questions about a proposal."),
     row("Reviews", number(reviews.all), "The reviews that gave a result. A task that touches a risk area gets two."),
     row("Reviews that refused a task", number(reviews.refused), "The task is then built again, with the findings of the review."),
   ];
@@ -63,6 +64,9 @@ export const signInText = (signIn) => (signIn === null || !signIn.isSoon ? null
 
 /** What a contract is, for a person who sees the word for the first time. */
 export const CONTRACT = "A contract is what one part offers to other parts, for example an API. The parts use each other only in this way.";
+
+/** What stands below a question of the owner that has no answer. The command status prints the same sentences. */
+export const ASKED = { open: "An agent writes the answer. You can already decide, or wait for it.", failed: "No agent could answer this. You can ask again." };
 
 /** What stands above the decisions of a proposal. The command status prints the same sentence. */
 export const DECISIONS = "The agent asks only about choices that are costly to undo, and makes the other decisions itself. Request changes if you disagree with one.";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Description, OwnerDecision, StructuralChange } from "@maket/contracts";
-import { answered, approval, contract, decided, inPhase, notes, part, question, refusedEnd, waitsFor } from "./fixture.ts";
+import { answered, approval, contract, decided, inPhase, notes, ownerQuestion, part, question, refusedEnd, waitsFor } from "./fixture.ts";
 import { decisionView } from "./decision.ts";
 
 const view = (s: Parameters<typeof decisionView>[0]["snapshot"], shown: Description = notes, main: Description | null = notes) => decisionView({ main, shown, snapshot: s, warnings: [], isSimulated: false });
@@ -81,4 +81,17 @@ test("a contract that breaks its users is named with the titles of its users in 
   assert.deepEqual(view(waitsFor([approval], changes), notes, main)!.approval!.breaks, [
     { contract: "Notes API", users: ["The cli", "The web"] }, { contract: "Public API", users: ["External system"] },
   ]);
+});
+
+test("the questions of the owner are there for this proposal only, the oldest first", () => {
+  const ownerQuestions = [
+    ownerQuestion(), ownerQuestion({ number: 2, proposal: 2, text: "Why a service?", answer: "The request says so.\n\nSee `system.md`." }),
+    ownerQuestion({ number: 3, proposal: 2, text: "Why?", state: "failed", answer: null }), ownerQuestion({ number: 4, proposal: 2, text: "And now?", state: "open", answer: null }),
+  ];
+  const plain = (text: string) => ({ text, look: "plain", to: null });
+  assert.deepEqual(view(waitsFor([approval], [], { round: 2, decisions: [decided()], ownerQuestions }))!.asked, [
+    { number: 2, text: "Why a service?", state: "answered", answer: [{ kind: "paragraph", text: [plain("The request says so.")] }, { kind: "paragraph", text: [plain("See "), { text: "system.md", look: "code", to: null }, plain(".")] }] },
+    { number: 3, text: "Why?", state: "failed", answer: null }, { number: 4, text: "And now?", state: "open", answer: null },
+  ]);
+  assert.deepEqual(view(waitsFor([approval]))!.asked, []);
 });

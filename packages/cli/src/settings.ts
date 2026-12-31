@@ -16,7 +16,7 @@ const schemaFor = (home: string) => {
     sandbox: z.boolean().default(true),
     tools: z.array(text).default([]),
     hosts: z.array(text).default([]),
-    models: z.strictObject({ proposal: text.exactOptional(), reader: text.exactOptional(), plan: text.exactOptional(), build: text.exactOptional(), review: text.exactOptional() }).default({}),
+    models: z.strictObject({ proposal: text.exactOptional(), reader: text.exactOptional(), plan: text.exactOptional(), build: text.exactOptional(), review: text.exactOptional(), answer: text.exactOptional() }).default({}),
     apiKey: z.boolean().default(false),
     spendingLimitUsd: z.number().positive().nullable().optional(),
     sharedFolder: path.refine((p) => isAbsolute(p), "Write the full path").nullable().default(null),

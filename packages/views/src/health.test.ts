@@ -28,7 +28,7 @@ test("health counts merged tasks, first attempts and tokens", () => {
   ), after(9));
   assert.deepEqual(h, {
     requests: 0, mergedTasks: 2, firstTime: 1, tokensPerMergedTask: 1500, workedMsPerMergedTask: 0,
-    tokensByRole: { shape: 250, read: 50, plan: 200, build: 2500, review: 0 }, ...NO_TIME, reviews: NO_REVIEWS,
+    tokensByRole: { shape: 250, read: 50, plan: 200, build: 2500, review: 0, answer: 0 }, ...NO_TIME, reviews: NO_REVIEWS,
   });
   assert.deepEqual(HealthSchema.parse(h), h);
 });
@@ -46,7 +46,7 @@ test("the reader has its own number of tokens", () => {
 test("an empty log has no numbers per task", () => {
   assert.deepEqual(health([], after(0)), {
     requests: 0, mergedTasks: 0, firstTime: 0, tokensPerMergedTask: null, workedMsPerMergedTask: null,
-    tokensByRole: { shape: 0, read: 0, plan: 0, build: 0, review: 0 }, ...NO_TIME, reviews: NO_REVIEWS,
+    tokensByRole: { shape: 0, read: 0, plan: 0, build: 0, review: 0, answer: 0 }, ...NO_TIME, reviews: NO_REVIEWS,
   });
 });
 

@@ -75,6 +75,10 @@ const pagesOf = (i: Input): Pick<Decision, "pages" | "glossary" | "unclear"> => 
   return { pages: listed.map((c) => c.page), glossary: glossaryOf(i), unclear: elsewhere.map((u) => `Not clear in ${u.page}: ${u.text}`) };
 };
 
+/** What the owner asked about the proposal that waits. A link in an answer is read as one on the overview. */
+const askedAbout = ({ proposal, ownerQuestions }: Snapshot): Decision["asked"] => ownerQuestions.filter((q) => q.proposal === proposal!.number)
+  .map(({ number, text, state, answer }) => ({ number, text, state, answer: answer === null ? null : readText(answer, "system.md") }));
+
 /** What the owner must decide about the proposal that waits, or null when none waits. */
 export const decisionView = (i: Input): Dashboard["decision"] => {
   const { snapshot } = i;
@@ -89,6 +93,7 @@ export const decisionView = (i: Input): Dashboard["decision"] => {
     questions: items.filter((item) => item.kind === "question").map(questionOf),
     approval: items.some((item) => item.kind === "approval") ? approvalOf(i) : null,
     ...pagesOf(i),
+    asked: askedAbout(snapshot),
     note: i.isSimulated ? SIMULATED : null,
   };
 };

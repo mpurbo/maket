@@ -1,5 +1,5 @@
-import { ReadResultSchema, ReviewResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, Item, NewItem, OwnerDecision, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, Stopped, StructuralChange, Task, TaskStatus, Unclear, Wait } from "@maket/contracts";
+import { AnswerResultSchema, MAX_ATTEMPTS, ReadResultSchema, ReviewResultSchema } from "@maket/contracts";
+import type { Command, Effect, EventData, Fact, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, Stopped, StructuralChange, Task, TaskStatus, Unclear, Wait } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
@@ -48,6 +48,8 @@ export type State = {
   proposal: { number: number; result: ShapeResult; changes: StructuralChange[]; items: string[]; queue: NewItem[]; unclear: Unclear[]; isRewrite: boolean } | null;
   /** What the owner decided for this change, one entry for each proposal. */
   decisions: OwnerDecision[];
+  /** What the owner asked about the proposals of this change, the oldest first. */
+  questions: OwnerQuestion[];
   /** Why the change has stopped. */
   stopped: Stopped | null;
   tasks: TaskState[];
@@ -87,7 +89,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, decisions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
+  change: null, phase: "closed", round: 0, proposal: null, decisions: [], questions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
   proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -124,6 +126,20 @@ const asked = (s: State): Item[] => s.items.filter((i) => s.proposal?.items.incl
 /** Whether the proposal waits for a decision. */
 export const isWaiting = (s: State): boolean => asked(s).some((i) => i.answer === null);
 
+/** The id of the session that answers a question. It holds the change, because an answer can arrive after the next change has begun. */
+export const answerId = (change: string, question: number, attempt: number): string => `answer:${change}:${question}:${attempt}`;
+
+/** Whether this session answers a question of an earlier change. What it says and costs does not belong to the active one. */
+export const isOfEarlierChange = (s: State, e: Effect): boolean =>
+  e.kind === "run-session" && e.role === "answer" && !(s.change !== null && e.id.startsWith(`answer:${s.change.id}:`));
+
+/** The question of the active change that this session answers. */
+export const questionOf = (s: State, e: Session): OwnerQuestion | null =>
+  (e.role !== "answer" || isOfEarlierChange(s, e) ? null : s.questions.find((q) => q.number === Number(withoutRepeat(e.id).split(":").at(-2))) ?? null);
+
+/** Whether an agent may still start for a question. After the decision about its proposal, nobody waits for the answer. */
+const canAnswer = (s: State, { proposal }: OwnerQuestion): boolean => isWaiting(s) && s.proposal?.number === proposal;
+
 const chosen = (c: Sent, i: Item): string | null => (Object.hasOwn(c.answers, questionId(i)) ? c.answers[questionId(i)]! : null);
 
 /** Why a decision is refused. The order gives the reason that helps most. */
@@ -153,6 +169,15 @@ const refusalOfDecision = (s: State, c: Sent): string | null => {
     : null;
 };
 
+const refusalOfQuestion = (s: State, c: Extract<Command, { kind: "question-asked" }>): string | null => {
+  if (s.proposal === null || !isWaiting(s)) return "No proposal waits for a decision.";
+  if (c.request !== s.change?.id) return "This question is for another request.";
+  const { number } = s.proposal;
+  if (c.proposal !== number) return `Proposal ${c.proposal} does not wait for a decision. Proposal ${number} does.`;
+  if (c.text.trim() === "") return "Write what you want to know.";
+  return s.questions.some((q) => q.state === "open") ? "An agent still answers your last question." : null;
+};
+
 const refusalOfLimit = (s: State, usd: number | null): string | null => {
   if (!isActive(s)) return "No request is active. A new request gets the limit of the settings.";
   return usd !== null && usd <= s.costUsd ? `The request has already used ${s.costUsd.toFixed(2)} dollars. Choose a higher limit.` : null;
@@ -162,6 +187,7 @@ const refusal = (s: State, c: Command): string | null => {
   if (c.kind === "change-requested") return isActive(s) ? "Another request is active." : null;
   if (c.kind === "limit-set") return refusalOfLimit(s, c.usd);
   if (c.kind === "decision-sent") return refusalOfDecision(s, c);
+  if (c.kind === "question-asked") return refusalOfQuestion(s, c);
   const item = s.items.find((i) => i.id === c.item);
   if (item === undefined) return `There is no item ${c.item}.`;
   if (item.answer !== null) return `The item ${c.item} already has an answer: ${item.answer}`;
@@ -185,11 +211,23 @@ const decisionOf = (s: State, verdict: OwnerDecision["verdict"], text: string | 
   };
 };
 
+const setQuestion = (s: State, number: number, to: Pick<OwnerQuestion, "state" | "answer">): State =>
+  ({ ...s, questions: s.questions.map((q) => (q.number === number ? { ...q, ...to } : q)) });
+
+/** After the decision, no agent starts for a question any more. One that runs may finish. */
+const dropAnswers = (s: State): State => {
+  const dropped = s.held.filter((h) => h.request.role === "answer");
+  return dropped.reduce((state, h) => {
+    const question = questionOf(state, h.request);
+    return question === null ? state : setQuestion(state, question.number, { state: "failed", answer: null });
+  }, { ...s, held: s.held.filter((h) => !dropped.includes(h)) });
+};
+
 const decisionSent = (s: State, c: Sent): State => {
   const answerTo = (i: Item): string | null => (i.kind === "approval" ? (c.verdict === "approved" ? "approve" : "change it") : chosen(c, i));
   // The decision is complete in itself, so it also replaces an answer that was given alone.
   const answered = { ...s, items: s.items.map((i) => (asked(s).includes(i) ? { ...i, answer: answerTo(i), answeredBy: c.by } : i)) };
-  return { ...answered, decisions: [...s.decisions, decisionOf(answered, c.verdict, c.text)] };
+  return dropAnswers({ ...answered, decisions: [...s.decisions, decisionOf(answered, c.verdict, c.text)] });
 };
 
 /** What the owner starts again gets three more starts. */
@@ -205,7 +243,7 @@ const itemAnswered = (s: State, c: Extract<Command, { kind: "item-answered" }>):
   if (!isWaiting(s) || isWaiting(next)) return next;
   const approval = asked(next).find((i) => i.kind === "approval");
   const verdict = approval === undefined ? null : approval.answer === "approve" ? "approved" : "changes-requested";
-  return { ...next, decisions: [...s.decisions, decisionOf(next, verdict, null)] };
+  return dropAnswers({ ...next, decisions: [...s.decisions, decisionOf(next, verdict, null)] });
 };
 
 const command = (s: State, c: Command): State => {
@@ -219,6 +257,8 @@ const command = (s: State, c: Command): State => {
       return itemAnswered({ ...s, latest: nothing }, c);
     case "decision-sent":
       return decisionSent({ ...s, latest: nothing }, c);
+    case "question-asked":
+      return { ...s, latest: nothing, questions: [...s.questions, { number: s.questions.length + 1, proposal: c.proposal, text: c.text, state: "open", answer: null }] };
     case "limit-set":
       return {
         ...s, latest: nothing, limitUsd: c.usd, isUnlimited: c.usd === null,
@@ -314,6 +354,7 @@ export const nameOf = (e: Effect): string => {
   switch (e.kind) {
     case "run-session":
       if (e.role === "review") return `Review ${attemptIn(e.id)} of ${e.task}`;
+      if (e.role === "answer") return `Answer to a question, attempt ${e.attempt}`;
       if (e.role === "read") return `Reading of the proposal, attempt ${e.attempt}`;
       return e.role === "shape" ? `Proposal, attempt ${e.attempt}` : e.role === "plan" ? `Plan, attempt ${e.attempt}` : `Task ${e.task}, attempt ${e.attempt}`;
     case "check-proposal": return `Proposal, attempt ${attemptIn(e.id)}`;
@@ -367,6 +408,17 @@ const addReview = (s: State, f: Fact, answered: Effect): State => {
     : { ...t, failedReviews: [...t.failedReviews, attemptIn(answered.id)] }));
 };
 
+/** Keeps the answer to a question of the owner. A question fails when no agent starts for it any more. */
+const addAnswer = (s: State, f: Fact, answered: Effect): State => {
+  const question = answered.kind === "run-session" ? questionOf(s, answered) : null;
+  if (question === null || answered.kind !== "run-session") return s;
+  const isInterrupted = f.kind === "session-ended" && f.outcome === "interrupted";
+  const r = isInterrupted ? null : resultOf(f, answered, AnswerResultSchema);
+  if (r?.ok === true) return setQuestion(s, question.number, { state: "answered", answer: r.value.answer });
+  const isLast = !isInterrupted && answered.attempt >= MAX_ATTEMPTS;
+  return isLast || !canAnswer(s, question) ? setQuestion(s, question.number, { state: "failed", answer: null }) : s;
+};
+
 /** Keeps what the next attempt, or the same session later, needs to know about a building session. */
 const addBuild = (s: State, f: Ended, answered: Session, session: string | null): State =>
   (answered.role !== "build" || answered.task === null ? s : updateTask(s, answered.task, (t) => ({ ...t, session, denied: [...new Set([...t.denied, ...(f.denied ?? [])])] })));
@@ -375,12 +427,14 @@ const fact = (s: State, f: Fact): State => {
   const answered = s.pending.find((e) => e.id === f.effect && (f.kind === "effect-failed" || answers[f.kind] === e.kind));
   if (answered === undefined) return { ...s, latest: nothing };
 
-  const next = addReview({
+  const ended: State = {
     ...s,
     pending: s.pending.filter((e) => e !== answered),
     sessions: Object.fromEntries(Object.entries(s.sessions).filter(([id]) => id !== answered.id)),
     latest: { answered, refused: null },
-  }, f, answered);
+  };
+  if (isOfEarlierChange(s, answered)) return ended;
+  const next = addAnswer(addReview(ended, f, answered), f, answered);
 
   switch (f.kind) {
     case "session-ended": {
@@ -394,6 +448,7 @@ const fact = (s: State, f: Fact): State => {
         wait: needsWait(f, answered) ? longer(waitOf(s), { cause: f.cause ?? "harness", reason: f.reason ?? "The agent gave no reason.", until: f.until ?? null }) : s.wait,
       };
       if (f.outcome !== "interrupted" || needsCleanFolder(f, answered)) return counted;
+      if (answered.role === "answer" && questionOf(next, answered)?.state !== "open") return counted;
       const isLost = f.cause === "lost" && answered.resume !== undefined;
       return { ...counted, held: [...counted.held, { request: answered, session: isLost ? null : sessionOf(s, answered), isNew: false }] };
     }
@@ -447,6 +502,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "change-requested":
     case "item-answered":
     case "decision-sent":
+    case "question-asked":
     case "limit-set":
       return command(s, e);
     case "viewer-looked":

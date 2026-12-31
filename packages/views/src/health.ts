@@ -12,7 +12,7 @@ const roleOf = (events: Event[]): Map<string, Role> => new Map(events.flatMap(({
 const tokensByRole = (events: Event[]): Record<Role, number> => {
   const roles = roleOf(events);
   const sum = (role: Role): number => events.reduce((n, { data }) => (data.kind === "session-ended" && roles.get(data.effect) === role ? n + data.tokens : n), 0);
-  return { shape: sum("shape"), read: sum("read"), plan: sum("plan"), build: sum("build"), review: sum("review") };
+  return { shape: sum("shape"), read: sum("read"), plan: sum("plan"), build: sum("build"), review: sum("review"), answer: sum("answer") };
 };
 
 /** For each merged task, how often it was prepared. Another change can use the same task id again. */
