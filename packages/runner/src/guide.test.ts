@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { test } from "node:test";
-import type { Checks, Command, Effect, Event, Followed, GuideResult, StandIn } from "@maket/contracts";
+import type { Checks, Command, Description, Effect, Event, Followed, GuideResult, StandIn } from "@maket/contracts";
 import { WITHOUT_GUIDE } from "@maket/contracts";
 import { GUIDE, parseDescription } from "@maket/description";
 import { notesFiles } from "../../description/src/fixture.ts";
@@ -171,4 +171,14 @@ test("the prompt has the overview, what is temporary, and why each earlier attem
   assert.match(prompt, /## Why earlier attempts failed\n\n- Step 1, node a\.ts: no such file/);
   const first = guidePrompt({ description: parsed.value, standIns: [], notes: [] });
   assert.doesNotMatch(first, /Temporary solutions|earlier attempts/);
+  // The data of the product can stand outside the clean copy, for example in the home folder.
+  assert.match(first, /`expect` must also be right when the product already has data/);
+});
+
+test("the prompt names the guide of an earlier request, so that the agent corrects it", () => {
+  const parsed = parseDescription(notesFiles);
+  assert.ok(parsed.ok);
+  const promptWith = (description: Description): string => guidePrompt({ description, standIns: [], notes: [] });
+  assert.doesNotMatch(promptWith(parsed.value), /guide\.md/);
+  assert.match(promptWith({ ...parsed.value, guide: { ...operates, temporary: [], warning: false, checked: { at: "2026-12-31T10:00:00.000Z", passed: true } } }), /maket\/description\/guide\/guide\.md[^]*Keep what is still right/);
 });

@@ -20,8 +20,8 @@ export const createLocalChecks = (o: { env?: Record<string, string>; now?: () =>
   const running = new Set<Promise<unknown>>();
   let isStopped = false;
 
-  /** The commands of a guide that keep running. Each function ends one of them. */
-  const services = new Set<() => Promise<void>>();
+  /** The commands of a guide that run now. Each function ends one of them. */
+  const kept = new Set<() => Promise<void>>();
   const known = (): Record<string, string> => ({ ...Object.fromEntries(PASSED_ON.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))), ...o.env });
   const now = o.now ?? Date.now;
   const checkMayStart = (): void => {
@@ -55,14 +55,14 @@ export const createLocalChecks = (o: { env?: Record<string, string>; now?: () =>
     stopAll: async () => {
       isStopped = true;
       for (const group of groups) killGroup(group);
-      for (const end of services) void end();
+      for (const end of kept) void end();
       await Promise.allSettled([...running]);
     },
     run: async (input) => {
       const { exitCode, stopped, output } = await withReport(input);
       return { ok: exitCode === 0 && !stopped, output };
     },
-    follow: (input) => counted(followGuide(input, { env: known(), now, groups, services, checkMayStart })),
+    follow: (input) => counted(followGuide(input, { env: known(), now, kept, checkMayStart })),
     tests: async (input) => {
       const { exitCode, stopped, output, report } = await withReport(input);
       const tests = parseJUnit(report);

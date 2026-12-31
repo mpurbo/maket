@@ -29,6 +29,11 @@ const rows: [string, string, string[]][] = [
   ["a block of code is one entry, also with a list in it", "```\n- a\n\n- b\n```", ["- a - b"]],
   ["a block of code in an item", "- run:\n\n  ```sh\n  # not a heading\n  ```\n\n  and wait", ["run: and wait", "# not a heading"]],
   ["a block of code that nothing closes", "Text\n~~~\n# a\n```", ["Text", "# a ```"]],
+  ["a block of code on the line of an item ends where it is closed", "- ```\n  code\n  ```\n- second\n- third\n\n## H\n\nMore.", ["code", "second", "third", "More."]],
+  ["a block of code on the line of a numbered item", "1. ```sh\n   run it\n   ```\n\n   and wait\n2. second", ["and wait", "run it", "second"]],
+  ["a table with only a head", "| Must work offline |\n|---|\n\nMore.", ["Must work offline", "More."]],
+  ["a table whose rows are empty", "| Must work offline |\n|---|\n| |", ["Must work offline"]],
+  ["a list that was copied from a text program", "It must:\n•\tadd\n•\tlist\n   ◦ the oldest first\n▪ delete", ["It must:", "add", "list", "the oldest first", "delete"]],
   ["a list directly after a paragraph", "It must:\n- add\n- list", ["It must:", "add", "list"]],
   ["a number at the start of a line belongs to the sentence", "It was built in\n2024. Then it changed.", ["It was built in 2024. Then it changed."]],
   ["a hashtag and a strong word are text", "#export is **new**\n\n**Must** work", ["#export is **new**", "**Must** work"]],
@@ -47,7 +52,7 @@ test("[request.source/1] no word of a document is lost", () => {
     const lines = document.split(/\r?\n/);
     // The head of a table stands above a line of only marks, and a block of code can name its language.
     const heads = lines.filter((line, i) => line.includes("|") && /^[\s>|:-]+$/.test(lines[i + 1] ?? "") && lines[i + 1]!.includes("|"));
-    const languages = lines.filter((line) => /^[\s>]*(```|~~~)/.test(line));
+    const languages = lines.filter((line) => /^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?(```|~~~)/.test(line));
     const left = new Map<string, number>();
     for (const word of [...entries.map((e) => e.text), ...new Set(entries.flatMap((e) => e.under)), ...heads, ...languages].flatMap(wordsOf)) left.set(word, (left.get(word) ?? 0) + 1);
     const headings = new Set(entries.flatMap((e) => e.under).flatMap(wordsOf));
@@ -81,7 +86,7 @@ const refusal = (text: string): string | null => {
 };
 
 test("[request.source/2] each reason for which a document is refused", () => {
-  for (const empty of ["", " \n\n", "---\n", "| a |\n|---|\n"]) assert.equal(refusal(empty), "The document has no text.", JSON.stringify(empty));
+  for (const empty of ["", " \n\n", "---\n", "| |\n|---|\n"]) assert.equal(refusal(empty), "The document has no text.", JSON.stringify(empty));
   // A picture and a text in another encoding give these signs when they are read as UTF-8.
   for (const other of ["PNG\0", "caf\uFFFD"]) assert.equal(refusal(other), "Maket can read only text, such as Markdown.");
   const items = (n: number): string => Array.from({ length: n }, (_, i) => `- Entry ${i}`).join("\n");

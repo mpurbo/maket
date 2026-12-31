@@ -66,5 +66,8 @@ export const limitBody = ({ usedUsd }, text) => {
   return text.trim() !== "" && Number.isFinite(usd) && usd > usedUsd ? { usd } : null;
 };
 
+/** What stands under "Action required". A proposal keeps its buttons when an agent that answers a question can't start, because the owner can still decide. */
+export const actionsOf = ({ decision, retries, raise }) => ({ decides: decision !== null, repairs: retries.length > 0 || raise !== null });
+
 /** What the owner is asked now, as one text. A refusal is about this, so it is out of date when this changes. */
 export const situationOf = ({ request, decision, retries, raise }) => JSON.stringify([request?.id ?? null, decision?.proposal ?? null, decision?.asked?.at(-1)?.state ?? null, retries.map((r) => r.item), raise?.limitUsd ?? null]);

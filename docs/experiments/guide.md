@@ -115,3 +115,7 @@ An agent that writes a guide has no shell, so a session of its own recorded the 
 | Glob | `pattern` |
 
 When a result is long, Claude Code saves it in a file in the folder of its settings, and the agent reads that file. So a report can name a path outside the project.
+
+## Changed after the experiment
+
+The final review of milestone 3b added two things to the prompt of the guide, in `packages/runner/src/guide.ts`: data outside the folder stays there after each run, and where the guide of an earlier request is. The real agent has not tried this version yet.

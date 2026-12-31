@@ -40,8 +40,8 @@ export const afterAwake = (ms: number, now: () => number, end: () => void): (() 
   return () => clearInterval(timer);
 };
 
-/** Runs one command until it ends. `onText` gets everything that it prints, also what is too long to keep. */
-export const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, string>, now: () => number, groups: Set<number>, onText: (text: string) => void = () => {}): Promise<Ended> =>
+/** Runs one command until it ends. */
+export const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string, string>, now: () => number, groups: Set<number>): Promise<Ended> =>
   new Promise((resolve) => {
     let output = "";
     let stopped = false;
@@ -50,7 +50,6 @@ export const execute = ({ dir, command, timeLimitMs }: Input, env: Record<string
     if (child.pid !== undefined) groups.add(child.pid);
     const collect = (text: string): void => {
       output = (output + text).slice(-MAX_OUTPUT);
-      onText(text);
     };
     child.stdout.setEncoding("utf8").on("data", collect);
     child.stderr.setEncoding("utf8").on("data", collect);

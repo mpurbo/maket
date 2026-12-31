@@ -7,7 +7,7 @@ const MAX_CHARACTERS = 200_000;
 
 const HEADING = /^(#{1,6})(?:\s+(.*))?$/;
 /** The spaces before an item, and the item: its mark, its number and its text. */
-const ITEM = /^(?:[-*+]|(\d{1,9})[.)])(?:\s+(.*))?$/;
+const ITEM = /^(?:[-*+•◦▪‣]|(\d{1,9})[.)])(?:\s+(.*))?$/;
 const FENCE = /^(`{3,}|~{3,})([^`]*)$/;
 const DIVIDER = /^([-*_])(?:\s*\1){2,}$/;
 const TABLE_LINE = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
@@ -43,6 +43,15 @@ const piecesOf = (document: string): Found[] => {
     return entry;
   };
 
+  /** Adds the block of code that begins in the line `start`, and gives the line in which it ends. */
+  const addCode = (start: number, fence: string): number => {
+    const end = lines.findIndex((l, n) => n > start && l.text.length >= fence.length && l.text === fence[0]!.repeat(l.text.length));
+    const last = end < 0 ? lines.length : end;
+    add(...lines.slice(start + 1, last).map((l) => l.text));
+    open = null;
+    return last;
+  };
+
   for (let i = 0; i < lines.length; i += 1) {
     const { text, indent } = lines[i]!;
     if (text === "") {
@@ -52,11 +61,7 @@ const piecesOf = (document: string): Found[] => {
 
     const fence = FENCE.exec(text)?.[1];
     if (fence !== undefined) {
-      const end = lines.findIndex((l, n) => n > i && l.text.length >= fence.length && l.text === fence[0]!.repeat(l.text.length));
-      const last = end < 0 ? lines.length : end;
-      add(...lines.slice(i + 1, last).map((l) => l.text));
-      open = null;
-      i = last;
+      i = addCode(i, fence);
       continue;
     }
 
@@ -76,8 +81,11 @@ const piecesOf = (document: string): Found[] => {
     }
 
     if (text.includes("|") && isTableLine(lines[i + 1]?.text)) {
-      for (i += 2; i < lines.length && lines[i]!.text.includes("|"); i += 1) add(cellsOf(lines[i]!.text));
+      const rows: string[] = [];
+      for (i += 2; i < lines.length && lines[i]!.text.includes("|"); i += 1) rows.push(cellsOf(lines[i]!.text));
       i -= 1;
+      // Without a row, the head is all that the table says.
+      for (const row of rows.some(hasWords) ? rows : [cellsOf(text)]) add(row);
       open = null;
       continue;
     }
@@ -88,6 +96,12 @@ const piecesOf = (document: string): Found[] => {
     if (item !== null && (!isNumbered || open === null || item[1] === "1" || items.at(-1)?.isNumbered === true)) {
       open = add(item[2] ?? "");
       items = [...items.filter((other) => other.indent < indent), { indent, isNumbered, entry: open }];
+      // A block of code can begin on the line of the item.
+      const code = FENCE.exec(item[2] ?? "")?.[1];
+      if (code !== undefined) {
+        open.lines = [];
+        i = addCode(i, code);
+      }
       continue;
     }
 

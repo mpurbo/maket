@@ -12,7 +12,9 @@ The number in brackets is the task of the plan where the point came up. "1b", "2
 
 ## Questions for the owner
 
-There is no new question from milestone 3b. The decisions that its sessions made are in the last message of each session. Say in `docs/feedback/milestone-3b.md` when one of them is wrong.
+1. **Should the guide also say how to update and how to back up the product?** The design asked for both. The plan of milestone 3b left them out, and its last task corrected the design to match the code. Until you answer, the guide covers start, check, stop, configuration and known problems. (3b, 12, final review)
+
+The decisions that its sessions made are in the last message of each session. Say in `docs/feedback/milestone-3b.md` when one of them is wrong.
 
 ## Answers of the owner
 
@@ -89,6 +91,10 @@ These answers on milestone 1 still count for later milestones:
 - **Only text documents,** with at most 200 entries and 200,000 characters. PDF and Word files are refused. (3b, 4)
 - **Code finds an entry that is missing in the coverage, but not one in a wrong group.** An agent can also name a behaviour that says something else than the entry. Only the owner sees this. (3b, 5)
 - A title with a line of `-` below it counts as an entry and not as a heading, because it can also be a sentence before a divider. (3b, 4)
+- A list with marks such as `a)`, or with lines such as `REQ-1:` directly below each other, is one entry. So one number stands for many requirements. (3b, final review)
+- A line that begins with `#` in a block of code that is only indented counts as a heading. (3b, final review)
+- A text file that is not UTF-8, such as Windows-1252, is refused with a sentence that says "only text", and does not name the encoding. (3b, final review)
+- A document of thousands of lines with only code marks blocks Maket for some seconds. (3b, final review)
 - The headings above an entry are in the data, but no view shows them. An entry that is clear only below its heading is harder to judge. (3b, 5)
 - The document stays in the project in its first form. When a later request changes the description, nothing compares it with the document again. (3b, plan)
 
@@ -102,10 +108,11 @@ These answers on milestone 1 still count for later milestones:
 
 - **The check of a guide uses the real port of the product.** When the owner has started the product, in any account, the check fails, and an agent tries to repair a guide that is right. (3b, plan, 10)
 - **Maket does not run the steps for a person.** The guide says so at each of them. (3b, plan)
+- **The commands of a guide use the real home folder.** A product that keeps its data there gets test data from each check, and a guide that expects an empty product can fail. The agent that writes the guide is told this, but nothing prevents it. A home folder of their own for these commands needs a check of what git and the package managers read there. (3b, final review)
 - **What a person writes by hand in `guide.md`, below the header, is lost** at the next request that builds something. (3b, plan)
 - **The check depends on a text in the output.** A program that says nothing when it is ready needs another step that proves it. (3b, plan)
 - The programs of a guide are ended at once, without a chance to clean up. A program that leaves its process group, or that starts containers through another program, keeps running. (3b, 10)
-- The guide does not say how to update or back up the product, although the design wanted this. (3b, 12)
+- The guide does not say how to update or back up the product. See the question for the owner above. (3b, 12)
 - An agent that writes a proposal does not see the guide. (3b, 8)
 - The commands of the guide run on one computer, in one account, with what is installed there. A program that is missing on another computer is not noticed. (3b, 12)
 
@@ -163,6 +170,7 @@ These answers on milestone 1 still count for later milestones:
 ### The Build Dashboard and the command line
 
 - **Drawing in the browser has no automatic test.** The content, the positions in the diagram and the rules of the buttons are tested. The drawing was checked by hand in Chrome, in a light and a dark version. (1b, 9)
+- Text of an agent reaches the terminal with its control characters, for example in `status`. A hostile text could change what the terminal shows. (3b, final review)
 - A browser keeps at most six connections to one address, and each open tab of the Build Dashboard uses one. A seventh tab waits until another one is closed. (1b, 9)
 - While the description can't be read, for example after an edit by hand, every page says that it does not exist or was removed. The Build Dashboard shows the real problem. (3a, final review)
 - **A flow has one column beside the main one.** A flow with many side ways has long lines. (3a, 7)

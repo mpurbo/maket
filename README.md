@@ -198,7 +198,7 @@ node packages/cli/src/main.ts request ~/projects/my-product --source ~/requireme
 You can also give a file with a request before `--source`, for example to say which part of the document you want first.
 
 - **What Maket accepts:** a text file, such as Markdown, with at most 200 entries and 200,000 characters. It refuses PDF and Word files and says why.
-- **What an entry is:** a list item, a paragraph, a row of a table or a block of code. A heading counts only when no text follows below it.
+- **What an entry is:** a list item, a paragraph, a row of a table or a block of code. A heading counts only when no text follows below it. Lines without a list mark and without an empty line between them are one paragraph, and so one entry.
 - **Where it is kept:** the document and the list are in `maket/sources/<request>` in your project, and are committed.
 
 ### Tell Maket what it should ask
@@ -212,6 +212,7 @@ When all tasks are merged, an agent writes a guide: how to start the product, ch
 - **Where it is:** in `maket/description/guide/guide.md` in your project, and on the Build Dashboard under **Guide**. Each request that builds something updates it.
 - **Do not change this file by hand.** The next request replaces what you wrote.
 - **The commands of the guide have no sandbox.** They run with all rights of the account in which Maket runs, like the tests of the project. They also use the real ports of the product. So stop the product in every account before a request ends, or the check of the guide fails.
+- **The commands can change data of the product outside the project folder.** When the product keeps its data in the home folder, the check adds its test data there, each time a guide is checked. The agent is told not to delete or change other data, but nothing prevents it. So do not keep important data of the product in the account in which Maket runs.
 - **Before you follow it,** read "Choose where Maket runs". The guide of a real product begins with a warning, because agents wrote its programs.
 
 **What it costs:** two guides by the real agent cost 21 and 26 cents, for a very small product.

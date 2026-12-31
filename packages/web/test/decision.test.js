@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changesBody, feedbackBody, firstButton, limitBody, questionBody, situationOf } from "../public/decision.js";
+import { actionsOf, changesBody, feedbackBody, firstButton, limitBody, questionBody, situationOf } from "../public/decision.js";
 
 // The button is not active yet, but the person must know what it will do.
 const FIRST = "Answer the question above first. With the recommended answer, this button sends it and starts the plan and the build. With another answer, the agent writes a new proposal.";
@@ -76,6 +76,17 @@ test("a refusal belongs to one situation: another request, proposal or need for 
   }
   const [one, two] = [["missing:a"], ["missing:a", "missing:b"]].map((items) => situationOf(dashboard({ retries: items.map((item) => ({ item })) })));
   assert.notEqual(one, two);
+});
+
+test("a proposal keeps its buttons while an agent that answers a question waits for the owner", () => {
+  const waits = decision([storage]);
+  const raise = { usedUsd: 0.96, limitUsd: 1, proposedUsd: 2 };
+  const retry = { item: "harness" };
+  assert.deepEqual(actionsOf({ decision: waits, retries: [], raise }), { decides: true, repairs: true });
+  assert.deepEqual(actionsOf({ decision: waits, retries: [retry], raise: null }), { decides: true, repairs: true });
+  assert.deepEqual(actionsOf({ decision: waits, retries: [], raise: null }), { decides: true, repairs: false });
+  assert.deepEqual(actionsOf({ decision: null, retries: [retry], raise: null }), { decides: false, repairs: true });
+  assert.deepEqual(actionsOf({ decision: null, retries: [], raise: null }), { decides: false, repairs: false });
 });
 
 test("a new limit is a number above what was used", () => {

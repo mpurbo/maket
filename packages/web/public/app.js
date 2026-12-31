@@ -1,7 +1,7 @@
 // The Build Dashboard. It draws what the local API gives: the dashboard, or one page of the description.
 import { agentsNodes, writeTimes } from "./agents.js";
 import { coverageGroupNodes, coverageNodes } from "./coverage.js";
-import { changesBody, feedbackBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
+import { actionsOf, changesBody, feedbackBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
 import { markNode, structure as structureNode } from "./diagrams.js";
 import { guideNodes } from "./guide.js";
 import { blocks, button, command, h, heading, link, onDemand, output } from "./nodes.js";
@@ -116,7 +116,11 @@ const requestNodes = ({ request, wait, isWaiting, command: line }) => {
 
 let isSending = false;
 /** Brings the buttons of the drawn decision up to date. */
-let updateButtons = () => {};
+const updates = { decision: () => {}, repair: () => {} };
+const updateButtons = () => {
+  updates.decision();
+  updates.repair();
+};
 
 /** One of the two extra answers. It changes nothing in the request, and can be taken back. */
 const sayNode = (request, subject) => {
@@ -185,7 +189,7 @@ const actNode = (decision, draft, question, keys, changed) => {
     onCancel: () => { question.isAsking = false; changed(); ask.focus(); },
   });
 
-  updateButtons = () => {
+  updates.decision = () => {
     const now = firstButton(decision, draft.answers);
     first.textContent = now.label;
     first.disabled = !now.isActive || isSending;
@@ -283,7 +287,7 @@ const retryNodes = ({ retries, raise, request, deleteRunData }) => {
     button("Try again", () => void send("/api/retry", { item }), { "id": `retry:${item}`, "class": "button main", "aria-describedby": `retry-effect:${item}` }));
   const others = retries.map(({ item, other }) => (other === null ? null
     : button(other.label, () => void send("/api/retry", { item, answer: other.answer }), { "id": `other:${item}`, "aria-describedby": `other-effect:${item}` })));
-  updateButtons = () => {
+  updates.repair = () => {
     for (const b of [...buttons, ...others]) if (b !== null) b.disabled = isSending;
     limit?.update();
   };
@@ -373,17 +377,17 @@ const render = (d) => {
   show("sign-in", signInText(d.signIn));
 
   const { decision, retries, raise, request, structure, commands } = d;
-  const isStuck = retries.length > 0 || raise !== null;
+  const { decides, repairs } = actionsOf(d);
   const approves = decision !== null && decision.approval !== null;
   const about = request === null ? null : { id: request.id, title: request.title };
   // The text depends on the time of now, so it is part of what is compared.
   const wait = request === null || request.wait === null ? null : waitText(request.wait);
-  draw("request", { request, wait, isWaiting: decision !== null || isStuck, command: commands.request }, requestNodes);
+  draw("request", { request, wait, isWaiting: decides || repairs, command: commands.request }, requestNodes);
   agents = d.agents;
   current = request?.tasks?.current ?? [];
   drawAgents();
-  if (isStuck) draw("action", { retries, raise, request: about, deleteRunData: commands.deleteRunData }, retryNodes);
-  else draw("action", decision === null ? null : { decision, structure: approves ? structure : null, request: about }, decisionNodes);
+  draw("action", decides ? { decision, structure: approves ? structure : null, request: about } : null, decisionNodes);
+  draw("repair", repairs ? { retries, raise, request: about, deleteRunData: commands.deleteRunData } : null, retryNodes);
   draw("failed", d.failed.length === 0 ? null : { failed: d.failed, deleteRunData: commands.deleteRunData }, failedNodes);
   draw("alone", d.decidedAlone.length === 0 ? null : { decidedAlone: d.decidedAlone, request: request.id }, aloneNodes);
   // An approval shows the diagram itself.

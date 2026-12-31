@@ -80,9 +80,9 @@ test("a service that never says that it is ready is late, and is ended", async (
 });
 
 test("a command that does not end is late", async () => {
-  const late = await follow([step("echo begins; sleep 60", "begins")], 300);
+  const late = await follow([step("echo begins; sleep 60", "begins")], 1500);
   assert.ok(!late.ok);
-  assert.deepEqual([late.why, late.index], ["late", 0]);
+  assert.deepEqual([late.why, late.index, late.output], ["late", 0, "begins\nThe command was stopped after 1.5 seconds.\n"]);
 });
 
 test("when a later step fails, the output also has what the service printed since", async () => {
@@ -115,6 +115,18 @@ void createLocalChecks().follow({ dir: ${JSON.stringify(dir)}, steps: [{ run: "n
   const child = spawn(process.execPath, [caller], { stdio: "ignore" });
   while (!existsSync(join(dir, "begun.txt"))) await pause(20);
   assert.equal(await isOpen(port), true);
+  child.kill("SIGKILL");
+  assert.equal(await isClosedWithin(port, 5000), true);
+});
+
+test("[guide/4] when the process that called follow is killed, a command that would end by itself ends too", async () => {
+  const port = await freePort();
+  const caller = join(dir, "caller-of-a-test.ts");
+  writeFileSync(caller, `import { createLocalChecks } from ${JSON.stringify(join(import.meta.dirname, "index.ts"))};
+void createLocalChecks().follow({ dir: ${JSON.stringify(dir)}, steps: [{ run: "node service.mjs ${port}", expect: "listens", stays: false }], timeLimitMs: 60000 });
+`);
+  const child = spawn(process.execPath, [caller], { stdio: "ignore" });
+  while (!(await isOpen(port))) await pause(20);
   child.kill("SIGKILL");
   assert.equal(await isClosedWithin(port, 5000), true);
 });
