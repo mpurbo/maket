@@ -116,7 +116,7 @@ maket/
 - A contract marked `deployed`, such as an API used by apps that are already on people's phones, can't be broken. The old version stays until nobody uses it.
 - A contract with an outside system is marked `external` and can't be changed.
 
-**The source document.** When its proposal is approved, the description replaces the document it came from. The source is kept unchanged in `maket/sources/<request>/`, together with its coverage list. **[owner]** Tasks never read it. To make sure nothing is lost, the proposal also contains a coverage list: every requirement in the source is mapped to a behaviour or a rule, deferred, or dropped with a reason. A script checks that no requirement is missing from the list, and the owner sees what was deferred or dropped. Large content, such as session scripts, stays in its own files, and a page links to it. **[call]**
+**The source document.** When its proposal is approved, the description replaces the document it came from. The source is kept unchanged in `maket/sources/<request>/`, together with its coverage list. **[owner]** Tasks never read it. To make sure nothing is lost, the proposal also contains a coverage list: code numbers each paragraph, list item and table row of the source, and each number is mapped to a behaviour or a rule, deferred, dropped, or marked as not a requirement, such as background. The last three need a reason. **[owner]** A script checks that no number is missing from the list, and the owner sees these three groups before the approval. So a proposal for a source document always waits for an approval. **[call]** Large content, such as session scripts, stays in its own files, and a page links to it. **[call]**
 
 **Status is never written in the description.** It is computed from tests and the log.
 
@@ -161,7 +161,7 @@ A script checks that every diagram can be drawn and that each name in it exists.
 
 `guide/` tells a person how to operate what was built: set up, configure, start, stop, check that it works, update, back up, and solve known problems. It follows the same writing rules.
 
-**The guide is tested.** When all tasks of a request are merged, the engine runs the guide's commands on a clean copy of the project. A command that fails is a failed check. Steps that need a person, such as entering a store password, are marked and queued. A script adds the list of temporary solutions that are still in use. **[call]**
+**The guide is tested.** When all tasks of a request are merged, the engine runs the guide's commands on a clean copy of the project. A command that fails, or that prints something else than the guide says, is a failed check, and an agent writes the guide again. After three attempts the owner chooses: try again, or complete the request without a checked guide. The guide then says at its top that it was not checked, and which step failed. **[owner]** Steps that need a person, such as entering a store password, are marked and queued, and Maket does not run them. Until milestone 4 they are only marked. A script adds the list of temporary solutions that are still in use. **[call]**
 
 **Where a person follows it. [owner]** The guide of the example is safe in the owner's own account. The guide of a real product starts with a fixed warning that its programs were written by agents, and the owner chooses the account.
 
@@ -203,6 +203,7 @@ flowchart LR
 **The owner's decision.** Before a run starts, it waits for the owner when the proposal asks a question, adds or removes a top-level part, changes what a contract between them says, or changes a structural decision. The owner sees the structure and every page that the proposal changes: its diagram, if it has one, and what is new, changed or removed. **[owner]** The rest of a page is one click away. A proposal with none of these starts at once. Section 7 covers structural changes during a run.
 
 - The owner sends one decision: all answers, together with the approval or with a text that requests changes. **[owner]**
+- While a proposal waits, the owner can ask questions about it, one after the other. An agent answers, and the proposal stays the same. **[owner]** The owner can decide without waiting for the answer. The next proposal is written with the questions and answers in view.
 - Requested changes, or another answer than the recommended one, lead to a new proposal. The agent receives the answers, the texts and the latest proposal.
 - After the owner sent a proposal back, or gave another answer while an approval waited, the next proposal always waits for approval. **[call]**
 
@@ -307,7 +308,7 @@ Code detects the first three. For the last one, an agent that did not make the c
 
 **Failed tasks.** A task that failed three times is not tried again. It has a list of its own, with the reason and the tasks that wait for it. Until milestone 4 the only way out is to delete the run data. **[call]**
 
-**Improving these rules.** Every action required has two extra answers: "you didn't need to tell me" and "you should have told me". They are recorded, and the owner changes the rules from that evidence. Maket never relaxes them by itself.
+**Improving these rules.** There are two extra answers: "you didn't need to tell me" and "you should have told me". The first stands below each action required. The second stands below each decision that an agent made itself, so each decision says where it comes from: the request, an answer of the owner, or the agent. An answer is recorded and can be taken back. It changes nothing in the open request. **[owner]** The run health lists the answers, and the owner changes the rules from that evidence. Maket never relaxes them by itself.
 
 ## 8. Architecture of Maket
 
@@ -427,6 +428,8 @@ A new use of an agent needs a reason why code can't do it. The view of run healt
 | The harness can't be started, or nobody is signed in | Maket waits, and notifies the owner once. **[owner]** It continues by itself when the harness is ready. A crash that solves itself causes no notification |
 | The harness itself, three times in a row, also when the settings name a model that does not exist | It is paused. The owner is told, and presses "Try again" |
 | A review, for example because its agent crashed | The review is repeated. The task keeps its attempts. **[owner]** After three failed reviews the owner is asked |
+| The guide, three times | The owner chooses: try again, or complete the request without a checked guide **[owner]** |
+| The agent that answers a question of the owner, three times | The Build Dashboard says that there is no answer. The proposal still waits, and the owner can ask again |
 | The engine | After a restart it rebuilds its state from the log and checks which agents are still running |
 | A client | Nothing. The engine is a separate process |
 
