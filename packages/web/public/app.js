@@ -3,6 +3,7 @@ import { agentsNodes, writeTimes } from "./agents.js";
 import { coverageGroupNodes, coverageNodes } from "./coverage.js";
 import { changesBody, feedbackBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
 import { markNode, structure as structureNode } from "./diagrams.js";
+import { guideNodes } from "./guide.js";
 import { blocks, button, command, h, heading, link, onDemand, output } from "./nodes.js";
 import { contractNodes, featureRows, healthNodes, nothingNodes, pageNodes, proposalNodes, temporaryCards } from "./pages.js";
 import { draftKeys, readDraft, readField, routeOf, sentKeys, writeText } from "./route.js";
@@ -347,6 +348,7 @@ const render = (d) => {
   show("purpose", d.purpose === "" ? null : d.purpose);
   // Without a description there is no overview.
   byId("overview-link").hidden = d.problems.length > 0 || (d.structure.boxes.length === 0 && d.features.length === 0);
+  byId("guide-link").hidden = d.guide === null;
   draw("problems", d.problems.length === 0 ? null : d.problems, (problems) => h("div", { class: "card failed" }, h("h2", {}, "The description has problems"), output(problems)));
   show("simulated", d.simulated);
   show("start-notice", d.notice);
@@ -397,7 +399,7 @@ const drawPage = (title, data, make) => {
 };
 
 /** What stands in a view that has nothing to show. */
-const NOTHING = { conversation: "There is no request yet, so there is no conversation.", coverage: "The last request has no source document, so there is no list of its entries." };
+const NOTHING = { conversation: "There is no request yet, so there is no conversation.", coverage: "The last request has no source document, so there is no list of its entries.", guide: "This project has no guide yet. An agent writes it when a request is built." };
 
 const addressOfData = () => (route.view === "page" ? `/api/page/${encodeURIComponent(route.id)}` : `/api/${route.view}`);
 
@@ -408,6 +410,7 @@ const renderView = (data) => {
   else if (data === null) drawPage("Nothing here", {}, () => nothingNodes(NOTHING[route.view]));
   else if (route.view === "conversation") drawPage(`Conversation: ${data.request.title}`, data, conversationNodes);
   else if (route.view === "coverage") drawPage(`Coverage: ${data.title}`, data, coverageNodes);
+  else if (route.view === "guide") drawPage(`Guide: ${data.title}`, data, guideNodes);
   else drawPage(data.title, data, pageNodes);
 
   if (!isNewView) return;
@@ -423,7 +426,7 @@ const load = async () => {
   }
   const asked = route;
   const response = await fetch(addressOfData()).catch(() => null);
-  const isNothing = ["page", "conversation", "coverage"].includes(asked.view) && response?.status === 404;
+  const isNothing = ["page", "conversation", "coverage", "guide"].includes(asked.view) && response?.status === 404;
   const data = response?.ok ? await response.json().catch(() => null) : null;
   // The person has opened another view during the load. That one is loaded next.
   if (asked !== route) return;

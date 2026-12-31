@@ -1,4 +1,4 @@
-import type { Behaviour, ContractPage, Covered, Description, Event, EventData, FeaturePage, Item, OwnerDecision, OwnerQuestion, PartPage, ProposedDecision, Snapshot, Source, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Behaviour, ContractPage, Covered, Description, Event, EventData, FeaturePage, GuidePage, Item, OwnerDecision, OwnerQuestion, PartPage, ProposedDecision, Snapshot, Source, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 import type { DashboardInput } from "./dashboard.ts";
 
@@ -109,6 +109,24 @@ export const coverage: Covered[] = [
   { entry: 9, status: "dropped", why: "The request asks for a tool in the terminal." },
   { entry: 10, status: "not-a-requirement", why: "This is background. It asks for nothing." },
 ];
+
+/** The guide of the example, as in the mock-ups of milestone 3b. */
+export const guide: GuidePage = {
+  title: "Operate Notes", intro: "How to start the notes service, use it and stop it. You need Node 22.18 or later.",
+  start: [{ text: "Start the notes service.", run: "node service/src/main.ts", expect: "The notes service listens on http://127.0.0.1:4318", stays: true }],
+  test: [
+    { text: "Save a note. The tool prints its id.", run: 'node cli/src/main.ts add "Buy milk"', expect: "1" },
+    { text: "List all notes.", run: "node cli/src/main.ts list", expect: "1 Buy milk" },
+  ],
+  stop: [{ text: "Press Ctrl+C in the terminal window of step 1.", person: true }],
+  configure: [
+    { variable: "NOTES_PORT", meaning: "The port on which the service listens.", without: "4318" },
+    { variable: "NOTES_URL", meaning: "The address at which the command line tool finds the service.", without: "http://127.0.0.1:4318" },
+  ],
+  problems: [{ see: "The notes service can't be reached at http://127.0.0.1:4318.", do: "Start the service, as in step 1." }],
+  checked: { at: "2026-12-31T10:57:00.000Z", passed: true }, warning: false,
+  temporary: [{ title: "Notes are stored in memory", effect: "Notes are lost when the service stops. There is nothing to back up.", todo: "Send a request to store the notes in a file." }],
+};
 
 /** The steps of two features of Maket, as in the mock-ups of milestone 3. */
 export const getProposal: Extract<Steps, { diagram: "sequence" }> = {

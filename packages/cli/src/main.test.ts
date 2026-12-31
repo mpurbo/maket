@@ -53,6 +53,16 @@ test("`check` prints form problems as notes, and ends with exit code 0", async (
   assert.match(out, /No problems/);
 });
 
+test("`check` prints a note for a guide that it can't read, and for other files beside it, and ends with exit code 0", async () => {
+  const project = finishedProject();
+  write(project, "maket/description/guide/guide.md", "# My own guide\n");
+  write(project, "maket/description/guide/more.md", "More\n");
+  const { code, out } = await maket(root, "check", project);
+  assert.equal(code, 0, out);
+  assert.match(out, /^Note: guide\/guide\.md: The Build Dashboard does not show this guide/m);
+  assert.match(out, /^Note: guide\/more\.md: Maket does not know this file/m);
+});
+
 test("`check` says so when the project has no description, or does not exist", async () => {
   const empty = await maket(root, "check", folder("empty"));
   assert.equal(empty.code, 1);

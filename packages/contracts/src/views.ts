@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GuidePageSchema, GuideResultSchema } from "./description.ts";
 import { OwnerQuestionSchema, SaysSchema } from "./events.ts";
 import type { Effect } from "./events.ts";
 import { RoleSchema } from "./sessions.ts";
@@ -190,6 +191,21 @@ export type AgentRow = z.infer<typeof AgentRowSchema>;
 export const AgentsViewSchema = z.strictObject({ rows: z.array(AgentRowSchema), limitMinutes: z.number() });
 export type AgentsView = z.infer<typeof AgentsViewSchema>;
 
+const GuideStateSchema = z.enum(["Checked", "Not checked"]);
+
+/** How to operate the product. `note` says what Maket has checked, and `folder` is the command that leads to the project. The steps are numbered through all chapters. */
+export const GuideViewSchema = z.strictObject({
+  kind: z.literal("Guide"), title: z.string(), project: z.string(), intro: z.string(), warning: z.string().nullable(), state: GuideStateSchema, note: z.string(), folder: z.string(), file: z.string(),
+  chapters: z.array(z.strictObject({
+    title: z.string(),
+    steps: z.array(z.strictObject({
+      number: z.int(), text: z.string(), run: z.string().nullable(), expect: z.string().nullable(), stays: z.boolean(), look: z.enum(["Checked", "Only a person can do this", "Not checked"]),
+    })),
+  })),
+  configure: GuideResultSchema.shape.configure, problems: GuideResultSchema.shape.problems, temporary: GuidePageSchema.shape.temporary,
+});
+export type GuideView = z.infer<typeof GuideViewSchema>;
+
 /** Everything that the Build Dashboard shows, and that `status` prints. */
 export const DashboardSchema = z.strictObject({
   title: z.string(),
@@ -286,6 +302,8 @@ export const DashboardSchema = z.strictObject({
   problems: z.array(z.string()),
   /** The parts whose imports the last merge could not check. */
   notChecked: z.array(z.string()),
+  /** The guide for operating the product, or null when there is none. */
+  guide: z.strictObject({ title: z.string(), state: GuideStateSchema, file: z.string() }).nullable(),
   /** Complete commands that a shell can run. */
   commands: z.strictObject({ request: z.string(), deleteRunData: z.string() }),
 });
@@ -373,5 +391,5 @@ export type ConversationView = z.infer<typeof ConversationViewSchema>;
 export const CoverageViewSchema = z.strictObject({ kind: z.literal("Coverage"), project: z.string(), title: z.string(), folder: z.string(), rows: z.array(CoverageRowSchema) });
 export type CoverageView = z.infer<typeof CoverageViewSchema>;
 
-/** What the contract local-api describes: the answers for the Build Dashboard, for one page, about the health of the run, for the conversation, for the coverage and about the agents. */
-export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema, ConversationViewSchema, CoverageViewSchema, AgentsViewSchema]);
+/** What the contract local-api describes: the answers for the Build Dashboard, for one page, about the health of the run, for the conversation, for the coverage, about the agents and for the guide. */
+export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema, ConversationViewSchema, CoverageViewSchema, AgentsViewSchema, GuideViewSchema]);

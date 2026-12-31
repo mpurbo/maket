@@ -1,0 +1,85 @@
+{
+  "kind": "Guide",
+  "title": "Operate Notes",
+  "project": "Notes",
+  "intro": "How to start the notes service, use it and stop it. You need Node 22.18 or later.",
+  "warning": null,
+  "state": "Checked",
+  "note": "Maket ran steps 1 to 3 on a clean copy of the project on 31 December 2026 at 17:57, and saw what the guide says. Step 4 needs a person.",
+  "folder": "cd '/tmp/my notes'",
+  "file": "maket/description/guide/guide.md",
+  "chapters": [
+    {
+      "title": "Start",
+      "steps": [
+        {
+          "number": 1,
+          "text": "Start the notes service.",
+          "run": "node service/src/main.ts",
+          "expect": "The notes service listens on http://127.0.0.1:4318",
+          "stays": true,
+          "look": "Checked"
+        }
+      ]
+    },
+    {
+      "title": "Check that it works",
+      "steps": [
+        {
+          "number": 2,
+          "text": "Save a note. The tool prints its id.",
+          "run": "node cli/src/main.ts add \"Buy milk\"",
+          "expect": "1",
+          "stays": false,
+          "look": "Checked"
+        },
+        {
+          "number": 3,
+          "text": "List all notes.",
+          "run": "node cli/src/main.ts list",
+          "expect": "1 Buy milk",
+          "stays": false,
+          "look": "Checked"
+        }
+      ]
+    },
+    {
+      "title": "Stop",
+      "steps": [
+        {
+          "number": 4,
+          "text": "Press Ctrl+C in the terminal window of step 1.",
+          "run": null,
+          "expect": null,
+          "stays": false,
+          "look": "Only a person can do this"
+        }
+      ]
+    }
+  ],
+  "configure": [
+    {
+      "variable": "NOTES_PORT",
+      "meaning": "The port on which the service listens.",
+      "without": "4318"
+    },
+    {
+      "variable": "NOTES_URL",
+      "meaning": "The address at which the command line tool finds the service.",
+      "without": "http://127.0.0.1:4318"
+    }
+  ],
+  "problems": [
+    {
+      "see": "The notes service can't be reached at http://127.0.0.1:4318.",
+      "do": "Start the service, as in step 1."
+    }
+  ],
+  "temporary": [
+    {
+      "title": "Notes are stored in memory",
+      "effect": "Notes are lost when the service stops. There is nothing to back up.",
+      "todo": "Send a request to store the notes in a file."
+    }
+  ]
+}

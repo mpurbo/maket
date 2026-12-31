@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { EventSchema } from "@maket/contracts";
+import { GUIDE, guideText } from "@maket/description";
 import type { BuildResult, Command, Event, Files, Harness, PlanResult, Problem, Role, SessionEvent, SessionRequest, ShapeResult, Task, TestRun } from "@maket/contracts";
 import { notesFiles } from "../../description/src/fixture.ts";
 import { createRunner } from "./index.ts";
@@ -22,6 +23,15 @@ export const tasks: Task[] = [
 ];
 
 export const shaped: ShapeResult = { files: Object.entries(notesFiles).map(([path, text]) => ({ path, text })), questions: [] };
+/** The description of the example, with a guide that Maket has checked. */
+export const withGuide: Files = {
+  ...notesFiles,
+  [GUIDE]: guideText({
+    title: "Operate Notes", intro: "How to start the notes service.", warning: false, checked: { at: "2026-12-31T10:57:00.000Z", passed: true },
+    start: [{ text: "Start the notes service.", run: "node service/src/main.ts", expect: "listens", stays: true }], test: [{ text: "List all notes.", run: "node cli/src/main.ts list" }],
+    stop: [{ text: "Press Ctrl+C.", person: true }], configure: [], problems: [], temporary: [],
+  }),
+};
 export const planned: PlanResult = { tasks };
 export const built: BuildResult = { summary: "Done", decisions: [], standIns: [] };
 const results: Record<Role, unknown> = { shape: shaped, read: { answers: [], unclear: [] }, plan: planned, build: built, review: { approved: true, findings: [] }, answer: { answer: "The request asks for it." } };

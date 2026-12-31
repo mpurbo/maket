@@ -1,6 +1,7 @@
 import type { Covered, Description, Files, ShapeResult, Source, SourceEntry, StandIn, Task } from "@maket/contracts";
 import { rulesFor } from "@maket/description";
 import { buildContext, MAX_STEPS } from "@maket/planning";
+import { withoutGuide } from "./pages.ts";
 import { pagesSection } from "./templates.ts";
 
 export const paragraphs = (...parts: string[]): string => `${parts.filter((p) => p !== "").join("\n\n")}\n`;
@@ -58,7 +59,8 @@ export const shapePrompt = (i: { request: string; files: Files; notes: string[];
   `## Request\n\n${i.request}`,
   sourceSection(i.source),
   notesSection("Answers of the owner, what was not clear, and problems of the last attempt", i.notes, "When another agent could not answer or understand something, make that page clear, and keep the rest of the latest proposal. Requested changes add to the request. They replace a part of it only when their text says so."),
-  descriptionSection(i.files, "There is no description yet. Write all pages."),
+  // The agent of a proposal can't change the guide.
+  descriptionSection(withoutGuide(i.files), "There is no description yet. Write all pages."),
   latestSection(i.latest),
   `## What to return
 

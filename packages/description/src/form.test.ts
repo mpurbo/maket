@@ -97,3 +97,10 @@ test("list items, table cells and headings are sentences of their own", () => {
   const body = `# One heading\n\n- ${LONG}\n- Another item\n\n| Step | What |\n|---|---|\n| 1 | ${LONG} |`;
   assert.deepEqual(formOf(add(body)).problems, at(ADD, `This sentence is twice on the page: "${LONG}"`));
 });
+
+test("a guide that can't be read is named with its reason, and other files beside it are not known", () => {
+  assert.deepEqual(formOf({ "guide/guide.md": "# My own guide\n", "guide/more.md": "More {{words}}\n" }).problems, [
+    ...at("guide/guide.md", "The Build Dashboard does not show this guide, and Maket replaces it after the next build. The page does not start with a YAML header between two lines of ---"),
+    ...at("guide/more.md", "Maket does not know this file, so nobody would see it"),
+  ]);
+});

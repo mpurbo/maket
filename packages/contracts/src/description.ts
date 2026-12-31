@@ -102,6 +102,40 @@ export const WordsSchema = z.strictObject({
 });
 export type Words = z.infer<typeof WordsSchema>;
 
+/** `run` is a command in the folder of the project. `expect` is a text in its output. `stays`: it keeps running, and `expect` says that it is ready. `person`: Maket does not run it. */
+export const GuideStepSchema = z.strictObject({
+  text: z.string(), run: z.string().exactOptional(), expect: z.string().exactOptional(), stays: z.literal(true).exactOptional(), person: z.literal(true).exactOptional(),
+});
+export type GuideStep = z.infer<typeof GuideStepSchema>;
+
+/** How to operate the product, as an agent writes it. The steps of the three chapters are carried out in this order. */
+export const GuideResultSchema = z.strictObject({
+  title: z.string(), intro: z.string(), start: z.array(GuideStepSchema), test: z.array(GuideStepSchema), stop: z.array(GuideStepSchema),
+  /** `without` says what counts when the variable is not set. */
+  configure: z.array(z.strictObject({ variable: z.string(), meaning: z.string(), without: z.string() })),
+  problems: z.array(z.strictObject({ see: z.string(), do: z.string() })),
+});
+export type GuideResult = z.infer<typeof GuideResultSchema>;
+
+/** What Maket saw when it ran the steps. `step` counts through all chapters, from 1. It is null when no agent could write a guide. */
+export const GuideCheckSchema = z.discriminatedUnion("passed", [
+  z.strictObject({ at: z.iso.datetime(), passed: z.literal(true) }),
+  z.strictObject({ at: z.iso.datetime(), passed: z.literal(false), step: z.int().nullable(), saw: z.string() }),
+]);
+export type GuideCheck = z.infer<typeof GuideCheckSchema>;
+
+/** The guide with what Maket adds to it. `warning` says that agents wrote the programs. */
+export const GuidePageSchema = GuideResultSchema.extend({
+  checked: GuideCheckSchema.nullable(), temporary: z.array(z.strictObject({ title: z.string(), effect: z.string().nullable(), todo: z.string() })), warning: z.boolean(),
+});
+export type GuidePage = z.infer<typeof GuidePageSchema>;
+
+/** What stands above a guide with a warning, in its file and on the Build Dashboard. */
+export const GUIDE_WARNING = "Agents wrote the programs of this product. In your own account, they can read, change and send your files. Decide in which account you follow this guide. README.md says what each account risks.";
+
+/** The chapters with steps, in the order in which they are carried out. */
+export const GUIDE_CHAPTERS = [{ key: "start", title: "Start" }, { key: "test", title: "Check that it works" }, { key: "stop", title: "Stop" }] as const;
+
 export const DescriptionSchema = z.strictObject({
   system: SystemPageSchema,
   features: z.array(FeaturePageSchema),
@@ -110,6 +144,8 @@ export const DescriptionSchema = z.strictObject({
   decisions: z.array(DecisionPageSchema),
   /** Both lists are empty when words.yaml is missing. */
   words: WordsSchema,
+  /** Left out when there is none, and when it can't be read. */
+  guide: GuidePageSchema.exactOptional(),
 });
 export type Description = z.infer<typeof DescriptionSchema>;
 

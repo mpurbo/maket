@@ -270,6 +270,7 @@
   ],
   "problems": [],
   "notChecked": [],
+  "guide": null,
   "commands": {
     "request": "node /opt/maket/packages/cli/src/main.ts request /tmp/notes request.md",
     "deleteRunData": "node /opt/maket/packages/cli/src/main.ts delete-run-data /tmp/notes"

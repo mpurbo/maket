@@ -305,10 +305,15 @@ const temporaryLines = ({ temporary }: Dashboard): string[] => [
   ]),
 ];
 
+const guideLines = ({ title, state, file }: NonNullable<Dashboard["guide"]>, address: Address): string[] => [
+  `Guide: ${title} (${state.toLowerCase()})`, `  To read it, open ${file} in your project, or this address:`, `    ${address("#/guide")}`,
+];
+
 /** What the Build Dashboard shows, in the same order, as text for a terminal. A section without content is left out. */
 export const dashboardText = (d: Dashboard, command: Command, address: Address, now = new Date()): string => {
   const sections: string[][] = [
     [d.purpose === "" ? d.title : `${d.title}: ${d.purpose}`, ...(d.simulated === null ? [] : [d.simulated]), ...(d.notice === null ? [] : [d.notice]), ...[signInText(d.signIn)].filter((t) => t !== null)],
+    d.guide === null ? [] : guideLines(d.guide, address),
     d.problems.length === 0 ? [] : ["The description has problems:", ...d.problems.map((p) => indent(p))],
     requestLines(d, address, now.getTime()),
     d.decision === null ? [] : decisionLines(d, d.decision, command, address),

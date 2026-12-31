@@ -9,6 +9,10 @@ export const withProposal = (files: Files, proposal: ShapeResult): Files => {
   return Object.fromEntries(Object.entries({ ...files, ...given }).filter(([, text]) => text !== ""));
 };
 
+/** The folder of the guide, which Maket writes itself. */
+const GUIDE_FOLDER = "guide/";
+export const withoutGuide = (files: Files): Files => Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith(GUIDE_FOLDER)));
+
 const isOutside = (path: string): boolean => path === "" || posix.isAbsolute(path) || posix.normalize(path) !== path || path.startsWith("..");
 
 export const isEmpty = (text: string | undefined): boolean => text === undefined || text.trim() === "";
@@ -36,10 +40,11 @@ const formProblems = (main: Files, next: Files, d: Description): Problem[] => {
 /** Reads and checks what a proposal leads to. */
 export const checkProposal = (files: Files, proposal: ShapeResult): Result<Description> => {
   const outside = proposal.files.filter((f) => isOutside(f.path)).map((f) => ({ where: f.path, what: "The page is not inside the description" }));
-  const next = withProposal(files, { ...proposal, files: proposal.files.filter((f) => !isOutside(f.path)) });
+  const guide = proposal.files.filter((f) => f.path.startsWith(GUIDE_FOLDER)).map((f) => ({ where: f.path, what: "Maket writes the guide after the build. Leave this file out" }));
+  const next = withProposal(files, { ...proposal, files: proposal.files.filter((f) => !isOutside(f.path) && !f.path.startsWith(GUIDE_FOLDER)) });
   const parsed = parseDescription(next);
   const problems = [
-    ...outside, ...checkQuestions(proposal.questions),
+    ...outside, ...guide, ...checkQuestions(proposal.questions),
     ...(parsed.ok ? [...checkDescription(parsed.value), ...formProblems(files, next, parsed.value)] : parsed.problems),
   ];
   return parsed.ok && problems.length === 0 ? parsed : { ok: false, problems };

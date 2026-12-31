@@ -367,11 +367,27 @@ summary .mark { font-size: .9rem; }
 .included { margin-top: .9rem; }
 .included .scroll { margin-top: .5rem; }
 
+/* Guide */
+.problem + .quiet { margin-top: .9rem; }
+.grid td:first-child code.in { white-space: nowrap; }
+.guide-steps { margin: 0; padding: 0; list-style: none; }
+.guide-steps > li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 .6rem; padding: 1rem 0; }
+.guide-steps > li:first-child { padding-top: 0; }
+.guide-steps > li:last-child { padding-bottom: 0; }
+.guide-steps > li + li { border-top: 1px solid var(--line); }
+.guide-steps .n { color: var(--quiet); font-weight: 650; text-align: right; }
+.guide-steps .do { display: flex; flex-wrap: wrap; gap: .2rem 1rem; justify-content: space-between; overflow-wrap: anywhere; }
+.guide-steps .do b { font-weight: 600; }
+.guide-steps .see { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0 .6rem; align-items: baseline; margin-top: .5rem; }
+.guide-steps .see pre { margin: 0; padding: .4rem .7rem; }
+.guide-steps .keeps { margin-top: .5rem; color: var(--quiet); }
+
 @media (max-width: 48rem) {
   /* The text of a step can be read without scrolling, and the arrows follow on the right. */
   .sequence { --say: 17rem; }
   .rows li, .rows.wide li, .exchange, .marked li, .talk > li, .live > li, .own > li { grid-template-columns: minmax(0, 1fr); }
   .own .say-so { justify-content: start; text-align: left; }
+  .guide-steps .see { grid-template-columns: minmax(0, 1fr); }
   .health tr, .health th, .health td { display: block; width: auto; }
   .health tr { padding: .6rem 0; border-top: 1px solid var(--line); }
   .health tr:first-child { padding-top: 0; border-top: 0; }

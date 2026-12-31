@@ -56,7 +56,7 @@ const whereText = (known: Map<string, Place>, names: string[]): string => {
 const WORDS: Record<Covered["status"], string> = { "included": "In the description", "later": "Later", "dropped": "Dropped", "not-a-requirement": "Not a requirement" };
 
 /** One cell of a table. A line that divides cells would end it. */
-const cell = (text: string): string => text.replace(/\s+/g, " ").trim().replace(/(?<!\\)\|/g, "\\|");
+export const cell = (text: string): string => text.replace(/\s+/g, " ").trim().replace(/(?<!\\)\|/g, "\\|");
 
 /** The text of maket/sources/<request>/coverage.md. */
 export const coverageText = (s: Source, coverage: Covered[], d: Description): string => {

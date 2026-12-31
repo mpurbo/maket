@@ -143,3 +143,9 @@ test("files with Windows line ends are read", () => {
   const windows = Object.fromEntries(Object.entries(notesFiles).map(([path, text]) => [path, text.replaceAll("\n", "\r\n")]));
   assert.equal(parsed(windows).parts.length, 2);
 });
+
+test("a guide of another form is left out, and the description can still be read", () => {
+  assert.equal(parsed({ ...notesFiles, "guide/guide.md": "# My own guide\n" }).guide, undefined);
+  assert.equal(parsed({ ...notesFiles, "guide/guide.md": "---\ntitle: Mine\nsteps: []\n---\n" }).guide, undefined);
+  assert.ok(!("guide" in parsed(notesFiles)));
+});

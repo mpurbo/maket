@@ -26,6 +26,8 @@ export const button = (label, onclick, props = {}) => h("button", { class: "butt
 /** A complete command with a button that copies it. */
 export const command = (text) => {
   const code = h("code", { tabindex: "0" }, text);
+  // A page that did not come from this computer itself has no clipboard.
+  if (navigator.clipboard === undefined) return h("div", { class: "command" }, code);
   const copy = button("Copy", async () => {
     try {
       await navigator.clipboard.writeText(text);

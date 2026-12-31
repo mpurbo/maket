@@ -7,7 +7,7 @@ consumers:
 stability: internal
 ---
 
-HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the answers of `GET /api/dashboard`, `GET /api/page/<id>`, `GET /api/health`, `GET /api/conversation`, `GET /api/coverage` and `GET /api/agents`.
+HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the answers of `GET /api/dashboard`, `GET /api/page/<id>`, `GET /api/health`, `GET /api/conversation`, `GET /api/coverage`, `GET /api/agents` and `GET /api/guide`.
 
 | Request | Answer |
 |---|---|
@@ -19,6 +19,7 @@ HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the ans
 | `GET /api/conversation` | What the owner and the agents wrote about the last request, or 404 before the first one |
 | `GET /api/coverage` | What happened to each entry of the source document of the last request, or 404 when it has none |
 | `GET /api/agents` | What each agent does now, with its last 10 reports. The dashboard has the same under `agents` |
+| `GET /api/guide` | How to operate the product, or 404 without a guide |
 | `GET /api/stream` | Server-sent events: `changed` after each event, `agents` when an agent does something else, at most once in a second, and `notify` with a text |
 | `POST /api/requests` with `{ text }`, or `{ text, source: { name, text } }` with a source document | 200, 400, or 409 with the reason |
 | `POST /api/decisions` with `{ request, proposal, answers, verdict, text }` | 200, 400, or 409 with the reason |

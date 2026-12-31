@@ -5,13 +5,13 @@ import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { AgentsViewSchema, ConversationViewSchema, CoverageViewSchema, DashboardSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
+import { AgentsViewSchema, ConversationViewSchema, CoverageViewSchema, DashboardSchema, GuideViewSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Covered, Dashboard, SessionEvent } from "@maket/contracts";
 import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
 import { dashboard } from "@maket/views";
 import type { Memory } from "../../runner/src/memory.ts";
-import { built, memory, milestone1bLog, milestone1Log, milestone2Log, milestone3aLog, runnerFor, shaped } from "../../runner/src/memory.ts";
+import { built, memory, milestone1bLog, milestone1Log, milestone2Log, milestone3aLog, runnerFor, shaped, withGuide } from "../../runner/src/memory.ts";
 import { createEventNotifier, startServer } from "./index.ts";
 
 const TOKEN = "a-secret-token";
@@ -417,6 +417,18 @@ test("the coverage of a source document has an address, which gives 404 for a re
   assert.equal(view.folder, `maket/sources/${s.runner.snapshot().change!.id}`);
   assert.deepEqual((await dashboardOf(s)).decision?.approval?.coverage?.later.map((r) => r.why), ["Not now."]);
   assert.equal((await post(s.port, "/api/coverage", {})).status, 405);
+});
+
+test("the guide has an address, which gives 404 without a guide", async () => {
+  const s = await start();
+  const get = () => call(s.port, "/api/guide", { headers: bearer });
+  assert.deepEqual([(await get()).status, (await get()).text], [404, "This project has no guide yet. An agent writes it when a request is built.\n"]);
+  assert.equal((await dashboardOf(s)).guide, null);
+
+  const { port } = await serving(runnerFor(memory({ main: withGuide })), createEventNotifier());
+  const view = GuideViewSchema.parse(JSON.parse((await call(port, "/api/guide", { headers: bearer })).text));
+  assert.deepEqual([view.title, view.project, view.folder, view.chapters.length], ["Operate Notes", "Notes", "cd '/tmp/my notes'", 3]);
+  assert.equal((await post(port, "/api/guide", {})).status, 405);
 });
 
 test("an extra answer is recorded with the text that the server shows, and can be taken back", async () => {

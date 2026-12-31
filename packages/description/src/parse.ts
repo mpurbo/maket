@@ -1,7 +1,8 @@
 import { parseDocument } from "yaml";
 import { z } from "zod";
-import { FlowStepSchema, SequenceStepSchema } from "@maket/contracts";
-import type { ContractPage, DecisionPage, Description, FeaturePage, Files, PartPage, Problem, Result, SystemPage, Words } from "@maket/contracts";
+import { FlowStepSchema, GuidePageSchema, SequenceStepSchema } from "@maket/contracts";
+import type { ContractPage, DecisionPage, Description, FeaturePage, Files, GuidePage, PartPage, Problem, Result, SystemPage, Words } from "@maket/contracts";
+import { GUIDE } from "./guide.ts";
 
 const texts = z.array(z.string());
 const rules = z.array(z.strictObject({ id: z.string(), text: z.string() })).default([]);
@@ -66,7 +67,7 @@ const all = <T>(results: Result<T>[]): Result<T[]> => {
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e)).split("\n")[0]!.replace(/:$/, "");
 
-const PAGE = /^\uFEFF?---[ \t]*\r?\n((?:.*\r?\n)*?)---[ \t]*(?:\r?\n|$)/;
+const PAGE = /^\uFEFF?---[ \t]*\r?\n((?:[^\n]*\n)*?)---[ \t]*(?:\r?\n|$)/;
 
 /** `before` is the number of lines in the file above the YAML, and `name` is what a person calls it. */
 const readYaml = (where: string, text: string, name = "YAML header", before = 1): Result<unknown> => {
@@ -177,6 +178,9 @@ const words = (files: Files): Result<Words> => {
     : { ok: false, problems: checked.error.issues.map((i) => ({ where, what: explain(i, false) })) };
 };
 
+/** Reads the header of the guide. A person can have written another file with this name, so a problem in it stops nothing. */
+export const readGuide = (text: string): Result<GuidePage> => map(readPage(GUIDE, text, GuidePageSchema), ({ header }) => header);
+
 const FEATURE = /^features\/([^/]+)\/([^/]+)\.md$/;
 const PART = /^parts\/(.+)\/part\.md$/;
 const CONTRACT = /^contracts\/([^/]+)\//;
@@ -202,11 +206,12 @@ export const parseDescription = (files: Files): Result<Description> => {
   const contracts = all([...new Set(paths.flatMap((path) => CONTRACT.exec(path)?.[1] ?? []))].map((id) => contract(files, id)));
   const decisions = read(DECISION, (path, text, m) => decision(path, text, m[1]!));
   const wordsFile = words(files);
+  const guide = files[GUIDE] === undefined ? null : readGuide(files[GUIDE]);
   const misplaced = all(paths.filter((path) => PAGE_FOLDER.test(path) && !isExpected(path)).map((path) =>
     wrong(path, "Maket does not expect a page in this place")));
 
   if (systemPage.ok && features.ok && parts.ok && contracts.ok && decisions.ok && wordsFile.ok && misplaced.ok) {
-    return ok({ system: systemPage.value, features: features.value, parts: parts.value, contracts: contracts.value, decisions: decisions.value, words: wordsFile.value });
+    return ok({ system: systemPage.value, features: features.value, parts: parts.value, contracts: contracts.value, decisions: decisions.value, words: wordsFile.value, ...(guide?.ok === true ? { guide: guide.value } : {}) });
   }
   return { ok: false, problems: [systemPage, features, parts, contracts, decisions, wordsFile, misplaced].flatMap((r) => (r.ok ? [] : r.problems)) };
 };

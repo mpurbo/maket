@@ -1007,6 +1007,33 @@
             "type": "string"
           }
         },
+        "guide": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "$ref": "#/$defs/__schema17"
+                },
+                "file": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "state",
+                "file"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "commands": {
           "type": "object",
           "properties": {
@@ -1044,6 +1071,7 @@
         "contracts",
         "problems",
         "notChecked",
+        "guide",
         "commands"
       ],
       "additionalProperties": false
@@ -1058,22 +1086,22 @@
               "const": "Overview"
             },
             "title": {
-              "$ref": "#/$defs/__schema17"
-            },
-            "project": {
               "$ref": "#/$defs/__schema18"
             },
-            "mark": {
+            "project": {
               "$ref": "#/$defs/__schema19"
             },
-            "notice": {
+            "mark": {
               "$ref": "#/$defs/__schema20"
             },
-            "text": {
+            "notice": {
               "$ref": "#/$defs/__schema21"
             },
-            "file": {
+            "text": {
               "$ref": "#/$defs/__schema22"
+            },
+            "file": {
+              "$ref": "#/$defs/__schema23"
             },
             "rules": {
               "type": "array",
@@ -1146,22 +1174,22 @@
               "const": "Feature"
             },
             "title": {
-              "$ref": "#/$defs/__schema17"
-            },
-            "project": {
               "$ref": "#/$defs/__schema18"
             },
-            "mark": {
+            "project": {
               "$ref": "#/$defs/__schema19"
             },
-            "notice": {
+            "mark": {
               "$ref": "#/$defs/__schema20"
             },
-            "text": {
+            "notice": {
               "$ref": "#/$defs/__schema21"
             },
-            "file": {
+            "text": {
               "$ref": "#/$defs/__schema22"
+            },
+            "file": {
+              "$ref": "#/$defs/__schema23"
             },
             "status": {
               "anyOf": [
@@ -1208,7 +1236,7 @@
             "behaviours": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema23"
+                "$ref": "#/$defs/__schema24"
               }
             },
             "temporary": {
@@ -1251,22 +1279,22 @@
               "const": "Contract"
             },
             "title": {
-              "$ref": "#/$defs/__schema17"
-            },
-            "project": {
               "$ref": "#/$defs/__schema18"
             },
-            "mark": {
+            "project": {
               "$ref": "#/$defs/__schema19"
             },
-            "notice": {
+            "mark": {
               "$ref": "#/$defs/__schema20"
             },
-            "text": {
+            "notice": {
               "$ref": "#/$defs/__schema21"
             },
-            "file": {
+            "text": {
               "$ref": "#/$defs/__schema22"
+            },
+            "file": {
+              "$ref": "#/$defs/__schema23"
             },
             "provider": {
               "anyOf": [
@@ -1359,22 +1387,22 @@
               "const": "Part"
             },
             "title": {
-              "$ref": "#/$defs/__schema17"
-            },
-            "project": {
               "$ref": "#/$defs/__schema18"
             },
-            "mark": {
+            "project": {
               "$ref": "#/$defs/__schema19"
             },
-            "notice": {
+            "mark": {
               "$ref": "#/$defs/__schema20"
             },
-            "text": {
+            "notice": {
               "$ref": "#/$defs/__schema21"
             },
-            "file": {
+            "text": {
               "$ref": "#/$defs/__schema22"
+            },
+            "file": {
+              "$ref": "#/$defs/__schema23"
             },
             "status": {
               "$ref": "#/$defs/__schema12"
@@ -1401,7 +1429,7 @@
             "behaviours": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema23"
+                "$ref": "#/$defs/__schema24"
               }
             },
             "contracts": {
@@ -1810,6 +1838,190 @@
     },
     {
       "$ref": "#/$defs/__schema1"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Guide"
+        },
+        "title": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "intro": {
+          "type": "string"
+        },
+        "warning": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/__schema17"
+        },
+        "note": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "chapters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "number": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "expect": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "stays": {
+                      "type": "boolean"
+                    },
+                    "look": {
+                      "type": "string",
+                      "enum": [
+                        "Checked",
+                        "Only a person can do this",
+                        "Not checked"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "number",
+                    "text",
+                    "run",
+                    "expect",
+                    "stays",
+                    "look"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "title",
+              "steps"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "configure": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "variable": {
+                "type": "string"
+              },
+              "meaning": {
+                "type": "string"
+              },
+              "without": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "variable",
+              "meaning",
+              "without"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "see": {
+                "type": "string"
+              },
+              "do": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "see",
+              "do"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "temporary": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "effect": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "todo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "effect",
+              "todo"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "project",
+        "intro",
+        "warning",
+        "state",
+        "note",
+        "folder",
+        "file",
+        "chapters",
+        "configure",
+        "problems",
+        "temporary"
+      ],
+      "additionalProperties": false
     }
   ],
   "$defs": {
@@ -2792,12 +3004,19 @@
       "additionalProperties": false
     },
     "__schema17": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "Checked",
+        "Not checked"
+      ]
     },
     "__schema18": {
       "type": "string"
     },
     "__schema19": {
+      "type": "string"
+    },
+    "__schema20": {
       "anyOf": [
         {
           "$ref": "#/$defs/__schema3"
@@ -2807,22 +3026,22 @@
         }
       ]
     },
-    "__schema20": {
+    "__schema21": {
       "type": [
         "string",
         "null"
       ]
     },
-    "__schema21": {
+    "__schema22": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/__schema4"
       }
     },
-    "__schema22": {
+    "__schema23": {
       "type": "string"
     },
-    "__schema23": {
+    "__schema24": {
       "type": "object",
       "properties": {
         "text": {

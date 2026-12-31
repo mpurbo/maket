@@ -2,6 +2,7 @@ import { commandLine } from "@maket/contracts";
 import type { Dashboard, Description, Item, LiveWork, Problem, Snapshot } from "@maket/contracts";
 import { agentsView } from "./agents.ts";
 import { decisionView } from "./decision.ts";
+import { guideLine } from "./guide.ts";
 import { decidedAlone, subject } from "./origins.ts";
 import { contractRow, featureRows } from "./refs.ts";
 import { isLimitReached, openRetries, requestView, titleOf, versionOf } from "./request.ts";
@@ -119,6 +120,7 @@ export const dashboard = (i: DashboardInput): Dashboard => {
     contracts: shown.contracts.map((c) => contractRow(shown, c)),
     problems: i.problems,
     notChecked: shown.parts.filter((p) => snapshot.notChecked?.includes(p.id) === true).map((p) => p.title),
+    guide: guideLine(shown),
     commands: { request: command("request", "request.md"), deleteRunData: command("delete-run-data") },
   };
 };

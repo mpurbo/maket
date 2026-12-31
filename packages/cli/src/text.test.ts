@@ -161,6 +161,13 @@ What agents decided themselves (1)
   assert.doesNotMatch(textOf(waiting), /decided themselves/);
 });
 
+test("status says where the guide is, and if it was checked", () => {
+  const withGuide = (state: "Checked" | "Not checked"): string => textOf({ ...waiting, guide: { title: "Operate Notes", state, file: "maket/description/guide/guide.md" } });
+  assert.ok(withGuide("Checked").includes("\n\nGuide: Operate Notes (checked)\n  To read it, open maket/description/guide/guide.md in your project, or this address:\n    http://127.0.0.1:4747/?token=t#/guide"), withGuide("Checked"));
+  assert.match(withGuide("Not checked"), /^Guide: Operate Notes \(not checked\)$/m);
+  assert.doesNotMatch(textOf({ ...waiting, guide: null }), /^Guide/m);
+});
+
 test("status prints what the proposal does with each entry of the source document", () => {
   const entry = (number: number, text: string, status: CoverageRow["status"], o: Partial<CoverageRow>): CoverageRow => ({ number, text, under: [], status, where: [], why: null, ...o });
   const coverage = {

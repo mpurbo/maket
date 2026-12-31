@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DecisionBodySchema, FeedbackBodySchema, LimitBodySchema, QuestionBodySchema, RequestBodySchema } from "@maket/contracts";
 import type { Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
-import { agentsView, conversation, coverageView, dashboard, health, openRetries, pageView, subjects, trace } from "@maket/views";
+import { agentsView, conversation, coverageView, dashboard, guideView, health, openRetries, pageView, subjects, trace } from "@maket/views";
 import type { DashboardInput } from "@maket/views";
 import { cookieName, isLocal, sameToken, senderOf } from "./auth.ts";
 
@@ -193,6 +193,11 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
     return view === null ? text(404, "The last request has no source document.") : json(200, view);
   };
 
+  const guided = async (): Promise<Answer> => {
+    const view = guideView(await currentInput());
+    return view === null ? text(404, "This project has no guide yet. An agent writes it when a request is built.") : json(200, view);
+  };
+
   const requested = async (req: IncomingMessage, by: string): Promise<Answer> => {
     const body = RequestBodySchema.safeParse(await readBody(req));
     if (!body.success || body.data.text.trim() === "") return text(400, `The body must be JSON such as { "text": "what you ask for" }. It can also have a source document: "source": { "name": "requirements.md", "text": "- …" }.`);
@@ -253,6 +258,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
         case "agents": return expects("GET") ?? json(200, agentsView(runner.snapshot(), runner.live(), runner.sessionMs));
         case "conversation": return expects("GET") ?? conversed();
         case "coverage": return expects("GET") ?? covered();
+        case "guide": return expects("GET") ?? guided();
         case "health": return expects("GET") ?? json(200, health(runner.events(0), new Date().toISOString()));
         case "stream": {
           const refused = expects("GET");

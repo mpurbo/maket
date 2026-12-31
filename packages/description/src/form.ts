@@ -1,5 +1,7 @@
 import * as posix from "node:path/posix";
 import type { Behaviour, Description, Files, Problem, Rule, Steps, Words } from "@maket/contracts";
+import { GUIDE } from "./guide.ts";
+import { readGuide } from "./parse.ts";
 import { featurePath, partPath } from "./tree.ts";
 
 /** A page with more words below its header probably needs a detail page. */
@@ -155,8 +157,14 @@ const replacedWords = (p: Page, { preferred }: Words): string[] => {
 const DRAWN_ELSEWHERE = ["mermaid", "plantuml", "dot", "d2"];
 const KNOWN = [
   /^system\.md$/, /^words\.yaml$/, /^features\/[^/]+\/[^/]+\.md$/, /^parts\/.+\/part\.md$/, /^decisions\/[^/]+\.md$/,
-  /^contracts\/[^/]+\/(contract\.md|schema\.json|examples\/[^/]+\.json)$/,
+  /^guide\/guide\.md$/, /^contracts\/[^/]+\/(contract\.md|schema\.json|examples\/[^/]+\.json)$/,
 ];
+
+/** Why the Build Dashboard does not show the guide. */
+const unreadGuide = (files: Files): string[] => {
+  const read = files[GUIDE] === undefined ? null : readGuide(files[GUIDE]);
+  return read === null || read.ok ? [] : [`The Build Dashboard does not show this guide, and Maket replaces it after the next build. ${read.problems.map((p) => p.what).join(". ")}`];
+};
 
 /** Problems in how pages are written. `foreign` is a text whose sentences may not stand on a page. */
 export const checkForm = (files: Files, d: Description, foreign = ""): Form => {
@@ -175,6 +183,7 @@ export const checkForm = (files: Files, d: Description, foreign = ""): Form => {
         ...(withDetails.has(path) ? ["A page with detail pages has no behaviours of its own. Move them to a detail page"] : []),
         ...withoutBlocks(page.body).languages.filter((l) => DRAWN_ELSEWHERE.includes(l)).map(() => "The Build Dashboard does not draw this diagram. Write the steps in the header"),
       ]),
+      ...(path === GUIDE ? unreadGuide(files) : []),
       ...(KNOWN.some((k) => k.test(path)) ? [] : ["Maket does not know this file, so nobody would see it"]),
       ...[...new Set(placeholders)].map((p) => `The page still has the placeholder ${p}`),
     ].map((what) => ({ where: path, what }));

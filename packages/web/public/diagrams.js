@@ -5,6 +5,7 @@ const KIND_CLASSES = {
   "Planned": "planned", "Building": "building", "Temporary solution": "temporary", "Complete": "complete", "No record": "no-record", "No features": "planned",
   "New": "new", "Changed": "new", "Removed": "removed", "No change": "planned", "External system": "planned",
   "Later": "building",
+  "Checked": "complete", "Only a person can do this": "building",
 };
 export const classOf = (words) => KIND_CLASSES[words] ?? "planned";
 export const isMarked = (mark) => mark !== null && mark !== "No change";
