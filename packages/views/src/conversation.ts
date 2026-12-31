@@ -1,5 +1,5 @@
 import { ReadResultSchema } from "@maket/contracts";
-import type { ConversationView, Event, EventData, NewItem, OwnerDecision, OwnerQuestion, PageChange, ShapeResult, Snapshot, TextBlock } from "@maket/contracts";
+import type { ConversationView, Event, EventData, NewItem, OwnerDecision, OwnerQuestion, PageChange, ShapeResult, Snapshot, Source, TextBlock } from "@maket/contracts";
 import { endText, firstLine, isWaiting } from "./request.ts";
 import { readText } from "./text.ts";
 import { byRequest } from "./time.ts";
@@ -19,9 +19,11 @@ const typed = (text: string): TextBlock[] => text.split(/\r?\n/).filter((line) =
 
 const listed = (words: string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
-const requestEntry = (e: Event, text: string): Placed => {
+const sourceNote = ({ name, entries }: Source): string => `With the source document ${name}, which has ${entries.length} ${entries.length === 1 ? "entry" : "entries"}.`;
+
+const requestEntry = (e: Event, text: string, source: Source | null): Placed => {
   const title = firstLine(text);
-  return entryOf(e, "You", "Request", { text: [paragraph(title)], more: text.trim() === title ? null : { label: "Show the full request", text } });
+  return entryOf(e, "You", "Request", { text: [paragraph(title)], notes: source === null ? [] : [sourceNote(source)], more: text.trim() === title ? null : { label: "Show the full request", text } });
 };
 
 // Proposals
@@ -135,7 +137,7 @@ export const conversation = (events: Event[], s: Snapshot, project: string): Con
   if (s.change === null || all === undefined) return null;
   const rounds = roundsOf(all);
   const placed = [
-    requestEntry(all[0]!, s.change.text),
+    requestEntry(all[0]!, s.change.text, s.source),
     ...rounds.flatMap((own, i) => proposalEntry(own, i + 1)),
     ...s.decisions.flatMap((d) => decisionEntry(rounds[d.proposal - 1] ?? [], d)),
     ...questionEntries(all, s),

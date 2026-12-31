@@ -338,6 +338,23 @@ test("the dashboard passes its schema before a request, while a proposal waits a
   assert.deepEqual([end.decision, end.request?.steps.map((x) => x.state), end.structure.boxes.map((b) => b.words)], [null, ["done", "done", "done", "done", "done"], ["Complete", "Complete"]]);
 });
 
+test("a request can have a source document, which is read and numbered", async () => {
+  const s = await start();
+  const source = { name: "my requirements.md", text: "# Tool\n\n- add\n- list\n" };
+  for (const wrong of [{ text: "Save notes", source: "x" }, { text: "Save notes", source: { name: "a.md" } }, { source }, { text: " ", source }, { text: "Save notes", document: source }]) {
+    assert.equal((await post(s.port, "/api/requests", wrong)).status, 400, JSON.stringify(wrong));
+  }
+  const refused = await post(s.port, "/api/requests", { text: "Save notes", source: { name: "a.md", text: "---" } });
+  assert.deepEqual([refused.status, JSON.parse(refused.text)], [409, { reason: "The document has no text." }]);
+  assert.equal(s.runner.events(0).length, 0);
+
+  assert.equal((await post(s.port, "/api/requests", { text: "Save notes", source })).status, 200);
+  await s.runner.idle();
+  assert.deepEqual(s.runner.snapshot().source, { name: "my-requirements.md", text: source.text, entries: [{ number: 1, text: "add", under: ["Tool"] }, { number: 2, text: "list", under: ["Tool"] }] });
+  const view = ConversationViewSchema.parse(JSON.parse((await call(s.port, "/api/conversation", { headers: bearer })).text));
+  assert.deepEqual(view.entries[0]?.notes, ["With the source document my-requirements.md, which has 2 entries."]);
+});
+
 test("the conversation has an address, which gives 404 before the first request", async () => {
   const s = await start();
   assert.equal((await call(s.port, "/api/conversation", { headers: bearer })).status, 404);

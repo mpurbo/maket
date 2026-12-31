@@ -1,5 +1,5 @@
 import { AnswerResultSchema, MAX_ATTEMPTS, ReadResultSchema, ReviewResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, Result, ShapeResult, Snapshot, StandIn, Stopped, StructuralChange, Task, TaskStatus, Unclear, Wait } from "@maket/contracts";
+import type { Command, Effect, EventData, Fact, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, Result, ShapeResult, Snapshot, Source, StandIn, Stopped, StructuralChange, Task, TaskStatus, Unclear, Wait } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
@@ -37,6 +37,8 @@ export type Held = {
 
 export type State = {
   change: { id: string; text: string } | null;
+  /** The source document of the change. */
+  source: Source | null;
   phase: Phase;
   /** The number of the proposal. A new round starts when the owner's decision needs another proposal. */
   round: number;
@@ -89,7 +91,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, phase: "closed", round: 0, proposal: null, decisions: [], questions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
+  change: null, source: null, phase: "closed", round: 0, proposal: null, decisions: [], questions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
   proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -252,7 +254,7 @@ const command = (s: State, c: Command): State => {
   switch (c.kind) {
     case "change-requested":
       // What the system does and which stand-ins it uses outlive a change. The rest belongs to one change.
-      return { ...initial, change: { id: c.change, text: c.text }, limitUsd: c.limitUsd ?? null, items: s.items.filter((i) => i.kind === "stand-in"), pending: s.pending, proven: s.proven, standIns: s.standIns, structure: s.structure, notChecked: s.notChecked, lookedAt: s.lookedAt };
+      return { ...initial, change: { id: c.change, text: c.text }, source: c.source ?? null, limitUsd: c.limitUsd ?? null, items: s.items.filter((i) => i.kind === "stand-in"), pending: s.pending, proven: s.proven, standIns: s.standIns, structure: s.structure, notChecked: s.notChecked, lookedAt: s.lookedAt };
     case "item-answered":
       return itemAnswered({ ...s, latest: nothing }, c);
     case "decision-sent":

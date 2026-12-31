@@ -275,6 +275,41 @@ test("a question from the terminal is answered, and status shows it with the pro
   }
 });
 
+test("`request --source` sends a document, with or without a request in a file", async () => {
+  const { repo, home } = emptyProject();
+  engines.push(await serve(repo, home));
+  const dir = folder("documents");
+  write(dir, "picture.png", "\u0089PNG\r\n\u0000");
+  write(dir, "large.md", "word\n\n".repeat(400_000));
+  const refused = async (...args: string[]): Promise<string> => {
+    const { code, out } = await maket(home, "request", repo, ...args);
+    assert.equal(code, 1, out);
+    return out.trim();
+  };
+  assert.match(await refused("--source", join(dir, "missing.md")), /missing\.md/);
+  assert.equal(await refused("--source", join(dir, "picture.png")), "Maket can read only text, such as Markdown.");
+  assert.match(await refused("--source", join(dir, "large.md")), /^The document has 2,400,000 characters\. Maket accepts at most 200,000\./);
+  assert.match((await maket(home, "status", repo)).out, /No request yet/);
+  for (const wrong of [[], ["a.md", "b.md"], ["--source"], ["--sources", "a.md"]]) assert.equal((await maket(home, "request", repo, ...wrong)).code, 2, wrong.join(" "));
+
+  const sent = await maket(home, "request", repo, "--source", join(EXAMPLE, "requirements.md"));
+  assert.equal(sent.code, 0, sent.out);
+  assert.match(await statusWith(home, repo, "Action required"), /^Request: Build what the source document requirements\.md describes\.$/m);
+});
+
+test("`request` with a file and a source document keeps the text of the file, and the document ends in the main branch", async () => {
+  const { repo, home } = emptyProject();
+  engines.push(await serve(repo, home));
+  const sent = await maket(home, "request", repo, "--source", join(EXAMPLE, "requirements.md"), join(EXAMPLE, "request.md"));
+  assert.equal(sent.code, 0, sent.out);
+  const waiting = await statusWith(home, repo, "Action required");
+  assert.match(waiting, /^Request: Save short notes from the terminal and list them later\.$/m);
+  await shell(home, commandsIn(waiting, "decide")[0]!);
+  const id = /--request (\S+)/.exec(commandsIn(waiting, "decide")[0]!)![1]!;
+  await statusWith(home, repo, "Complete (done)");
+  assert.equal(git(repo, "show", `main:maket/sources/${id}/requirements.md`).trim(), readFileSync(join(EXAMPLE, "requirements.md"), "utf8").trim());
+});
+
 test("`serve` refuses a folder that is not a git repository with a branch main", async () => {
   const { code, out } = await maket(folder("home"), "serve", folder("plain"), "--simulated-agent", join(EXAMPLE, "script.ts"));
   assert.equal(code, 1);

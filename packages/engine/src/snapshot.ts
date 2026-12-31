@@ -11,6 +11,7 @@ const stepOf = (s: State): NonNullable<Snapshot["proposal"]>["step"] => {
 /** What the rest of Maket may see of the state. */
 export const snapshot = (s: State): Snapshot => ({
   change: s.change === null ? null : { ...s.change, phase: s.phase },
+  source: s.source,
   round: s.round,
   decisions: s.decisions,
   ownerQuestions: s.questions,

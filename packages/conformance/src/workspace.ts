@@ -53,6 +53,32 @@ export const workspaceConformance = (make: () => Promise<{ workspace: Workspace;
     await assert.rejects(workspace.commitDescription({ "../../readme.md": "x" }, "Outside"), /readme\.md/);
   });
 
+  test("workspace: sources are committed beside the description, and later proposals keep them", async () => {
+    const { workspace } = await open();
+    await write(await workspace.changeDir(), { ".gitignore": "*.md\n" });
+    await workspace.commitDescription({ "system.md": "1" }, "First", { "c1/requirements.md": "é\r\n", "c1/coverage.md": "1" });
+    await workspace.commitDescription({ "system.md": "2" }, "Second", { "c1/coverage.md": "2" });
+    const { dir } = await workspace.prepareTask("a");
+    const read = (path: string): Promise<string> => readFile(join(dir, path), "utf8");
+    assert.deepEqual([await read("maket/sources/c1/requirements.md"), await read("maket/sources/c1/coverage.md")], ["é\r\n", "2"]);
+    assert.deepEqual(await workspace.description("change"), { "system.md": "2" });
+  });
+
+  test("workspace: a path of a source outside maket/sources is refused", async () => {
+    const { workspace } = await open();
+    for (const path of ["../description/system.md", "/etc/x", "c1/../../x", ""]) {
+      await assert.rejects(workspace.commitDescription({ "system.md": "1" }, "Outside", { [path]: "x" }), /not inside maket\/sources/, path);
+    }
+    assert.deepEqual(await workspace.description("change"), {});
+  });
+
+  test("workspace: without changes, the head is returned", async () => {
+    const { workspace } = await open();
+    const commit = await workspace.commitDescription({ "system.md": "1" }, "First", { "c1/requirements.md": "1" });
+    assert.equal(await workspace.commitDescription({ "system.md": "1" }, "First", { "c1/requirements.md": "1" }), commit);
+    assert.equal(await workspace.commitDescription({ "system.md": "1" }, "First"), commit);
+  });
+
   test("workspace: opening a change again keeps what it holds", async () => {
     const { workspace } = await open();
     const commit = await workspace.commitDescription({ "system.md": "1" }, "First");

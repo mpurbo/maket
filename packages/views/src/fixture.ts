@@ -132,7 +132,7 @@ export const task = (id: string, behaviours: string[], status: TaskStatus): Snap
   ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, ...o });
 
 /** The snapshot in a phase of the change. */
 export const inPhase = (phase: NonNullable<Snapshot["change"]>["phase"], o: Partial<Snapshot> = {}): Snapshot =>

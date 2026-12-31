@@ -60,6 +60,12 @@ test("each entry says what was sent, changed or asked", () => {
   assert.deepEqual(complete!.text, [plain("All tasks are built and tested, and the result is in the main branch.")]);
 });
 
+test("the request names its source document", () => {
+  const source = (n: number) => ({ name: "a.md", text: "", entries: Array.from({ length: n }, (_, i) => ({ number: i + 1, text: "x", under: [] })) });
+  const noted = (n: number) => entriesOf(minutes(request), inPhase("shaping", { source: source(n) }))[0]!.notes;
+  assert.deepEqual([noted(1), noted(10)], [["With the source document a.md, which has 1 entry."], ["With the source document a.md, which has 10 entries."]]);
+});
+
 test("answers without an approval are an entry too", () => {
   const events = minutes(...firstProposal, sends(1, null), phase("shaping"));
   const s = inPhase("shaping", { round: 2, decisions: [decided({ answers: [answered("In a file", false)] })] });

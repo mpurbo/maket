@@ -211,7 +211,9 @@ const commitProposal = async (s: Shell, e: EffectOf<"commit-proposal">): Promise
   const files = withProposal(await workspace.description("main"), e.result);
   await workspace.openChange(change.id);
   await ignoreBuildFolder(await workspace.changeDir());
-  const commit = await workspace.commitDescription(files, `Describe: ${firstLine(change.text)}`);
+  const { source } = s.state();
+  const sources = source === null ? {} : { [`${change.id}/${source.name}`]: source.text };
+  const commit = await workspace.commitDescription(files, `Describe: ${firstLine(change.text)}`, sources);
   return { effect: e.id, kind: "proposal-committed", commit, behaviours: newBehaviours(await descriptionOfMain(s), await descriptionOfChange(s)) };
 };
 

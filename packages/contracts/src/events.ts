@@ -70,9 +70,21 @@ export type OwnerQuestion = z.infer<typeof OwnerQuestionSchema>;
 /** What a client sends to change the most that the active request may cost, in dollars. Null means that nothing limits it. */
 export const LimitBodySchema = z.strictObject({ usd: z.number().positive().nullable() });
 
+/** One entry of a source document. `under` holds the headings above it, the outermost first. */
+export const SourceEntrySchema = z.strictObject({ number: z.int(), text: z.string(), under: z.array(z.string()) });
+export type SourceEntry = z.infer<typeof SourceEntrySchema>;
+
+/** A document of the owner that belongs to a request. `name` is a file name. */
+export const SourceSchema = z.strictObject({ name: z.string(), text: z.string(), entries: z.array(SourceEntrySchema) });
+export type Source = z.infer<typeof SourceSchema>;
+
+/** A request, as the owner sends it. The document is not divided into entries yet. */
+export const RequestBodySchema = z.strictObject({ text: z.string(), source: z.strictObject({ name: z.string(), text: z.string() }).exactOptional() });
+export type RequestBody = z.infer<typeof RequestBodySchema>;
+
 /** What a person asks for. */
 export const CommandSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("change-requested"), change: z.string(), text: z.string(), by: z.string(), limitUsd: z.number().positive().nullable().exactOptional() }),
+  z.strictObject({ kind: z.literal("change-requested"), change: z.string(), text: z.string(), by: z.string(), limitUsd: z.number().positive().nullable().exactOptional(), source: SourceSchema.exactOptional() }),
   LimitBodySchema.extend({ kind: z.literal("limit-set"), by: z.string() }),
   z.strictObject({ kind: z.literal("item-answered"), item: z.string(), answer: z.string(), by: z.string() }),
   DecisionBodySchema.extend({ kind: z.literal("decision-sent"), by: z.string() }),
@@ -204,6 +216,8 @@ export const SnapshotSchema = z.strictObject({
   round: z.int(),
   /** Every decision of the active request. */
   decisions: z.array(OwnerDecisionSchema),
+  /** The source document of the active request, or null. */
+  source: SourceSchema.nullable(),
   /** Every question of the owner about a proposal of the active request, the oldest first. */
   ownerQuestions: z.array(OwnerQuestionSchema),
   /** Null while the request has not stopped. A log of milestone 1 does not say why it stopped, so it is null there too. */

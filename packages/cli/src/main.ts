@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { commandLine, DashboardSchema, TraceLineSchema } from "@maket/contracts";
-import type { DecisionBody, QuestionBody } from "@maket/contracts";
+import type { DecisionBody, QuestionBody, RequestBody } from "@maket/contracts";
+import { readSource } from "@maket/description";
 import { checkProject } from "./check.ts";
 import { clientFor, NotRunning, pageAddressFor } from "./client.ts";
 import type { Answer } from "./client.ts";
@@ -21,8 +22,9 @@ Each command starts with: ${commandLine("node", PROGRAM)} <command>
   serve <project> [--simulated-agent <script>] [--port ${DEFAULT_PORT}]
       Start Maket for a project, and print the address of the Build Dashboard. With --simulated-agent, a script
       returns prepared results, and no real agent starts
-  request <project> <file>
-      Send the request in a file
+  request <project> [<file>] [--source <document>]
+      Send the request in a file. With --source, Maket reads a document, such as a list of requirements, and gives
+      each entry a number. Without a file, the request is to build what the document describes
   status <project>
       Show what the Build Dashboard shows, with a complete command for each possible decision
   decide <project> --request <id> --proposal <n> [--answer <question>=<choice>]
@@ -109,11 +111,21 @@ const questionBody = (args: string[]): { project: string; body: QuestionBody } =
   return { project, body: { request: values.request, proposal: Number(values.proposal), text } };
 };
 
+/** The document is read here too, because one that is far too long would not even reach the engine. */
+const requestBody = async (file: string | undefined, document: string | undefined): Promise<RequestBody> => {
+  const text = file === undefined ? null : await readFile(file, "utf8");
+  if (document === undefined) return { text: text ?? "" };
+  const source = { name: basename(document), text: await readFile(document, "utf8") };
+  const read = readSource(source.name, source.text);
+  if (!read.ok) throw new Error(read.problems.map((p) => p.what).join("\n"));
+  return { text: text ?? `Build what the source document ${read.value.name} describes.`, source };
+};
+
 const sendRequest = async (args: string[], io: Io): Promise<number> => {
-  const [project, file] = args;
-  if (args.length !== 2 || project === undefined || file === undefined) throw new WrongUse();
+  const { values: { source }, positionals: [project, file, ...more] } = parseArgs({ args, allowPositionals: true, options: { source: { type: "string" } } });
+  if (project === undefined || (file === undefined && source === undefined) || more.length > 0) throw new WrongUse();
   const client = await clientFor(project, io.env);
-  accepted(await client("POST", "/api/requests", { text: await readFile(file, "utf8") }));
+  accepted(await client("POST", "/api/requests", await requestBody(file, source)));
   io.out(sentText("The request is sent.", project));
   return 0;
 };

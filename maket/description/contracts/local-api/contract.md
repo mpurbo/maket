@@ -18,7 +18,7 @@ HTTP on 127.0.0.1 with JSON bodies. The schema and the examples describe the ans
 | `GET /api/health` | Measures of the run |
 | `GET /api/conversation` | What the owner and the agents wrote about the last request, or 404 before the first one |
 | `GET /api/stream` | Server-sent events: `changed` after each event, `notify` with a text |
-| `POST /api/requests` with `{ text }` | 200, 400, or 409 with the reason |
+| `POST /api/requests` with `{ text }`, or `{ text, source: { name, text } }` with a source document | 200, 400, or 409 with the reason |
 | `POST /api/decisions` with `{ request, proposal, answers, verdict, text }` | 200, 400, or 409 with the reason |
 | `POST /api/questions` with `{ request, proposal, text }` | 200, 400, or 409 with the reason |
 | `POST /api/retry` with `{ item }` | 200, 400, or 409 with the reason |

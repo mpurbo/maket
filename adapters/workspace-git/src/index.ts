@@ -11,6 +11,9 @@ export { createGitProject } from "./project.ts";
 export type { GitProject } from "./project.ts";
 
 const DESCRIPTION = "maket/description";
+const SOURCES = "maket/sources";
+
+const isOutside = (path: string): boolean => path === "" || posix.isAbsolute(path) || posix.normalize(path) !== path || path.split("/")[0] === "..";
 
 type Place = {
   git: (dir: string, ...args: string[]) => Promise<string>;
@@ -226,22 +229,29 @@ export const createGitWorkspace = (o: { repo: string; dataDir: string; change?: 
       await resetTo(c, await changeDir(c), await headOf(c));
     },
 
-    commitDescription: async (files, message) => {
+    commitDescription: async (files, message, sources = {}) => {
       const c = await current();
-      const outside = Object.keys(files).filter((path) => path === "" || posix.isAbsolute(path) || posix.normalize(path) !== path || path.split("/")[0] === "..");
+      const outside = Object.keys(files).filter(isOutside);
       if (outside.length > 0) throw new Error(`These pages are not inside the description: ${outside.join(", ")}`);
+      const wrong = Object.keys(sources).filter(isOutside);
+      if (wrong.length > 0) throw new Error(`These documents are not inside ${SOURCES}: ${wrong.join(", ")}`);
 
       const dir = await changeDir(c);
       const head = await headOf(c);
       const before = await readDescription(c, head);
       for (const path of Object.keys(before).filter((p) => !(p in files))) await rm(join(dir, DESCRIPTION, path), { force: true });
-      for (const [path, text] of Object.entries(files).filter(([p, t]) => before[p] !== t)) {
-        await mkdir(dirname(join(dir, DESCRIPTION, path)), { recursive: true });
-        await writeFile(join(dir, DESCRIPTION, path), text);
+      const written = [
+        ...Object.entries(files).filter(([p, t]) => before[p] !== t).map(([p, t]) => [join(dir, DESCRIPTION, p), t] as const),
+        ...Object.entries(sources).map(([p, t]) => [join(dir, SOURCES, p), t] as const),
+      ];
+      for (const [path, text] of written) {
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, text);
       }
       await c.git(dir, "add", "--all");
-      // The description is committed even when a pattern in .gitignore matches one of its files.
+      // Both are committed even when a pattern in .gitignore matches one of their files.
       if (Object.keys(files).length > 0) await c.git(dir, "add", "--all", "--force", "--", DESCRIPTION);
+      if (Object.keys(sources).length > 0) await c.git(dir, "add", "--all", "--force", "--", SOURCES);
       if ((await c.git(dir, "status", "--porcelain")) === "") return head;
       await c.git(dir, "commit", "--quiet", "-m", message);
       const commit = await c.git(dir, "rev-parse", "HEAD");

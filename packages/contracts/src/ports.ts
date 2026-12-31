@@ -64,8 +64,8 @@ export interface Workspace {
   description(from: "main" | "change"): Promise<Files>;
   /** Creates the branch maket/<change> from main. A branch that exists already is kept. */
   openChange(change: string): Promise<void>;
-  /** Makes the description of the change equal to `files`, commits everything in the folder of the change and returns the commit. */
-  commitDescription(files: Files, message: string): Promise<string>;
+  /** Makes the description of the change equal to `files`, commits everything in the folder of the change and returns the commit. `sources` are written too: path below maket/sources -> text. Other files there stay. */
+  commitDescription(files: Files, message: string, sources?: Files): Promise<string>;
   /** Gives a clean worktree at the head of the change. */
   prepareTask(task: string): Promise<{ dir: string }>;
   /** The folder of a prepared task, with everything written there since. */

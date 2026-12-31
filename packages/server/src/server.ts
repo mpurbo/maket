@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { DecisionBodySchema, LimitBodySchema, QuestionBodySchema } from "@maket/contracts";
+import { DecisionBodySchema, LimitBodySchema, QuestionBodySchema, RequestBodySchema } from "@maket/contracts";
 import type { Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
 import { conversation, dashboard, health, openRetries, pageView, trace } from "@maket/views";
@@ -160,10 +160,10 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
   };
 
   const requested = async (req: IncomingMessage, by: string): Promise<Answer> => {
-    const request = (await readBody(req))?.["text"];
-    if (typeof request !== "string" || request.trim() === "") return text(400, `The body must be JSON such as { "text": "what you ask for" }.`);
+    const body = RequestBodySchema.safeParse(await readBody(req));
+    if (!body.success || body.data.text.trim() === "") return text(400, `The body must be JSON such as { "text": "what you ask for" }. It can also have a source document: "source": { "name": "requirements.md", "text": "- …" }.`);
     const count = runner.events(0).filter((e) => e.data.kind === "change-requested").length;
-    return commandAnswer(await runner.send({ kind: "change-requested", change: changeId(count, new Date()), text: request, limitUsd: await o.limitUsd(), by }));
+    return commandAnswer(await runner.request({ change: changeId(count, new Date()), ...body.data, limitUsd: await o.limitUsd(), by }));
   };
 
   const decided = async (req: IncomingMessage, by: string): Promise<Answer> => {

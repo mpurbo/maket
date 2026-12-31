@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
-import { checkForm, parseDescription } from "@maket/description";
+import { checkForm, parseDescription, readSource } from "@maket/description";
 import type { Command, Description, Effect, Event, EventData, Fact, Problem, Progress, Readiness, Result, Role, RunNote, Snapshot } from "@maket/contracts";
 import { apply, decide, initial, pending, sessionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
@@ -33,6 +33,8 @@ export interface Runner {
   /** Waits until nothing runs. The run is then complete, or it waits for the owner. */
   idle(): Promise<void>;
   send(c: Command): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** Sends a new request. Its source document is divided into entries first, and a document that can't be read is refused. */
+  request(r: { change: string; text: string; by: string; limitUsd: number | null; source?: { name: string; text: string } }): ReturnType<Runner["send"]>;
   snapshot(): Snapshot;
   /** What the agent last said about itself: at the start, every hour, and in each wait for it. Null before the first answer. */
   readiness(): Readiness | null;
@@ -267,22 +269,28 @@ export const createRunner = (o: Options): Runner => {
     await Promise.race([ended(), sleep(STOP_MS, undefined, { ref: false })]);
   };
 
+  const send: Runner["send"] = async (c) => {
+    try {
+      return await inTurn(async () => {
+        if (halted !== null) return { ok: false, reason: halted };
+        const refused = (await handle(c)).map((e) => e.data).find((d) => d.kind === "command-refused");
+        return refused === undefined ? { ok: true } : { ok: false, reason: refused.reason };
+      });
+    } catch (e) {
+      return { ok: false, reason: messageOf(e) };
+    }
+  };
+
   return {
-    start, stop,
+    start, stop, send,
+    request: async ({ source, ...r }) => {
+      if (source === undefined) return send({ kind: "change-requested", ...r });
+      const read = readSource(source.name, source.text);
+      return read.ok ? send({ kind: "change-requested", ...r, source: read.value }) : { ok: false, reason: read.problems.map((p) => p.what).join("\n") };
+    },
     idle: async () => {
       while (active.size > 0) await Promise.all(active);
       if (broken !== null) throw broken;
-    },
-    send: async (c) => {
-      try {
-        return await inTurn(async () => {
-          if (halted !== null) return { ok: false, reason: halted };
-          const refused = (await handle(c)).map((e) => e.data).find((d) => d.kind === "command-refused");
-          return refused === undefined ? { ok: true } : { ok: false, reason: refused.reason };
-        });
-      } catch (e) {
-        return { ok: false, reason: messageOf(e) };
-      }
     },
     snapshot: () => snapshot(state),
     readiness: () => readiness,
