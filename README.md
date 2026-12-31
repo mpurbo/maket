@@ -6,7 +6,7 @@ The name is Indonesian for an architect's scale model.
 
 ## Status
 
-**Milestone 3a** is built. One run goes from a request to tested code in the main branch of your project, and each feature, contract and part has a page that you can read. The agent is Claude Code, or a simulated agent that returns prepared results from a script.
+**Milestone 3b** is built. One run goes from a request or a document with requirements to tested code in the main branch of your project, together with a guide that says how to operate it. Each feature, contract and part has a page that you can read. The agent is Claude Code, or a simulated agent that returns prepared results from a script.
 
 - Design: [docs/superpowers/specs/2026-12-24-maket-design.md](docs/superpowers/specs/2026-12-24-maket-design.md)
 - Maket's description of itself: [maket/description/system.md](maket/description/system.md)
@@ -40,7 +40,7 @@ With Claude Code, agents write tests and build scripts, and Maket runs them for 
 | A shell command of an agent changes files outside the folder of its task | Yes, it is refused. Temporary folders are an exception |
 | A shell command of an agent connects to the internet | Yes, only the registries for packages can be reached, and the addresses that you allow in the setting `hosts` |
 | A shell command of an agent reads your files | **No,** except for a few usual folders of keys, such as `~/.ssh` |
-| The tests and builds that an agent wrote and that Maket starts | **No.** They can do everything that the account can do |
+| The tests, the builds and the commands of the guide, which an agent wrote and Maket starts | **No.** They can do everything that the account can do |
 | Programs in the iOS simulator | **No.** In a test, one of them read and wrote files in the home folder, although the command that started it was not allowed to |
 
 A virtual machine can also protect your files without a second account, but nobody has tried Maket in one.
@@ -171,9 +171,50 @@ The Build Dashboard shows the request, the action required and the structure. It
 | Feature | What a user can do, the steps, and the behaviours with their status. Steps that are many or long are a diagram |
 | Contract | Who provides it and who uses it, the rules for the data, and examples |
 | Part | What it does, the modules in it, its contracts, and where its code is |
-| Run health | Tokens and time for each task, what the reviews found, and how long Maket waited for you. This is not a page of the description |
+| Conversation | Everything that you, the agents and Maket said about the request, in its order |
+| Coverage | What happened to each entry of your source document. It is there when the request has one |
+| Guide | How to operate what was built. It is there after the first complete request |
+| Run health | Tokens and time for each task, what the reviews found, how long Maket waited for you, and your extra answers |
 
-A proposal has a table of everything that it changes, and marks what is new, changed or removed. The glossary and the decisions that the agent made have sections of their own. The terminal can't show a diagram, so `status` prints the address of each changed page.
+The last four are not pages of the description.
+
+A proposal has a table of everything that it changes, and marks what is new, changed or removed. The glossary and the decisions that the agent made have sections of their own. Each decision says where it comes from: the request, an answer of yours, or the agent itself. The terminal can't show a diagram, so `status` prints the address of each changed page.
+
+### Ask a question about a proposal
+
+Press **Ask a question** on the Build Dashboard. An agent answers from the proposal and the description, and the proposal stays the same. You can ask one question after the other, and you can decide without waiting for the answer. In the terminal, `status` prints the complete command `ask`.
+
+**What it costs:** two questions to the real agent cost 8 and 9 cents, and each answer took 5 seconds. A question counts against the spending limit of the request.
+
+### Send a source document
+
+When you have a document with requirements, send it with the request. Maket gives each entry a number, and the proposal says what happens to each one: it is in the proposal, comes later, is dropped, or is not a requirement. You read this list before you approve, so nothing is lost without your knowledge.
+
+```bash
+cd ~/maket
+node packages/cli/src/main.ts request ~/projects/my-product --source ~/requirements.md
+```
+
+You can also give a file with a request before `--source`, for example to say which part of the document you want first.
+
+- **What Maket accepts:** a text file, such as Markdown, with at most 200 entries and 200,000 characters. It refuses PDF and Word files and says why.
+- **What an entry is:** a list item, a paragraph, a row of a table or a block of code. A heading counts only when no text follows below it.
+- **Where it is kept:** the document and the list are in `maket/sources/<request>` in your project, and are committed.
+
+### Tell Maket what it should ask
+
+Below each action required is **You didn't need to tell me**. Below each decision that an agent made itself is **You should have told me**. Your answer changes nothing in the request, and you can take it back. Run health lists these answers, so that you can see which rules of Maket should change.
+
+### The guide of your product
+
+When all tasks are merged, an agent writes a guide: how to start the product, check that it works, and stop it. Maket runs its commands on a clean copy of the project. When a command fails or does not print what the guide says, an agent writes the guide again. After three attempts you choose: try again, or complete the request without a checked guide.
+
+- **Where it is:** in `maket/description/guide/guide.md` in your project, and on the Build Dashboard under **Guide**. Each request that builds something updates it.
+- **Do not change this file by hand.** The next request replaces what you wrote.
+- **The commands of the guide have no sandbox.** They run with all rights of the account in which Maket runs, like the tests of the project. They also use the real ports of the product. So stop the product in every account before a request ends, or the check of the guide fails.
+- **Before you follow it,** read "Choose where Maket runs". The guide of a real product begins with a warning, because agents wrote its programs.
+
+**What it costs:** two guides by the real agent cost 21 and 26 cents, for a very small product.
 
 ### The reader check
 
@@ -185,11 +226,13 @@ Set the model `sonnet` for it. In [an experiment](docs/experiments/reader.md), i
 { "models": { "reader": "sonnet" } }
 ```
 
-**What it costs:** one reading of one or two pages cost at most 3 cents with `sonnet`, and took 4 to 16 seconds. A proposal has at most two readings. The experiment found something on almost every page, so expect that most proposals are written twice. The second writing costs more than both readings. Nobody has measured it yet.
+**What it costs:** one reading of one or two pages cost at most 3 cents with `sonnet`, and took 4 to 16 seconds. A proposal has at most two readings. The experiment found something on almost every page, so expect that most proposals are written twice. The second writing costs more than both readings. In the two requests of the first real run, everything after the first reading cost 22 and 52 cents.
 
 ### Follow an agent while it works
 
-The Build Dashboard does not show yet what an agent does at the moment. The account in which Maket runs has two files that grow during the work. Both hold JSON, one entry in each line. Leave `tail` with Ctrl+C.
+The Build Dashboard shows under "What the agents do now" what each agent works on, which attempt it is, why the last attempt failed, and its last 10 reports, such as a file that it reads or changes. `status` prints the last report. Maket keeps these reports in memory only, so the list is empty after a restart.
+
+**To see more,** use the terminal. The account in which Maket runs has two files that grow during the work. Both hold JSON, one entry in each line. Leave `tail` with Ctrl+C.
 
 What Maket does, with `my-product` as the name of the project folder:
 
@@ -328,26 +371,24 @@ node packages/cli/src/main.ts request ~/tmp/maket-notes examples/notes/request.m
 | 2. Your decision | You | The question, and a diagram with the command line tool, the service and the API between them | Your answer and your approval |
 | 3. Plan | The agent | The approved description | Three tasks: the service, the command line tool, and the tests of both together |
 | 4. Build | One agent for each task | The task, and the pages that it needs | Tests and code. The first attempt of the command line tool fails on purpose, and the second one succeeds |
-| 5. Complete | Maket | The tested code of the three tasks | An updated main branch on your computer |
+| 5. Complete | The agent, then Maket | The tested code of the three tasks | A guide that Maket has followed, and an updated main branch on your computer |
 
 With the answer "In memory", the list "Temporary solutions" has one entry at the end. That is correct: the notes are lost when the service stops.
 
-**6. Use what was built.**
+**6. Use what was built.** Open **Guide** on the Build Dashboard and do what it says, in the folder of the project. The programs of the example are part of this repository, so they are safe in your own account.
 
 ```bash
 cd ~/tmp/maket-notes
-git log --oneline
-NOTES_PORT=4318 node service/src/main.ts &
-node cli/src/main.ts add "Buy milk"
-node cli/src/main.ts list
-kill %1
+cat maket/description/guide/guide.md
 ```
+
+**Stop the service afterwards,** as the guide says. Otherwise the guide of the next request can't be checked, because the port is in use.
 
 With the answer "In a file", the service keeps the notes in the file `notes.json` in the folder where you start it. `NOTES_FILE` names another file.
 
 Stop Maket with Ctrl+C. When you start it again with the same command, it continues where it stopped, also in the middle of a run.
 
-**7. Start again from the beginning.** Stop Maket first. Then run this, and continue with step 2.
+**7. Start again from the beginning.** Stop Maket first. Then run this, and continue with step 2. To try a source document, send the request in step 3 with `request ~/tmp/maket-notes --source examples/notes/requirements.md`.
 
 ```bash
 cd ~/maket
@@ -365,9 +406,10 @@ Run them in the folder `~/maket`, as `node packages/cli/src/main.ts <command>`. 
 | Command | What it does |
 |---|---|
 | `serve <project> [--simulated-agent <script>] [--port 4747]` | Starts Maket for a project, and prints the address of the Build Dashboard. With `--simulated-agent`, a script returns prepared results, and no real agent starts |
-| `request <project> <file>` | Sends the request in a file |
+| `request <project> [<file>] [--source <document>]` | Sends the request in a file. With `--source`, Maket also reads a document, such as a list of requirements, and gives each entry a number. Without a file, the request is to build what the document describes |
 | `status <project>` | Shows what the Build Dashboard shows, with a complete command for each possible decision |
 | `decide <project> --request <id> --proposal <n> [--answer <question>=<choice>] [--approve \| --request-changes <text>]` | Sends your decision about a proposal. Repeat `--answer` for each question. `status` prints complete commands |
+| `ask <project> --request <id> --proposal <n> <text>` | Asks a question about a proposal. `status` prints the complete command, and later the answer |
 | `retry <project> [--item <id> \| --complete-without-guide]` | Tries again what Maket could not do, for example a task whose agent was missing a program. With `--complete-without-guide`, a request whose guide does not work is completed, and the guide says that it was not checked. `status` prints the complete command |
 | `limit <project> <dollars \| none>` | Changes the most that the agents may spend for the open request. With `none`, nothing limits it |
 | `trace <project> <task>` | Shows everything that happened to a task |
@@ -378,7 +420,8 @@ Run them in the folder `~/maket`, as `node packages/cli/src/main.ts <command>`. 
 
 | What | Where |
 |---|---|
-| The description of a project | `maket/description` in the project, committed |
+| The description of a project, with the guide | `maket/description` in the project, committed |
+| Source documents with their coverage | `maket/sources/<request>` in the project, committed |
 | Files for debugging | `maket/build` in the project. Git ignores it through a line in `.git/info/exclude`, and later through `.gitignore` |
 | Run data: the log, your decisions, the sign-in token and the working folders | `$MAKET_HOME`. The default is `~/Library/Application Support/Maket` on macOS and `~/.local/share/maket` elsewhere |
 | Your settings | `settings.json` in the same folder |

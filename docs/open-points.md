@@ -1,17 +1,18 @@
-# Open points after milestone 3a
+# Open points after milestone 3b
 
 This page collects what is still open: questions for the owner, known limits, and notes for later milestones. It began with the build of milestone 1. Each later milestone removed what it solved, and added its own points.
 
-The number in brackets is the task of the plan where the point came up. "1b", "2" or "3a" stands before the tasks of the later milestones.
+The number in brackets is the task of the plan where the point came up. "1b", "2", "3a" or "3b" stands before the tasks of the later milestones.
 
 - Plan of milestone 1: `docs/superpowers/plans/2026-12-24-milestone-1.md`
 - Plan of milestone 1b: `docs/superpowers/plans/2026-12-26-milestone-1b.md`. Its list 2 says what happened to each point of milestone 1.
 - Plan of milestone 2: `docs/superpowers/plans/2026-12-27-milestone-2.md`. Its list 2 says what happened to each point of milestone 1b.
 - Plan of milestones 3a and 3b: `docs/superpowers/plans/2026-12-29-milestone-3.md`. Its list 2 says what happened to each point of milestone 2. The details of 3a are in `docs/superpowers/plans/2026-12-29-milestone-3a.md`.
+- Plan of milestone 3b: `docs/superpowers/plans/2026-12-31-milestone-3b.md`. Its list 2 says what happened to each point of milestone 3a, and when the others come.
 
 ## Questions for the owner
 
-There is no new question from milestone 3a.
+There is no new question from milestone 3b. The decisions that its sessions made are in the last message of each session. Say in `docs/feedback/milestone-3b.md` when one of them is wrong.
 
 ## Answers of the owner
 
@@ -53,7 +54,7 @@ These answers on milestone 1 still count for later milestones:
 
 ### The shared folder
 
-- The separate account protects the owner's files only as long as the product is not started in the owner's own account. The guide of a real product will begin with a warning, and the owner chooses the account. Milestone 3b builds this. (2, 15)
+- The separate account protects the owner's files only as long as the product is not started in the owner's own account. The guide of a real product begins with a warning, and the owner chooses the account. (2, 15; 3b, 8)
 - Files with `export-ignore` in `.gitattributes` are not in the copy. (2, 13)
 
 ### Run data
@@ -64,7 +65,7 @@ These answers on milestone 1 still count for later milestones:
 - `delete-run-data` lets git forget working copies whose folder is gone (`git worktree prune`). A working copy of the owner on a disk that is not connected at that moment is forgotten too. `git worktree lock` prevents this. (1b, 11)
 - `--restore-main` refuses when files have changes that are not committed, also when another branch is checked out and nothing could be lost. (1b, 11)
 - When a start is interrupted while Maket moves the run data of another project aside, the rest goes to a second folder `-old-<n>`, and the message names only that one. (1b, 10)
-- A log that milestone 1b has written can't be opened with milestone 1, and a log that milestone 2 has written can't be opened with milestone 1b. (1b, 2)
+- A log that milestone 1b has written can't be opened with milestone 1, and a log that milestone 2 has written can't be opened with milestone 1b. In the same way, a log that milestone 3b has written can't be opened with milestone 3a. (1b, 2; 3b, plan)
 - `delete-run-data` leaves the line about `maket/` in `.git/info/exclude` of the project. (2, 11)
 - When two working copies of one repository (`git worktree`) both have run data, `delete-run-data` keeps the branches of all requests, because the copies share them. The last deletion removes them. (1b, final review)
 - `--restore-main` takes a file that was renamed only in upper or lower case, such as `Readme.md` to `README.md`, for a file that is not in git, and refuses. This happens on disks that ignore case, as on macOS. Nothing is lost. (1b, final review)
@@ -74,6 +75,45 @@ These answers on milestone 1 still count for later milestones:
 
 - The scanner does not see `require()`, `import("x").T` inside a type, path aliases from `tsconfig.json`, or `#name` imports. A forbidden import that is written in one of these ways passes. (2)
 - A part with a file that can't be read is listed as "imports not checked". The command `check` prints this note, and the page of the part shows it. (2, 10)
+
+### The conversation and questions
+
+- After the decision about a proposal, no agent starts any more for a question about it. An answer that was interrupted then stays without a text. (3b, 2)
+- What a late answer costs during the next request is not counted for that request. Run health counts its tokens. (3b, 2)
+- The conversation and the coverage show only the open request, or the last one. (3b, plan)
+- A proposal that changes only the glossary stands in the conversation without a line about its change. (3b, 3)
+- `status` has no command for the extra answers. They need the Build Dashboard. (3b, 6)
+
+### Source documents and the coverage
+
+- **Only text documents,** with at most 200 entries and 200,000 characters. PDF and Word files are refused. (3b, 4)
+- **Code finds an entry that is missing in the coverage, but not one in a wrong group.** An agent can also name a behaviour that says something else than the entry. Only the owner sees this. (3b, 5)
+- A title with a line of `-` below it counts as an entry and not as a heading, because it can also be a sentence before a divider. (3b, 4)
+- The headings above an entry are in the data, but no view shows them. An entry that is clear only below its heading is harder to judge. (3b, 5)
+- The document stays in the project in its first form. When a later request changes the description, nothing compares it with the document again. (3b, plan)
+
+### Where a decision comes from
+
+- The Build Dashboard believes the agent about the origin of a decision. When the agent says nothing, Maket says that the agent decided it. (3b, 6)
+- A decision that is removed has no origin. (3b, 6)
+- Decisions of a task that failed for good are not listed. (3b, 6)
+
+### The guide
+
+- **The check of a guide uses the real port of the product.** When the owner has started the product, in any account, the check fails, and an agent tries to repair a guide that is right. (3b, plan, 10)
+- **Maket does not run the steps for a person.** The guide says so at each of them. (3b, plan)
+- **What a person writes by hand in `guide.md`, below the header, is lost** at the next request that builds something. (3b, plan)
+- **The check depends on a text in the output.** A program that says nothing when it is ready needs another step that proves it. (3b, plan)
+- The programs of a guide are ended at once, without a chance to clean up. A program that leaves its process group, or that starts containers through another program, keeps running. (3b, 10)
+- The guide does not say how to update or back up the product, although the design wanted this. (3b, 12)
+- An agent that writes a proposal does not see the guide. (3b, 8)
+- The commands of the guide run on one computer, in one account, with what is installed there. A program that is missing on another computer is not noticed. (3b, 12)
+
+### The live view
+
+- **It is empty after a restart,** until the agents report again. (3b, 7)
+- The session "uses a tool" in the suite for the real agent was written, but nobody has run it. Part 8b.3 of the runbook has the command. (3b, 7)
+- A report can name a path outside the project, because Claude Code saves long results in a folder of its own. (3b, 1)
 
 ### The description
 
@@ -97,7 +137,6 @@ These answers on milestone 1 still count for later milestones:
 - It does not see the rules in a header, and it does not start when only a schema, an example or `words.yaml` changed. (3a, 5)
 - A feature with detail pages gets only the question who uses it. A page of a decision gets no question, and only its sentences are read. (3a, 5)
 - The questions for contracts and parts were not tried with the real agent, and no model stronger than `sonnet` was tried. (3a, 1)
-- When a rewrite fails, the owner sees the earlier proposal with its remark, but not that a rewrite was tried. (3a, 5)
 - Without the setting `models.reader`, it uses the default model of the agent, which can cost more than needed. (3a, 5)
 - A reader that is interrupted waits like every other agent. So a spending limit, or a crash that repeats three times, also asks the owner while the pages are read. (3a, 5)
 
@@ -111,13 +150,12 @@ These answers on milestone 1 still count for later milestones:
 ### Running commands
 
 - A process that leaves its process group on purpose is not stopped at the time limit. (9)
-- A check that runs when the engine is killed keeps running until it ends by itself. (9)
+- A test or a check command that runs when the engine is killed keeps running until it ends by itself. The programs of a guide end. (9; 3b, 10)
 
 ### The run
 
 - The rule for "which tasks are ready" and the entry of a temporary solution exist twice: in the engine, and in planning and attention. A module may not import another module. A test in the runner compares them. (6)
 - **Each attempt of a task starts without the work of the one before.** When a merge is refused, the code is built and reviewed again, also when both reviewers had approved it. The new agent gets the reasons of all earlier attempts, but it can still build something worse. (3a, first real run)
-- A new attempt of a plan or a proposal gets only the reasons of the last attempt, and not of the ones before it. A task gets all of them. (3a, first real run)
 - After a request is complete, its branch `maket/<request>` stays in the project until the run data is deleted. (7)
 - When the main branch has commits that the request lacks, Maket can't complete the request, and shows the git commands that solve it. The owner runs them. (7)
 - The log grows without limit, and holds each proposal three times. (final review)
@@ -132,10 +170,7 @@ These answers on milestone 1 still count for later milestones:
 - Features and detail pages are listed in the order of their file names, and not in the order in which a person needs them. (3a, 11)
 - A new title of a contract or a part is shown as a change only on its own page, and not on the pages that name it. (3a, 8)
 - The glossary is shown only in a proposal that changes it. No page shows all words of the project. (3a, 8)
-- A proposal shows all decisions that it adds or changes, but it does not say which ones came from your answers and which ones the agent made by itself. Milestone 3b builds this. (3a, second real run)
-- A text that was half typed under "Request changes" stays in the browser tab after an approval, until the tab is closed. (3a, 9)
 - The list of what the reviews found was tested, but not looked at in the browser with real findings, because the example has none. (3a, 10)
-- The Build Dashboard does not show what an agent does at the moment. `README.md` says how to follow it in the terminal. Milestone 3b builds this. (3a, plan)
 - The token is part of the address that `serve` prints, so it stays in the history of the terminal and of the browser. (final review)
 
 ## Notes for later milestones
@@ -145,14 +180,12 @@ These answers on milestone 1 still count for later milestones:
 - An adapter reports in `usage` only what this start of the session used, also when it continues an earlier one. Claude Code reports a total of the whole conversation, so its adapter uses another field. (2, 1)
 - **What was tried with the sandbox of macOS (`sandbox-exec`), with reading the home folder forbidden:** shell commands were stopped. `swift test` needs `--disable-sandbox`, because Swift starts a sandbox of its own and macOS does not allow one inside another. `xcodebuild test` built the code, but the tests did not finish in 10 minutes. Without the sandbox they took about 35 seconds. A program started with `simctl spawn` read and wrote the home folder. An agent that runs such commands itself will have the same problems in its sandbox. Test commands that Maket starts have no sandbox. (2026-12-25)
 
-### Milestone 3b: the conversation, source documents and the guide
-
-- Its tasks are in `docs/superpowers/plans/2026-12-29-milestone-3.md`. The detailed plan follows after the owner has tried 3a.
-- What the owner and the other engineer say about the pages in `docs/feedback/milestone-3a.md` goes into that plan.
-- "Tokens for each merged task" in run health counts all agents, also those for proposals, readings and plans. (1, 11)
-
 ### Milestone 4: the full build loop
 
+- The table "Open points, later" in list 2 of the plan of milestone 3b names the known limits above that belong to this milestone.
+- The steps of a guide that need a person come into the queue of the human checks. (3b, plan)
+- The way out of a failed task. (3a, feedback 12)
+- The contract page `local-api` has more than 600 words, so `check` prints a note. It needs a detail page. (3b, 4)
 - Completing a request without its failed tasks. See answer 1. (6)
 - The limit of about 400 changed lines for a task is in the design, but the code checks only the limit of 8 steps. (1b, plan)
 - A real compatibility check for contracts. (3)

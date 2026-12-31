@@ -15,13 +15,19 @@ The Build Dashboard, the command line, the messages and the documents use these 
 | Behaviour | One sentence about a feature that a test can prove | |
 | Steps | What happens in a feature or with a contract, in order. A page has them as a numbered list, or as a diagram when they are many or long | |
 | Glossary | The words of the project with their meanings, and the words that should not be used. They are in the file `words.yaml` | words of the project |
+| Source document | A text that you send with a request, such as a list of requirements. Maket keeps it unchanged in `maket/sources` | |
+| Entry | One numbered piece of a source document: a list item, a paragraph or a row of a table | |
+| Coverage | What happened to each entry of a source document: it is in the description, comes later, was dropped, or is not a requirement | |
+| Conversation | Everything that you, the agents and Maket said about a request, in its order | |
+| Decided by the agent itself | A decision that comes neither from the request nor from an answer of yours. An agent made it and gave its reason | |
+| Guide | How a person starts the product, checks that it works, and stops it. An agent writes it, and Maket follows it on a clean copy of the project | |
 | Reader check | Another agent reads the changed pages of a proposal before you do, and says what is not clear | |
 | Action required | The questions and approvals that Maket waits for | what needs you, item |
 | Your decision | Your answers, together with your approval or the changes that you request | |
 | Task | One piece of the build. One agent works on it | |
 | Temporary solution | Something simple that works now and must be replaced later, such as notes that are kept only in memory | stand-in |
 | Failed task | A task that failed three times. Maket does not try it again | set aside |
-| Agent | The program that writes proposals, plans, code and reviews | session |
+| Agent | The program that writes proposals, plans, code, reviews, answers and guides | session |
 | Simulated agent | A script that returns prepared results in place of an agent | fake, scripted fake |
 | Usage limit | How much your plan for the agent allows in some hours or days. It is reset by itself, and Maket waits for that | |
 | Spending limit | The most that the agents may spend for one request. You set it, and only you can raise it | |

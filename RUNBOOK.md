@@ -20,7 +20,7 @@ Follow the parts in order. Each part says what to do, what you should see, and w
 | 12 | Milestone 6: adopt | Claude, then Maket |
 | 13 | After milestone 6 | |
 
-Parts 8b to 13 are less exact than parts 1 to 5, because each plan depends on what you learn from the milestone before it. The last task of every milestone corrects this runbook.
+Parts 9 to 13 are less exact than parts 1 to 5, because each plan depends on what you learn from the milestone before it. The last task of every milestone corrects this runbook.
 
 **The new macOS account is needed from part 5 on, not earlier.** Milestones 1 and 1b use a simulated agent, which returns prepared results from a script, so they run in your own account.
 
@@ -319,7 +319,7 @@ If you use one account, you still need both folders. A session that changes Make
 Start a session with the command of part 2. Paste this, with the right numbers:
 
 ```text
-Plan milestone 3b of Maket. Follow part 6, step 1, and part 8b of RUNBOOK.md.
+Plan milestone 4 of Maket. Follow part 6, step 1, and part 9 of RUNBOOK.md.
 ```
 
 Milestone 1b is part 6b, milestone 2 is part 7, milestone 3a is part 8a, milestone 3b is part 8b, milestone 4 is part 9, milestone 5 is part 11, and milestone 6 is part 12.
@@ -355,7 +355,7 @@ Read the two lists and the headings of the tasks. You don't need to read the tes
 For each session of the plan, start a new one with the command of part 2 and paste this, with the right numbers:
 
 ```text
-Build session 1 of milestone 3b. Follow part 6, step 3 of RUNBOOK.md.
+Build session 1 of milestone 4a. Follow part 6, step 3 of RUNBOOK.md.
 ```
 
 **Rules for the building session:**
@@ -424,8 +424,6 @@ The milestone table does not mention these parts of the design. The last column 
 
 | Requirement | Design section | Milestone |
 |---|---|---|
-| The coverage list: every requirement of a source document is kept, deferred or dropped with a reason | 4.1 | 3b |
-| The answers "you didn't need to tell me" and "you should have told me" | 7 | 3b |
 | The import check for languages other than TypeScript | 6 | 4 |
 | Comparing a proposal with the owner's earlier answers and rules | 7 | 4 |
 | The limit of about 400 changed lines for a task. The code checks only the limit of 8 steps | 8.3 | 4 |
@@ -695,7 +693,7 @@ Stop the service with Ctrl+C. It keeps the notes in `~/.notes/notes.jsonl`.
 
 **Do not leave out the port.** The product uses 4747 when you name no other, and Maket uses that port already. Without `NOTES_URL`, the command line tool then talks to Maket and prints an error that does not say so.
 
-These commands are for the run of 2026-12-28. An agent can choose other file names in another run. Then look in `maket/description/parts` in the folder of the product. The product has no guide of its own yet. That is part of milestone 3b.
+These commands are for the run of 2026-12-28. An agent can choose other file names in another run. Then look in `maket/description/parts` in the folder of the product. The product of that run has no guide. Since milestone 3b, Maket writes one for each product.
 
 The example is small. If a request is complete before you have tried everything, delete its run data with the command of part 3, but in the Maket account and in `~/maket`. Then send the request again.
 
@@ -954,23 +952,174 @@ When everything is complete, delete `/Users/Shared/maket-address.txt` in the Mak
 
 ## Part 8b: Milestone 3b, the conversation, source documents and the guide
 
-**Before you plan:** write the feedback of part 8a. The tasks of 3b are already in `docs/superpowers/plans/2026-12-29-milestone-3.md`, which you have reviewed.
+You can ask about a proposal, send a document with requirements, see what each agent does now, and follow a guide that Maket has tried. The plan is `docs/superpowers/plans/2026-12-31-milestone-3b.md`.
 
-**Plan it** with the text of step 1. **The plan must contain:**
+There are three trials. Do all of them before you merge.
 
-- The conversation that turns a request or a source document into a proposed description, with the coverage list.
-- The guide for operating the product, and the check that runs its commands on a clean copy.
-- What each running agent does at the moment, on the Build Dashboard.
-- The same words as before for why Maket waits, what an agent is missing, the time and the cost.
+### 8b.1 Follow the guide of the example (own account)
 
-**Where you follow the guide:** the guide of the example is safe in your own account. The guide of a real product begins with a warning that agents wrote its programs, and you choose the account each time.
+This is test S6. It costs nothing. Run these commands in the folder of Maket, on the branch `milestone-3b`:
 
-**Try it:**
+```bash
+cd ~/git/maket
+git switch milestone-3b && pnpm install --frozen-lockfile
+mkdir -p ~/tmp/maket-guide
+git -C ~/tmp/maket-guide init -b main && git -C ~/tmp/maket-guide commit --allow-empty -m "start"
+node packages/cli/src/main.ts serve ~/tmp/maket-guide --simulated-agent examples/notes/script.ts
+```
+
+Open the address that it prints. Send the request from a second terminal window:
+
+```bash
+cd ~/git/maket
+node packages/cli/src/main.ts request ~/tmp/maket-guide --source examples/notes/requirements.md
+```
+
+Approve with the answer "In memory", and wait until the request is complete. This takes less than half a minute. Then go to the project, open **Guide** on the Build Dashboard, and do only what it says:
+
+```bash
+cd ~/tmp/maket-guide
+```
 
 | Do this | It must be true |
 |---|---|
-| Follow the guide of the example in your own account, and do only what it says | The example runs. This is test S6 |
-| Give Maket a source document of one or two pages with 10 requirements. This needs the real agent in the Maket account. Set a limit of 5 dollars for this request | All 10 are in the coverage list |
+| Follow the guide from step 1 to the end, and use nothing else | The product runs, and each step shows what the guide says. This is test S6 |
+| Read the note at the top of the guide | It says which steps Maket has run, and which step needs a person |
+
+Stop the service as the guide says, before you continue. The next check of a guide needs its port.
+
+### 8b.2 A question, an extra answer and the live view (own account)
+
+This costs nothing too. Stop Maket with Ctrl+C, and begin again. Type `maket-guide` when it asks for the name:
+
+```bash
+cd ~/git/maket
+node packages/cli/src/main.ts delete-run-data ~/tmp/maket-guide --restore-main
+node packages/cli/src/main.ts serve ~/tmp/maket-guide --simulated-agent examples/notes/script.ts
+```
+
+Send the same request as in 8b.1, and open the new address. The simulated agent has one answer for every question.
+
+| Do this | It must be true |
+|---|---|
+| Before you approve, press **Ask a question** and send "Why is there a service?" | The answer appears below "Your questions about this proposal". The proposal is still number 1 and still waits |
+| Read "Your source document" | 6 of 10 entries are in the proposal. You can say why each of the other 4 is not |
+| At the decision "Use the service on one computer only", press **You should have told me** | The button shows that your answer is recorded, and you can take it back. The request does not change |
+| Approve, and watch "What the agents do now" | You can say what each agent does, and why the first attempt of the command line tool failed |
+| When the request is complete, open the conversation, the coverage and run health | The conversation holds everything that you sent, in its order. The coverage says where each entry is. Run health lists your extra answer |
+
+### 8b.3 A source document with the real agent (Maket account)
+
+**This costs money or a part of your plan.** The limit is 10 dollars for the request. Until now, the real agent has written coverage lists, answers and guides only in an experiment, so expect something new.
+
+**1. Own account:** push the branch.
+
+```bash
+cd ~/git/maket
+git push origin milestone-3b
+```
+
+**2. Maket account:** get the branch. Do this only when no request is active in any project, and stop Maket first.
+
+```bash
+cd ~/maket
+git fetch && git switch milestone-3b && git pull
+pnpm install --frozen-lockfile
+claude auth status        # expect: "loggedIn": true
+```
+
+**3. Write the settings.** This replaces the settings that were there, so keep other ones that you need:
+
+```bash
+mkdir -p /Users/Shared/maket
+mkdir -p ~/Library/Application\ Support/Maket
+cat > ~/Library/Application\ Support/Maket/settings.json <<'END'
+{ "sharedFolder": "/Users/Shared/maket", "models": { "reader": "sonnet" }, "spendingLimitUsd": 10 }
+END
+```
+
+**4. Write the document.** Use this one, or one of your own with one or two pages and 10 requirements:
+
+```bash
+cat > ~/tmp/books.md <<'END'
+# Lending books in the office
+
+Our office has a shelf with about 200 books. Until now, people wrote on a sheet of paper who has which book.
+
+## Books
+
+- A person can add a book with its title and its author from the terminal. The tool prints the number of the book.
+- The list shows each book with its number, its title, and who has it until when.
+- A person can search for books by a part of the title.
+
+## Lending
+
+- A person can lend a book to somebody, with the number of the book and the name of the borrower.
+- A loan lasts four weeks.
+- When a book is lent out and somebody else wants it, this person is put on a waiting list. When the book comes back, it is reserved for the first person on the list for three days. After that, it is reserved for the next one.
+- A person can mark a book as returned.
+- A person can extend a loan once, but not when somebody waits for the book.
+
+## Technology
+
+A small service keeps the books and the loans. The command line tool talks to it over HTTP, and never reads the data in another way.
+
+## Later
+
+The borrower gets an email two days before the loan ends.
+END
+```
+
+**5. Make a new, empty project and start Maket.** Leave this terminal window open:
+
+```bash
+mkdir -p ~/tmp/maket-books && cd ~/tmp/maket-books
+git init -b main && git commit --allow-empty -m "start"
+cd ~/maket
+node packages/cli/src/main.ts serve ~/tmp/maket-books
+```
+
+**6. Send the document** from a second terminal window. From here on, real agents work:
+
+```bash
+echo '<the address, with its token>' > /Users/Shared/maket-address.txt
+cd ~/maket
+node packages/cli/src/main.ts request ~/tmp/maket-books --source ~/tmp/books.md
+```
+
+**7. Own account:** open the Build Dashboard, read the proposal, ask at least one question, and decide.
+
+```bash
+open "$(cat /Users/Shared/maket-address.txt)"
+```
+
+| Do this | It must be true |
+|---|---|
+| Compare the document with "Your source document" in the approval | Each of the 10 requirements is in one of the groups, and you agree with the group. The first paragraph is "Not a requirement" |
+| Look at the steps of a page, if one has a diagram | You can read it. The diagrams of a real agent were never judged before |
+| Look at "Decisions in this proposal" | For each decision you can say if it came from the document, from you or from the agent |
+| Watch "What the agents do now" for some minutes | You can say what each agent does, without the terminal |
+| **Maket account:** follow the guide when the request is complete, in the folder `~/tmp/maket-books` | The product runs, with no help beyond the guide. The guide begins with a warning |
+| Open run health | You can see what the questions and the guide used |
+
+When the limit is reached, Maket waits, and you can raise it on the Build Dashboard. When something fails, do part 7.5, with `maket-books` in place of `maket-notes` and `milestone-3b` in place of `milestone-2`.
+
+When everything is complete, delete `/Users/Shared/maket-address.txt` in the Maket account.
+
+**The suite for the real agent has one session that nobody has run yet,** "uses a tool". It checks that the reports of the live view still have the same form. When you want to run it, each of its sessions may cost at most 0.25 dollars, and all together less than 2 dollars:
+
+```bash
+cd ~/maket
+node --test adapters/harness-claude-code/src/real.ts
+```
+
+**Test S5 stays open.** It needs another engineer who is not a native English speaker, as part 8a.1 describes. Do it as soon as somebody is available, at the latest in part 10.
+
+### 8b.4 Feedback, merge, update
+
+1. **Own account:** write `docs/feedback/milestone-3b.md`. The headings are there already.
+2. Do part 6, steps 5 and 6. Repair what is wrong on this branch before you merge.
+3. **Maket account:** do part 6, step 7.
 
 ---
 
@@ -1137,7 +1286,7 @@ The first project is finished when all eight tests of design section 12 have pas
 
 | Test | S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8 |
 |---|---|---|---|---|---|---|---|---|
-| Part | 10 | 11 | 12 | 10 | 8 | 8, 10 | 7 | 10 |
+| Part | 10 | 11 | 12 | 10 | 8a, 10 | 8b, 10 | 7 | 10 |
 
 After that come the future directions of design section 13. Each one is a project of its own with its own design, so it starts with a conversation and not with a plan. The design proposes to begin with the reviewer from another company, because it is the smallest one and it improves quality where no person checks:
 

@@ -1,6 +1,6 @@
 # Maket: design
 
-- **Status:** approved by the owner on 2026-12-24. Changed on 2026-12-26 with the approved [design of milestone 1b](2026-12-26-milestone-1b-design.md), and on 2026-12-27 with what milestone 2 decided and found out
+- **Status:** approved by the owner on 2026-12-24. Changed on 2026-12-26 with the approved [design of milestone 1b](2026-12-26-milestone-1b-design.md), on 2026-12-27 with what milestone 2 decided and found out, and on 2026-12-31 with what milestone 3b decided and found out
 - **Date:** 2026-12-24
 - **Name:** Maket, Indonesian for an architect's scale model. **[owner]**
 
@@ -83,7 +83,7 @@ maket/
       api/examples/*.json       real examples that both sides test against
     decisions/
       0003-local-first-sync.md  a structural decision and its reason
-    guide/                      how to operate the product
+    guide/guide.md              how to operate the product; written by Maket only
   sources/<request>/            the source document of a request, and its coverage list; committed
   build/                        for agents and debugging; ignored by git
     tasks/                      the current tasks
@@ -116,7 +116,7 @@ maket/
 - A contract marked `deployed`, such as an API used by apps that are already on people's phones, can't be broken. The old version stays until nobody uses it.
 - A contract with an outside system is marked `external` and can't be changed.
 
-**The source document.** When its proposal is approved, the description replaces the document it came from. The source is kept unchanged in `maket/sources/<request>/`, together with its coverage list. **[owner]** Tasks never read it. To make sure nothing is lost, the proposal also contains a coverage list: code numbers each paragraph, list item and table row of the source, and each number is mapped to a behaviour or a rule, deferred, dropped, or marked as not a requirement, such as background. The last three need a reason. **[owner]** A script checks that no number is missing from the list, and the owner sees these three groups before the approval. So a proposal for a source document always waits for an approval. **[call]** Large content, such as session scripts, stays in its own files, and a page links to it. **[call]**
+**The source document.** When its proposal is approved, the description replaces the document it came from. The source is kept unchanged in `maket/sources/<request>/`, together with its coverage list. **[owner]** Tasks never read it. To make sure nothing is lost, the proposal also contains a coverage list: code numbers each paragraph, list item, table row and block of code of the source, also a heading without a text below it, and each number is mapped to a behaviour or a rule, deferred, dropped, or marked as not a requirement, such as background. The last three need a reason. **[owner]** A script checks that no number is missing from the list, and the owner sees these three groups before the approval. So a proposal for a source document always waits for an approval. A document is a text file with at most 200 entries and 200,000 characters. **[call]** Large content, such as session scripts, stays in its own files, and a page links to it. **[call]**
 
 **Status is never written in the description.** It is computed from tests and the log.
 
@@ -159,9 +159,9 @@ A script checks that every diagram can be drawn and that each name in it exists.
 
 ### 4.3 The guide for operating the product
 
-`guide/` tells a person how to operate what was built: set up, configure, start, stop, check that it works, update, back up, and solve known problems. It follows the same writing rules.
+`guide/guide.md` tells a person how to operate what was built: start it from a clean copy, check that it works, stop it, configure it, and solve known problems. Updating and backing up are not in it yet. An agent returns the steps as data, and code writes the file, so an agent can't make a mistake in its form. Each request that builds something replaces the file. A proposal can't change it. **[call]**
 
-**The guide is tested.** When all tasks of a request are merged, the engine runs the guide's commands on a clean copy of the project. A command that fails, or that prints something else than the guide says, is a failed check, and an agent writes the guide again. After three attempts the owner chooses: try again, or complete the request without a checked guide. The guide then says at its top that it was not checked, and which step failed. **[owner]** Steps that need a person, such as entering a store password, are marked and queued, and Maket does not run them. Until milestone 4 they are only marked. A script adds the list of temporary solutions that are still in use. **[call]**
+**The guide is tested.** When all tasks of a request are merged, the engine runs the guide's commands on a clean copy of the project. A command that fails, or that prints something else than the guide says, is a failed check, and an agent writes the guide again. A step can say that its command keeps running, such as a service. It is ready as soon as it prints the text of the guide, and it ends after the last step, also when Maket is killed. **[call]** After three attempts the owner chooses: try again, or complete the request without a checked guide. The guide then says at its top that it was not checked, and which step failed. **[owner]** Steps that need a person, such as entering a store password, are marked and queued, and Maket does not run them. Until milestone 4 they are only marked. A script adds the list of temporary solutions that are still in use. **[call]**
 
 **Where a person follows it. [owner]** The guide of the example is safe in the owner's own account. The guide of a real product starts with a fixed warning that its programs were written by agents, and the owner chooses the account.
 
@@ -233,7 +233,7 @@ flowchart LR
 4. Only allowed paths changed.
 5. No existing test was removed or weakened, unless its behaviour changed in the description.
 
-**Review.** An agent that did not write the code reviews every task that touches a risk area (section 7), and a random sample of the others. Risk areas get two independent reviews, because in the vanilla trials one review found a password defect in one run and missed the same defect in the next. The model and the harness are set per role (proposal, reader check, plan, build, review), so that a reviewer from another company can be added later.
+**Review.** An agent that did not write the code reviews every task that touches a risk area (section 7), and a random sample of the others. Risk areas get two independent reviews, because in the vanilla trials one review found a password defect in one run and missed the same defect in the next. The model is set per role (proposal, reader check, plan, build, review, answer, guide). The harness will be set in the same way, so that a reviewer from another company can be added later.
 
 **Merge.** One request is active at a time, and it has its own branch. **[call]** Tasks merge into it one at a time. All checks run after each merge. A merge that breaks them is reverted, and its task is opened again.
 
@@ -413,7 +413,9 @@ flowchart LR
 | Assemble the context of an agent | Write tests and code |
 | Run tests, merge, revert | Review code |
 | Compute status, changes and alerts | Read a changed page as a new reader |
-| Run the guide's commands | Write the steps that a script draws |
+| Run the guide's commands, and write the guide from its steps | Write the steps that a script draws, and those of the guide |
+| Number the entries of a source document, and find a gap in the coverage | Say what happens to each entry |
+| Put the conversation together from the log | Answer a question of the owner |
 
 A new use of an agent needs a reason why code can't do it. The view of run health shows tokens per merged task and per kind of call, so that waste is visible.
 
@@ -492,7 +494,9 @@ So the engine relies on none of the optional ones:
 
 The engine is a local service with an API on `localhost`, protected by a token. The CLI and the Build Dashboard use only that API, and so will every later client. Each command records who sent it.
 
-**The Build Dashboard** runs in an ordinary browser. It opens with the content of section 6. From there, links lead to the overview, to each feature, contract and part, and to run health. Later milestones add the guide, the queue and the conversation.
+**The Build Dashboard** runs in an ordinary browser. It opens with the content of section 6. From there, links lead to the overview, to each feature, contract and part, and to run health. Links also lead to the conversation, the coverage of a source document and the guide. A later milestone adds the queue.
+
+**What each agent does now** stands on the Build Dashboard: its task, its attempt, why the last attempt failed, and its last 10 reports. These reports are kept in memory only. They are not in the log, and the list is empty after a restart. **[call]**
 
 **Every command that Maket shows works when it is copied. [owner]** It contains the full path of the program and of the project.
 
@@ -500,7 +504,7 @@ The engine is a local service with an API on `localhost`, protected by a token. 
 
 From the first commit: **[owner]**
 
-- **The log is complete.** Every decision, effect and result is an event with its cause.
+- **The log is complete.** Every decision, effect and result is an event with its cause. Only what an agent reports during its work is left out, because it changes nothing and would make the log much longer.
 - **Traces.** Run, task, session and check are nested OpenTelemetry spans. Claude Code accepts a parent trace, so its own spans join them. Export is off by default. The setting `traceUrl` turns it on.
 - **Every failure says where it happened:** module, effect, task, and the command that repeats it.
 - **Measures:** tokens and time per merged task, tasks that pass the first time, what reviews find, defects found later and the task they came from, and hours spent waiting for the owner.
