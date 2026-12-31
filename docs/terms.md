@@ -14,6 +14,7 @@ The Build Dashboard, the command line, the messages and the documents use these 
 | Feature | Something that a user can do | |
 | Behaviour | One sentence about a feature that a test can prove | |
 | Steps | What happens in a feature or with a contract, in order. A page has them as a numbered list, or as a diagram when they are many or long | |
+| Glossary | The words of the project with their meanings, and the words that should not be used. They are in the file `words.yaml` | words of the project |
 | Reader check | Another agent reads the changed pages of a proposal before you do, and says what is not clear | |
 | Action required | The questions and approvals that Maket waits for | what needs you, item |
 | Your decision | Your answers, together with your approval or the changes that you request | |

@@ -203,7 +203,9 @@ export const SnapshotSchema = z.strictObject({
     needs: z.array(z.string()),
     status: TaskStatusSchema,
     attempts: z.int(),
+    /** Why the last attempt failed, and why each one before it failed. */
     notes: z.array(z.string()),
+    earlierNotes: z.array(z.array(z.string())),
   })),
   items: z.array(ItemSchema),
   proven: z.array(z.string()),

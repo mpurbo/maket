@@ -1,4 +1,4 @@
-import type { Dashboard, TraceLine } from "@maket/contracts";
+import type { Dashboard, Inline, TextBlock, TraceLine } from "@maket/contracts";
 
 type Request = NonNullable<Dashboard["request"]>;
 type Decision = NonNullable<Dashboard["decision"]>;
@@ -50,7 +50,7 @@ export const signInText = (signIn: Dashboard["signIn"]): string | null => (signI
   : `The sign-in of the agent ends on ${new Date(signIn.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Sign in again in the account where Maket runs.`);
 
 const STATES: Record<Request["steps"][number]["state"], string> = {
-  "done": "done", "current": "now", "next": "", "not needed": "not needed", "stopped": "stopped",
+  "done": "done", "current": "now", "next": "", "not needed": "not needed", "stopped": "stopped", "failed": "a task failed",
 };
 
 const requestLines = ({ request, commands }: Dashboard): string[] => {
@@ -114,11 +114,41 @@ const decideLines = ({ request, proposal, questions, approval, note }: Decision,
   ];
 };
 
+/** What stands above the decisions of a proposal. The Build Dashboard shows the same sentence. */
+export const DECISIONS = "The agent asks only about choices that are costly to undo, and makes the other decisions itself. Request changes if you disagree with one.";
+
+/** A link to a page is only its text here. The address of another link would be lost. */
+const lineOf = (line: Inline[]): string =>
+  line.map(({ text, look, to }) => `${look === "code" ? `\`${text}\`` : text}${to === null || to.startsWith("#") ? "" : ` (${to})`}`).join("");
+
+const named = (words: string[]): string => words.map((w) => `“${w}”`).join(" or ");
+
+/** The text of a page for a terminal. */
+const blockText = (b: TextBlock): string => {
+  switch (b.kind) {
+    case "paragraph":
+    case "heading": return lineOf(b.text);
+    case "list": return b.items.map((item, i) => `${b.isNumbered ? `${i + 1}.` : "-"} ${lineOf(item)}`).join("\n");
+    case "code": return b.text;
+    case "table": return [b.head, ...b.rows].map((row) => row.map(lineOf).join(" | ")).join("\n");
+  }
+};
+
+const glossaryLines = ({ glossary }: Decision): string[] => (glossary === null ? [] : [
+  "",
+  "Glossary:",
+  ...glossary.words.flatMap((w) => [`- ${w.word} (${w.mark.toLowerCase()}): ${w.means}`, ...(w.before === null ? [] : [`    Before: ${w.before}`])]),
+  ...glossary.preferred.flatMap((w) => [
+    `- Write “${w.write}”${w.insteadOf.length === 0 ? "" : `, and not ${named(w.insteadOf)}`} (${w.mark.toLowerCase()})`,
+    ...(w.before === null || w.before.length === 0 ? [] : [`    Before: not ${named(w.before)}`]),
+  ]),
+]);
+
 const pageLines = ({ pages, unclear }: Decision, address: Address): string[] => [
   ...(pages.length === 0 ? [] : [
     "",
-    `Changed pages (${pages.length}):`,
-    ...pages.flatMap((p) => [`- ${p.title} (${p.kind.toLowerCase()}): ${p.counts}`, ...(p.to === null ? [] : [`    ${address(p.to)}`]), ...p.notes.map((n) => indent(n, "    "))]),
+    `What this proposal changes (${pages.length}):`,
+    ...pages.flatMap((p) => [`- ${p.title} (${p.kind.toLowerCase()}, ${p.mark.toLowerCase()}): ${p.counts}`, ...(p.to === null ? [] : [`    ${address(p.to)}`]), ...p.notes.map((n) => indent(n, "    "))]),
   ]),
   ...unclear,
 ];
@@ -141,10 +171,15 @@ const decisionLines = (d: Dashboard, decision: Decision, command: Command, addre
       `Approval of proposal ${proposal}: Do you approve this proposal?`,
       indent(approval.counts),
       ...d.structure.boxes.flatMap(boxLines).map((line) => indent(line)),
-      ...approval.decisions.map((c) => `  Changed decision: ${c.title}\n${indent(c.text, "    ")}`),
+      ...(approval.decisions.length === 0 ? [] : [
+        "  Decisions in this proposal:",
+        `    ${DECISIONS}`,
+        ...approval.decisions.flatMap((c) => [`    - ${c.title} (${c.mark.toLowerCase()})`, indent(c.text.map(blockText).join("\n\n"), "        ")]),
+      ]),
       ...approval.breaks.map((b) => `  The contract ${b.contract} changes in a way that breaks its current users: ${b.users.join(", ")}`),
     ]),
     ...pageLines(decision, address),
+    ...glossaryLines(decision),
     "",
     ...decideLines(decision, command),
   ];
@@ -177,7 +212,7 @@ const failedLines = ({ failed, commands }: Dashboard): string[] => [
   withCount("Failed tasks", failed.length),
   ...failed.flatMap((t) => [
     `- ${t.title}`,
-    ...t.reasons.map((r) => indent(r, "    ")),
+    ...t.attempts.flatMap(({ attempt, reasons }) => [`    Attempt ${attempt} failed:`, ...reasons.map((r) => indent(r, "      "))]),
     ...(t.waiting.length === 0 ? [] : [`    These tasks wait for it: ${t.waiting.join(", ")}`]),
   ]),
   "Maket does not try a failed task again. In this version, the only way out is to delete the run data:",

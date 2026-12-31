@@ -1,8 +1,10 @@
 import type { Box, ContractPage, Dashboard, Description, Mark, PartPage, Snapshot, StructuralChange } from "@maket/contracts";
 import { layout } from "./layout.ts";
+import { partFile } from "./refs.ts";
 import { isApprovalOpen, versionOf } from "./request.ts";
 import { cellsOf, features, partStatus, topOf } from "./status.ts";
 import type { Cell } from "./status.ts";
+import { readText } from "./text.ts";
 
 export const EXTERNAL = "External system";
 
@@ -57,7 +59,7 @@ const drawnIn = (d: Description, c: ContractPage, mark: Mark | null): Drawn[] =>
   const box: Content = {
     id: externalId(c), title: c.producer === null ? c.title : EXTERNAL, isExternal: true,
     kind: mark === null || mark === "No change" ? EXTERNAL : mark, words: mark === null || mark === "No change" ? EXTERNAL : `${mark} external system`,
-    text: "This is an external system. Maket does not build or change it.", features: [],
+    text: [{ kind: "paragraph", text: [{ text: "This is an external system. Maket does not build or change it.", look: "plain", to: null }] }], features: [],
   };
   const isKnown = (id: string): boolean => topLevel(d).some((p) => p.id === id);
   const users = [...new Set(c.consumers.map((id) => topOf(d, id)))].filter(isKnown);
@@ -81,7 +83,7 @@ export const structure = (i: StructureInput): Dashboard["structure"] => {
     .flatMap((c) => drawnIn(shown.contracts.includes(c) ? shown : before!, c, showsChanges ? markOf(changes, c.id) : null));
   const isDrawn = (id: string): boolean => i.only === undefined || contracts.some((c) => c.provider === id || c.users.includes(id));
   const parts = byId(topLevel(before), topLevel(shown)).filter((p) => isDrawn(p.id)).map((p): Content => ({
-    id: p.id, title: p.title, isExternal: false, text: p.body.trim(),
+    id: p.id, title: p.title, isExternal: false, text: readText(p.body, partFile(shown.parts.includes(p) ? shown : before!, p)),
     ...(showsChanges ? changesOfPart(i, p.id) : statusOfPart(i, p.id)),
   }));
   const boxes = [...parts, ...contracts.flatMap((c) => (c.box === null ? [] : [c.box]))];

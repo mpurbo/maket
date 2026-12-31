@@ -56,14 +56,21 @@ test("the counts name each kind of change once", () => {
   assert.equal(counts(), "The structure does not change. An approval is needed, because you sent an earlier proposal back.");
 });
 
-test("a changed decision is shown with its title and its text, also when it is removed", () => {
+test("[request.decide/9] a decision is shown with its title, what happens to it, and its text with links and code", () => {
   const page = (id: string, body: string) => ({ id, title: `Decision ${id}`, body });
+  const plain = (text: string) => ({ text, look: "plain" as const, to: null });
+  const paragraph = (...text: object[]) => ({ kind: "paragraph", text });
   const main: Description = { ...notes, decisions: [page("1", "Old"), page("2", "Gone")] };
-  const shown: Description = { ...notes, decisions: [page("1", "\nNew\n")] };
-  const changes: StructuralChange[] = ["1", "2"].map((id) => ({ kind: "decision-changed", id, breaks: false }));
-  assert.deepEqual(view(waitsFor([approval], changes), shown, main)!.approval!.decisions, [
-    { title: "Decision 1", text: "New" }, { title: "Decision 2", text: "The proposal removes this decision. It says now:\n\nGone" },
+  const shown: Description = { ...notes, decisions: [page("1", "\nThe [service](../parts/service/part.md) uses `fs`.\n"), page("3", "Added")] };
+  const changes: StructuralChange[] = ["1", "2", "3"].map((id) => ({ kind: "decision-changed", id, breaks: false }));
+  const { decisions, counts } = view(waitsFor([approval], changes), shown, main)!.approval!;
+  assert.deepEqual(decisions, [
+    { title: "Decision 1", mark: "Changed", text: [paragraph(plain("The "), { text: "service", look: "plain", to: "#/part/service" }, plain(" uses "), { text: "fs", look: "code", to: null }, plain("."))] },
+    { title: "Decision 2", mark: "Removed", text: [paragraph(plain("The proposal removes this decision. It says now:")), paragraph(plain("Gone"))] },
+    { title: "Decision 3", mark: "New", text: [paragraph(plain("Added"))] },
   ]);
+  assert.equal(counts, "1 new decision, 1 changed decision, 1 removed decision");
+  assert.equal(view(waitsFor([approval], changes.slice(2)), shown, null)!.approval!.counts, "1 new decision");
 });
 
 test("a contract that breaks its users is named with the titles of its users in main", () => {

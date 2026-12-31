@@ -52,6 +52,7 @@ const STOPPED: Record<Stopped["step"], string> = {
 type Moment = { step: number; now: string; action: string };
 const NO_ACTION = "No action is required.";
 const ACTION = "Action is required.";
+const SEE_FAILED = 'See "Failed tasks".';
 
 const buildMoment = (s: Snapshot): Omit<Moment, "step"> => {
   const open = openRetries(s);
@@ -61,8 +62,9 @@ const buildMoment = (s: Snapshot): Omit<Moment, "step"> => {
   if (working.every(isStuck)) {
     if (s.tasks.some((t) => t.status === "blocked")) return { now: "Maket waits, because an agent is missing something.", action };
     if (working.length > 0) return { now: "Maket waits, because a review could not be completed.", action };
-    if (s.tasks.some((t) => t.status === "set-aside")) return { now: "The build stands still, because a task failed.", action: 'See "Failed tasks".' };
+    if (s.tasks.some((t) => t.status === "set-aside")) return { now: "The build stands still, because a task failed.", action: SEE_FAILED };
   }
+  if (s.tasks.some((t) => t.status === "set-aside")) return { now: "A task failed. Agents continue with the tasks that do not need it.", action: open.length > 0 ? ACTION : SEE_FAILED };
   return { now: "Agents build the tasks. Maket runs the tests, and merges a task when all tests pass.", action };
 };
 
@@ -87,7 +89,7 @@ const momentInPhase = (s: Snapshot, events: Event[]): Moment => {
       const cause = last === undefined ? "" : ` Reason for the new proposal: ${causeOf(last)}${last.verdict === null ? "." : ""}`;
       const now = step === "reading" ? `Another agent checks if proposal ${s.round} is clear.`
         : step === "rewriting" ? `The agent rewrites what was not clear in proposal ${s.round}.` : `The agent writes proposal ${s.round}.`;
-      return { step: PROPOSAL, now, action: `${NO_ACTION} You decide when the proposal is ready.${cause}` };
+      return { step: PROPOSAL, now, action: `${NO_ACTION} Maket asks for your decision when the proposal is ready.${cause}` };
     }
     case "planning": return { step: PLAN, now: "The agent divides the proposal into tasks.", action: NO_ACTION };
     case "building": return { step: BUILD, ...buildMoment(s) };
@@ -131,10 +133,11 @@ const stepsOf = (s: Snapshot, current: number): Step[] => {
   // A step that the request never needed is not "done".
   const isLeftOut = (i: number): boolean =>
     (i === DECISION && current > DECISION && s.decisions.length === 0) || ((i === PLAN || i === BUILD) && current === COMPLETE && s.tasks.length === 0);
+  const hasFailed = phase === "building" && s.tasks.some((t) => t.status === "set-aside");
   const stateOf = (i: number): Step["state"] => {
     if (isLeftOut(i)) return "not needed";
     if (i !== current) return i < current ? "done" : "next";
-    return phase === "stopped" ? "stopped" : phase === "closed" ? "done" : "current";
+    return phase === "stopped" ? "stopped" : phase === "closed" ? "done" : hasFailed ? "failed" : "current";
   };
   return STEPS.map((name, i) => ({ name, state: stateOf(i) }));
 };

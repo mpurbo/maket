@@ -28,4 +28,4 @@ behaviours:
 One agent works on a task, in a folder of its own. Maket accepts the task only when its tests prove the new behaviour, and then merges it into the branch of the request.
 
 - **Tests of several parts together** are a task of their own, which comes last. They can pass without new code, because the parts exist already.
-- **A failed task** can't be repeated in this version, so its request can't be completed. The Build Dashboard shows the reason.
+- **A failed task** can't be repeated in this version, so its request can't be completed. The Build Dashboard shows why each attempt failed.

@@ -1,10 +1,10 @@
 // The Build Dashboard. It draws what the local API gives: the dashboard, or one page of the description.
 import { changesBody, firstButton, limitBody, situationOf } from "./decision.js";
-import { structure as structureNode } from "./diagrams.js";
-import { button, command, h, heading, onDemand, output } from "./nodes.js";
-import { changedPagesNode, contractNodes, featureRows, healthNodes, nothingNodes, pageNodes, temporaryCards } from "./pages.js";
+import { markNode, structure as structureNode } from "./diagrams.js";
+import { blocks, button, command, h, heading, onDemand, output } from "./nodes.js";
+import { contractNodes, featureRows, healthNodes, nothingNodes, pageNodes, proposalNodes, temporaryCards } from "./pages.js";
 import { draftKeys, readDraft, routeOf, writeText } from "./route.js";
-import { costText, dollars, signInText, timeText, waitText } from "./words.js";
+import { costText, DECISIONS, dollars, signInText, timeText, waitText } from "./words.js";
 
 const byId = (id) => document.getElementById(id);
 
@@ -35,11 +35,12 @@ const draw = (id, data, make) => {
 
 // ---------------------------------------------------------------- request
 
-const STEP_CLASSES = { "done": "past", "current": "now", "next": "", "not needed": "left-out", "stopped": "stopped" };
+const STEP_CLASSES = { "done": "past", "current": "now", "next": "", "not needed": "left-out", "stopped": "stopped", "failed": "stopped" };
 
 const stepNodes = (request, isWaiting) => h("ol", { class: "steps" }, request.steps.map(({ name, state }) => h(
-  "li", { "class": `${STEP_CLASSES[state]}${state === "current" && isWaiting ? " you" : ""}`, "aria-current": state === "current" ? "step" : null },
+  "li", { "class": `${STEP_CLASSES[state]}${state === "current" && isWaiting ? " you" : ""}`, "aria-current": state === "current" || state === "failed" ? "step" : null },
   name, state === "not needed" ? h("span", { class: "small" }, "Not needed") : null, state === "stopped" ? h("span", { class: "small" }, "Stopped") : null,
+  state === "failed" ? h("span", { class: "small" }, "A task failed") : null,
 )));
 
 const taskNodes = ({ complete, all, current }) => [
@@ -58,6 +59,13 @@ const decidedNodes = (decided) => h("div", { class: "sent" },
     h("li", {}, h("span", { class: "quiet" }, `Proposal ${d.proposal}:`), h("b", {}, d.verdict ?? (d.answers.length === 1 ? "Answer sent" : "Answers sent")), d.text === null ? null : h("span", { class: "words" }, `“${d.text}”`)),
   )));
 
+/** The color of what happens now. It is that of the current step. */
+const lookOf = ({ steps }, isWaiting) => {
+  if (steps.some((s) => s.state === "stopped" || s.state === "failed")) return "bad";
+  if (steps.at(-1).state === "done") return "good";
+  return isWaiting ? "you" : "";
+};
+
 const requestNodes = ({ request, wait, isWaiting, command: line }) => {
   if (request === null) {
     return h("div", { class: "card" }, h("p", { class: "kind" }, "Request"), h("p", { class: "now-line" }, "No request yet. Write your request in a file. Then run:"), command(line));
@@ -69,12 +77,11 @@ const requestNodes = ({ request, wait, isWaiting, command: line }) => {
     h("h2", {}, request.title),
     onDemand("full-request", "Show the full request", h("pre", {}, request.text)),
     stepNodes(request, isWaiting),
-    h("p", { class: "now-line", role: "status" }, request.now),
+    h("div", { class: `moment ${lookOf(request, isWaiting)}` }, h("p", { class: "now-line", role: "status" }, request.now), h("p", { class: "now-more" }, request.action)),
     wait === null ? null : h("p", { class: "notice wait" }, wait),
     request.tasks === null ? null : taskNodes(request.tasks),
     request.time === null ? null : h("p", { class: "quiet" }, timeText(request.time)),
     request.cost === null ? null : h("p", { class: "quiet" }, costText(request.cost)),
-    h("p", { class: "now-more" }, request.action),
     request.problems.length === 0 ? null : h("div", {}, h("p", { class: "quiet" }, "Problems of the last attempt:"), output(request.problems)),
     request.decided.length === 0 ? null : decidedNodes(request.decided),
     hasStopped || isComplete ? h("div", { class: "sent" }, h("p", {}, "To change the system, write a new request in a file. Then run:"), command(line)) : null);
@@ -140,16 +147,16 @@ const reasonNode = ({ reason, kept }) => {
     kept.map((k) => h("p", {}, "Your answer is kept: ", k.question, " ", h("b", {}, k.choice))));
 };
 
-const approvalNode = ({ proposal, approval, pages, unclear }, structure, act) => h("article", { class: "card approval" },
-  h("p", { class: "kind" }, `Approval of proposal ${proposal}`),
+const approvalNode = (decision, structure, act) => h("article", { class: "card approval" },
+  h("p", { class: "kind" }, `Approval of proposal ${decision.proposal}`),
   h("h3", {}, "Do you approve this proposal?"),
-  h("p", { class: "counts" }, approval.counts),
+  h("p", { class: "counts" }, decision.approval.counts),
   structureNode(structure),
-  changedPagesNode({ pages, unclear }),
-  approval.decisions.length === 0 ? null : h("div", { class: "more" }, h("h4", {}, "Changed decisions"),
-    approval.decisions.map((d, i) => onDemand(`decision:${i}`, d.title, h("pre", {}, d.text)))),
-  approval.breaks.length === 0 ? null : h("div", { class: "more" }, h("h4", {}, "Contracts that change in a way that breaks their current users"),
-    h("ul", {}, approval.breaks.map((b) => h("li", {}, h("b", {}, b.contract), `, used by ${b.users.join(", ")}`)))),
+  proposalNodes(decision),
+  decision.approval.decisions.length === 0 ? null : h("div", { class: "more" }, h("h3", {}, "Decisions in this proposal"), h("p", { class: "quiet" }, DECISIONS),
+    decision.approval.decisions.map((d, i) => onDemand(`decision:${i}`, [markNode(d.mark), d.title], h("div", { class: "reading" }, blocks(d.text))))),
+  decision.approval.breaks.length === 0 ? null : h("div", { class: "more" }, h("h3", {}, "Contracts that change in a way that breaks their current users"),
+    h("ul", {}, decision.approval.breaks.map((b) => h("li", {}, h("b", {}, b.contract), `, used by ${b.users.join(", ")}`)))),
   act);
 
 const decisionNodes = ({ decision, structure, request }) => {
@@ -163,13 +170,13 @@ const decisionNodes = ({ decision, structure, request }) => {
     updateButtons();
   };
   const act = actNode(decision, draft, keys, changed);
-  const changes = decision.approval === null ? changedPagesNode(decision) : null;
+  const changes = decision.approval === null ? proposalNodes(decision) : [];
   return [
     heading("Action required", decision.count),
     h("p", { class: "sub" }, `For the request “${request.title}”`),
     reasonNode(decision),
     decision.questions.map((q) => questionNode(q, decision.proposal, draft, changed)),
-    changes === null ? null : h("article", { class: "card" }, h("p", { class: "kind" }, `Proposal ${decision.proposal}`), changes),
+    changes.length === 0 ? null : h("article", { class: "card" }, h("p", { class: "kind" }, `Proposal ${decision.proposal}`), changes),
     decision.approval === null ? h("article", { class: "card" }, h("p", { class: "kind" }, "Your decision"), act) : approvalNode(decision, structure, act),
   ].flat();
 };
@@ -219,7 +226,7 @@ const failedNodes = ({ failed, deleteRunData }) => [
   failed.map((t) => h("article", { class: "card failed" },
     h("h3", {}, t.title),
     t.waiting.length === 0 ? null : h("p", {}, `These tasks wait for it: ${t.waiting.map((w) => `“${w}”`).join(", ")}`),
-    onDemand(`failed:${t.id}`, "Show why the last attempt failed", output(t.reasons)))),
+    onDemand(`failed:${t.id}`, "Show why each attempt failed", t.attempts.map(({ attempt, reasons }) => [h("p", { class: "label-line" }, `Attempt ${attempt}`), output(reasons)])))),
   h("p", { class: "after" }, "Maket does not try a failed task again. In this version, the only way out is to delete the run data:"),
   command(deleteRunData),
 ].flat();
@@ -286,6 +293,8 @@ const render = (d) => {
   draw("features", d.features.length === 0 ? null : { features: d.features, version: d.version }, (s) => [
     heading("Features", s.features.length), s.version === null ? null : h("p", { class: "sub" }, s.version), featureRows(s.features),
   ]);
+  // These sections show a proposal that is not ready, or that will be replaced.
+  for (const id of ["structure", "features", "contracts"]) byId(id).classList.toggle("unfinished", d.version !== null);
   draw("contracts", d.contracts.length === 0 ? null : d.contracts, contractNodes);
   draw("temporary", d.temporary.length === 0 ? null : d.temporary, temporaryNodes);
 };

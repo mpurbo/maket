@@ -7,14 +7,14 @@ export type Session = Extract<Effect, { kind: "run-session" }>;
  * `reviews` holds the reviews of the current attempt that have ended.
  * `standIns` are in use, and the ones in `replaced` are gone, only after the merge.
  * `failedReviews` holds the number of a review, 1 or 2, once for each time that it gave no result.
- * `notes` holds why the last attempt failed, and `earlierNotes` why the ones before it failed.
+ * `notes` holds why the last attempt failed, and `earlierNotes` why each one before it failed.
  * `denied` holds what the agent was not allowed to do in the current attempt, and `session` is its last session.
  */
 export type TaskState = Task & {
   status: TaskStatus;
   attempts: number;
   notes: string[];
-  earlierNotes: string[];
+  earlierNotes: string[][];
   reviews: { approved: boolean; notes: string[] }[];
   standIns: StandIn[];
   replaced: string[];
@@ -427,7 +427,9 @@ const addStandIns = (known: StandIn[], added: StandIn[]): StandIn[] =>
 const taskChanged = (s: State, { task: id, status, notes, isRepeat }: Extract<EventData, { kind: "task-changed" }>): State => {
   const changed = updateTask(s, id, (t) => ({
     ...t, status, notes,
-    ...(status !== "preparing" ? {} : isRepeat === true ? fresh : { ...fresh, attempts: t.attempts + 1, denied: [], earlierNotes: [...t.earlierNotes, ...t.notes] }),
+    // Before the second failure, `notes` holds no reason yet.
+    ...((status === "preparing" && isRepeat !== true) || status === "set-aside" ? { earlierNotes: t.attempts < 2 ? [] : [...t.earlierNotes, t.notes] } : {}),
+    ...(status !== "preparing" ? {} : isRepeat === true ? fresh : { ...fresh, attempts: t.attempts + 1, denied: [] }),
   }));
   const task = changed.tasks.find((t) => t.id === id);
   return status !== "merged" || task === undefined ? changed : {

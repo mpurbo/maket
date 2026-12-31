@@ -129,7 +129,7 @@ export const inputOf = (o: Partial<DashboardInput> = {}): DashboardInput => ({
 });
 
 export const task = (id: string, behaviours: string[], status: TaskStatus): Snapshot["tasks"][number] =>
-  ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [] });
+  ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
   ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ...o });

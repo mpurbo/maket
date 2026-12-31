@@ -1,6 +1,6 @@
 // Draws one page of the description, and what a proposal changes on a page.
 import { beforeNode, classOf, diagram, markNode, modules, stillStructure } from "./diagrams.js";
-import { blocks, button, h, heading, link, links, onDemand, rich } from "./nodes.js";
+import { blocks, button, h, heading, link, links, onDemand, rich, table } from "./nodes.js";
 import { CONTRACT, healthRows } from "./words.js";
 
 const statusNode = (status) => h("span", { class: `st ${classOf(status)}` }, status);
@@ -133,15 +133,25 @@ const noteNode = (note) => {
   return h("p", { class: "notice" }, h("b", {}, first), rest);
 };
 
-/** One page that a proposal changes. */
-export const changedPageNode = (page) => h("section", { class: "page-change" },
-  h("div", { class: "titled" }, h("h4", {}, link(page)), h("span", { class: "quiet" }, `${page.kind}. ${page.counts}`)),
+/** What happens to one page, below the table. A page about which the table says everything has none. */
+const changedPageNode = (page) => (page.notes.length + page.groups.length === 0 && page.diagram === null ? null : h("section", { class: "page-change" },
+  h("div", { class: "titled" }, h("h4", {}, link(page)), h("span", { class: "quiet" }, page.kind)),
   page.notes.map(noteNode),
   page.diagram === null ? null : [h("p", { class: "label-line" }, "What happens"), diagram(page.diagram)],
-  page.groups.map(groupNode));
+  page.groups.map(groupNode)));
 
 /** All pages that a proposal changes, and what is not clear on other pages. */
-export const changedPagesNode = ({ pages, unclear }) => (pages.length + unclear.length === 0 ? null : h("div", { class: "more" },
-  pages.length === 0 ? null : h("h3", {}, `Changed pages (${pages.length})`),
+const changedPagesNode = ({ pages, unclear }) => (pages.length + unclear.length === 0 ? null : h("div", { class: "more" },
+  h("h3", {}, "What this proposal changes"),
+  pages.length === 0 ? null : table(["Name", "Type", "Change", "Contents"], pages.map((p) => [link(p), p.kind, markNode(p.mark), p.counts])),
   unclear.map(noteNode),
   pages.map(changedPageNode)));
+
+/** What a proposal does to the words of the project. */
+const glossaryNode = ({ glossary }) => (glossary === null ? null : h("div", { class: "more" },
+  h("h3", {}, "Glossary"),
+  glossary.words.length === 0 ? null : table(["Word", "Meaning", "Change"], glossary.words.map((w) => [h("b", {}, w.word), [w.means, beforeNode(w.before)], markNode(w.mark)])),
+  glossary.preferred.length === 0 ? null : table(["Write", "Do not write", "Change"], glossary.preferred.map((w) => [h("b", {}, w.write), [w.insteadOf.join(", "), beforeNode(w.before === null ? null : w.before.join(", "))], markNode(w.mark)]))));
+
+/** What a proposal does to the description, or nothing when it changes no page and no word. */
+export const proposalNodes = (decision) => [changedPagesNode(decision), glossaryNode(decision)].filter(Boolean);

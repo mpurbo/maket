@@ -56,3 +56,11 @@ All three checks that failed had the same kind of problem: "This sentence is als
 - "Run health" is fine.
 - Test S5 was not done, because I work alone at the moment. So no other person has read the pages yet.
 - The diagrams of the steps are not judged yet, because the pages of this run have none.
+
+## What was changed before the merge
+
+- Points 1 to 5, 7, 8, 9 and 11 are done. The column that point 2 and 4 call "Update" has the name "Change". Only the sections of the unfinished proposal are grey, so that the status stays easy to read.
+- Point 6: the section now has the title "Decisions in this proposal", and says that the agent makes some decisions itself. Which decisions these are comes with milestone 3b.
+- Point 12, a way out of a failed task, belongs to milestone 4.
+- Point 13: the runbook now sets a limit of 10 dollars.
+- Two pages may now link to the same page with the same sentence.

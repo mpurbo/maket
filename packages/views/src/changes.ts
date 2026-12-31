@@ -1,4 +1,4 @@
-import type { Behaviour, ChangedPage, ContractPage, Description, Inline, Mark, Rule, Steps } from "@maket/contracts";
+import type { Behaviour, ChangedPage, ContractPage, Description, Glossary, Inline, Mark, Rule, Steps } from "@maket/contracts";
 import type { DashboardInput } from "./dashboard.ts";
 import { flow } from "./flow.ts";
 import { contractFile, featureFile, partFile, partTitle, SYSTEM } from "./refs.ts";
@@ -28,7 +28,6 @@ type Content = {
   schema: unknown;
   /** Every other field of the header. */
   fields: Field[];
-  words: Description["words"];
 };
 
 const plain = (text: string): Inline => ({ text, look: "plain", to: null });
@@ -39,9 +38,9 @@ const fieldsOf = (...fields: [string, string | string[] | null | undefined, unkn
   fields.flatMap(([name, value, key = value]) => (value === null || value === undefined || value.length === 0 ? [] : [{ name, value: typeof value === "string" ? value : value.join(", "), key }]));
 
 const contentsOf = (d: Description): Content[] => {
-  const nothing = { d, behaviours: [], rules: [], body: "", steps: null, examples: [], schema: null, fields: [], words: { own: [], preferred: [] } };
+  const nothing = { d, behaviours: [], rules: [], body: "", steps: null, examples: [], schema: null, fields: [] };
   const titles = (ids: string[]): string[] => ids.map((id) => partTitle(d, id));
-  const { system, words } = d;
+  const { system } = d;
   return [
     {
       ...nothing, id: "overview", kind: "Overview", title: system.title, file: SYSTEM, rules: system.rules, body: system.body,
@@ -66,7 +65,6 @@ const contentsOf = (d: Description): Content[] => {
         ["Uses the code of", titles(p.uses), p.uses], ["Test command", p.commands.test], ["Check command", p.commands.check],
       ),
     })),
-    ...(words.own.length + words.preferred.length === 0 ? [] : [{ ...nothing, id: "words", kind: "Words" as const, title: "Words of the project", file: "words.yaml", words }]),
   ];
 };
 
@@ -82,13 +80,14 @@ const countsOf = (marks: Mark[], one: string, many = `${one}s`): string[] => MAR
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/** An item that is new, changed or removed. `before` is its earlier version, when it has one. */
+type Compared<T> = { mark: Mark; item: T; before: T | null };
+
 /**
- * Compares two lists by id. `write` gives the text of an item, and `old` what stands as its earlier text, or null when nothing changed.
+ * Compares two lists by id. The removed items come last. `isMoved` says whether the items that stay have another order.
  * Nothing prevents that an id stands twice, for example of a rule. Then equal items belong together first, so that the others are shown.
  */
-const compareLists = <T>(
-  title: string, one: string, now: T[], before: T[], idOf: (item: T) => string, write: (item: T) => Inline[], old: (item: T, earlier: T) => { text: Inline[]; before: Inline[] } | null,
-): Group => {
+const compare = <T>(now: T[], before: T[], idOf: (item: T) => string, isEqual: (item: T, earlier: T) => boolean): { all: Compared<T>[]; isMoved: boolean } => {
   /** For each item of now, the place of its earlier version. */
   const places = new Map<number, number>();
   const pair = (isPair: (n: T, b: T) => boolean): void => {
@@ -101,21 +100,28 @@ const compareLists = <T>(
       taken.add(place);
     }
   };
-  pair((n, b) => old(n, b) === null);
+  pair(isEqual);
   pair(() => true);
 
   const left = new Set(places.values());
-  const items = [
-    ...now.flatMap((n, i): Item[] => {
+  const all = [
+    ...now.flatMap((item, i): Compared<T>[] => {
       const place = places.get(i);
-      if (place === undefined) return [{ mark: "New", text: write(n), before: null }];
-      const change = old(n, before[place]!);
-      return change === null ? [] : [{ mark: "Changed", ...change }];
+      if (place === undefined) return [{ mark: "New", item, before: null }];
+      return isEqual(item, before[place]!) ? [] : [{ mark: "Changed", item, before: before[place]! }];
     }),
-    ...before.filter((_, at) => !left.has(at)).map((b): Item => ({ mark: "Removed", text: write(b), before: null })),
+    ...before.filter((_, at) => !left.has(at)).map((item): Compared<T> => ({ mark: "Removed", item, before: null })),
   ];
   const order = now.flatMap((_, i) => places.get(i) ?? []);
-  const isMoved = order.some((place, i) => i > 0 && place < order[i - 1]!);
+  return { all, isMoved: order.some((place, i) => i > 0 && place < order[i - 1]!) };
+};
+
+/** The differences as texts. `write` gives the text of an item, and `old` what stands as its earlier text, or null when nothing changed. */
+const compareLists = <T>(
+  title: string, one: string, now: T[], before: T[], idOf: (item: T) => string, write: (item: T) => Inline[], old: (item: T, earlier: T) => { text: Inline[]; before: Inline[] } | null,
+): Group => {
+  const { all, isMoved } = compare(now, before, idOf, (n, b) => old(n, b) === null);
+  const items = all.map(({ mark, item, before: b }): Item => ({ mark, ...(b === null ? { text: write(item), before: null } : old(item, b)!) }));
   return { title, items: [...items, ...(isMoved ? [ORDER] : [])], counts: [...countsOf(items.map((i) => i.mark), one), ...(isMoved ? [`another order of the ${one}s`] : [])] };
 };
 
@@ -151,13 +157,13 @@ const paragraphsOf = ({ body, file }: Content): Inline[][] => readText(body, fil
 const textGroup = (now: Content, before: Content): Group =>
   compareLists("Text", "paragraph", paragraphsOf(now), paragraphsOf(before), (p) => JSON.stringify(p), (p) => p, () => null);
 
-const wordGroups = (now: Content, before: Content): Group[] => {
-  const own = (w: { word: string; means: string }): Inline[] => [plain(`${w.word}: ${w.means}`)];
-  const preferred = (w: { write: string; insteadOf: string[] }): Inline[] => [plain(`Write “${w.write}”, and not ${w.insteadOf.map((o) => `“${o}”`).join(" or ")}.`)];
-  return [
-    compareLists("Rules", "preferred word", now.words.preferred, before.words.preferred, (w) => w.write, preferred, (n, b) => (same(n, b) ? null : { text: preferred(n), before: preferred(b) })),
-    compareLists("Text", "word", now.words.own, before.words.own, (w) => w.word, own, (n, b) => (n.means === b.means ? null : { text: own(n), before: own(b) })),
-  ];
+/** What the proposal does to the words of the project, or null. Their order says nothing. */
+export const glossaryOf = ({ main, shown }: Pick<DashboardInput, "main" | "shown">): Glossary | null => {
+  const before = main?.words ?? { own: [], preferred: [] };
+  const words = compare(shown.words.own, before.own, (w) => w.word, same).all.map(({ mark, item, before: b }) => ({ word: item.word, means: item.means, mark, before: b?.means ?? null }));
+  const preferred = compare(shown.words.preferred, before.preferred, (w) => w.write, same).all
+    .map(({ mark, item, before: b }) => ({ write: item.write, insteadOf: item.insteadOf, mark, before: b?.insteadOf ?? null }));
+  return words.length + preferred.length === 0 ? null : { words, preferred };
 };
 
 // Data
@@ -260,9 +266,11 @@ const stepCounts = (now: Content, before: Content, diagram: ChangedPage["diagram
   return countsOf(marks, "step");
 };
 
-/** How much a new or removed page holds. */
-const sizeOf = ({ steps, behaviours, rules, examples }: Content): string[] =>
-  ([[steps?.list.length ?? 0, "step"], [behaviours.length, "behaviour"], [rules.length, "rule"], [examples.length, "example"]] as const).flatMap(([n, one]) => (n === 0 ? [] : [number(n, one)]));
+/** What a new or removed page holds. */
+const sizeOf = ({ steps, behaviours, rules, examples }: Content): string[] => {
+  const sizes = ([[steps?.list.length ?? 0, "step"], [behaviours.length, "behaviour"], [rules.length, "rule"], [examples.length, "example"]] as const).flatMap(([n, one]) => (n === 0 ? [] : [number(n, one)]));
+  return sizes.length === 0 ? ["Text"] : sizes;
+};
 
 export type Change = { id: string; file: string; page: ChangedPage };
 type Input = Pick<DashboardInput, "main" | "shown" | "snapshot" | "warnings">;
@@ -286,22 +294,18 @@ export const changesOf = ({ main, shown, snapshot, warnings }: Input): Change[] 
 
   const changed = now.flatMap((n): Change[] => {
     const b = before.find((c) => c.id === n.id);
-    if (b === undefined) {
-      // Nobody can open the words in the Build Dashboard, so they are shown here.
-      const groups = n.kind === "Words" ? wordGroups(n, { ...n, words: { own: [], preferred: [] } }) : [];
-      return [change(n, { mark: "New", diagram: diagramOf(shown, n.file, n.steps, null, main), groups, counts: ["New page", ...sizeOf(n), ...groups.toReversed().flatMap((g) => g.counts)] })];
-    }
+    if (b === undefined) return [change(n, { mark: "New", diagram: diagramOf(shown, n.file, n.steps, null, main), groups: [], counts: sizeOf(n) })];
     const diagram = diagramOf(shown, n.file, n.steps, b.steps, main);
-    const groups = n.kind === "Words" ? wordGroups(n, b) : [behaviourGroup(n, b), ruleGroup(n, b), textGroup(n, b), exampleGroup(n, b), schemaGroup(n, b), fieldGroup(n, b)];
+    const groups = [behaviourGroup(n, b), ruleGroup(n, b), textGroup(n, b), exampleGroup(n, b), schemaGroup(n, b), fieldGroup(n, b)];
     const counts = [...stepCounts(n, b, diagram), ...groups.flatMap((g) => g.counts)];
     return counts.length === 0 ? [] : [change(n, { mark: "Changed", diagram, groups, counts })];
   });
   const removed = before.filter((b) => !now.some((n) => n.id === b.id)).map((b): Change => {
-    const empty: Content = { ...b, behaviours: [], rules: [], body: "", words: { own: [], preferred: [] } };
-    const groups = b.kind === "Words" ? wordGroups(empty, b) : [behaviourGroup(empty, b), ruleGroup(empty, b), textGroup(empty, b)];
-    return change(b, { mark: "Removed", diagram: null, groups, counts: ["Removed page", ...sizeOf(b)] });
+    const empty: Content = { ...b, behaviours: [], rules: [], body: "" };
+    const groups = [behaviourGroup(empty, b), ruleGroup(empty, b), textGroup(empty, b)];
+    return change(b, { mark: "Removed", diagram: null, groups, counts: sizeOf(b) });
   });
-  const ORDERED: ChangedPage["kind"][] = ["Overview", "Feature", "Contract", "Part", "Words"];
+  const ORDERED: ChangedPage["kind"][] = ["Overview", "Feature", "Contract", "Part"];
   return [...changed, ...removed].sort((a, b) => ORDERED.indexOf(a.page.kind) - ORDERED.indexOf(b.page.kind));
 };
 

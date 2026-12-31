@@ -10,11 +10,13 @@ behaviours:
   - { id: 5, part: engine, text: "If you request changes, an agent writes the next proposal with your text, also when you left a question open." }
   - { id: 6, part: runner, text: "If you sent a proposal back, the next one waits for your approval, also when the structure stays the same." }
   - { id: 7, part: server, text: "If you decide about a proposal that no longer waits, Maket refuses the decision and says why." }
+  - { id: 8, part: views, text: "If a proposal changes the glossary, Maket shows each word that is new, changed or removed." }
+  - { id: 9, part: views, text: "The texts of parts and decisions in a proposal are shown with their links and code, and not as Markdown." }
 ---
 
 You decide whether Maket builds a proposal. You can do it on the Build Dashboard, or in the terminal with the command `decide`.
 
-1. The Build Dashboard shows the questions, a diagram of the structure, and each page that the proposal changes.
+1. The Build Dashboard shows the questions, a diagram of the structure, each page that the proposal changes, the glossary, and the decisions that the agent made.
 2. You choose an answer to each question. The agent recommends one answer, and wrote the proposal for it.
 3. You approve the proposal, or you write what should change.
 4. Maket builds an approved proposal. Otherwise an agent writes the next one, and you decide again.

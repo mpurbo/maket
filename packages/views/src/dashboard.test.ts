@@ -47,10 +47,10 @@ test("the notice is shown until the first request", () => {
   assert.equal(view(snapshot(), { notice: "Another project" }).notice, null);
 });
 
-test("a failed task names its reasons and the tasks that wait for it, also indirectly", () => {
+test("a failed task names why each attempt failed and the tasks that wait for it, also indirectly", () => {
   const needs = (id: string, ...ids: string[]) => ({ ...task(id, [], "waiting"), title: `Build ${id}`, needs: ids });
-  const s = inPhase("building", { tasks: [{ ...task("a", [], "set-aside"), title: "Build a", notes: ["a: The test failed"] }, needs("b", "a"), needs("c", "b", "a"), needs("d")] });
-  assert.deepEqual(view(s).failed, [{ id: "a", title: "Build a", reasons: ["a: The test failed"], waiting: ["Build b", "Build c"] }]);
+  const s = inPhase("building", { tasks: [{ ...task("a", [], "set-aside"), title: "Build a", attempts: 3, earlierNotes: [["cli: No report"], ["a: No check"]], notes: ["a: The test failed"] }, needs("b", "a"), needs("c", "b", "a"), needs("d")] });
+  assert.deepEqual(view(s).failed, [{ id: "a", title: "Build a", attempts: [{ attempt: 1, reasons: ["cli: No report"] }, { attempt: 2, reasons: ["a: No check"] }, { attempt: 3, reasons: ["a: The test failed"] }], waiting: ["Build b", "Build c"] }]);
 });
 
 test("a refused end can be tried again, and says what the way out is", () => {

@@ -44,7 +44,18 @@
         "width": 184,
         "height": 58,
         "rows": [],
-        "text": "Reads the arguments, sends a request to the service and prints the answer.",
+        "text": [
+          {
+            "kind": "paragraph",
+            "text": [
+              {
+                "look": "plain",
+                "to": null,
+                "text": "Reads the arguments, sends a request to the service and prints the answer."
+              }
+            ]
+          }
+        ],
         "features": [
           {
             "title": "Add a note",
@@ -81,7 +92,18 @@
             "y": 71
           }
         ],
-        "text": "Keeps the notes and answers requests over HTTP.",
+        "text": [
+          {
+            "kind": "paragraph",
+            "text": [
+              {
+                "look": "plain",
+                "to": null,
+                "text": "Keeps the notes and answers requests over HTTP."
+              }
+            ]
+          }
+        ],
         "features": [
           {
             "title": "Add a note",

@@ -80,9 +80,9 @@ test("the note about the simulated agent stands with the command that sends a te
   assert.ok(!textOf({ ...waiting, decision: { ...waiting.decision!, note: null } }).includes(note));
 });
 
-test("a failed task shows its reasons, the tasks that wait for it and the way out", () => {
-  const text = textOf({ ...example("notes-complete.json"), failed: [{ id: "a", title: "Save notes", reasons: ["A test fails:\n[notes.add/1]"], waiting: ["List notes", "Check notes"] }] });
-  assert.match(text, /Failed tasks \(1\)\n- Save notes\n {4}A test fails:\n {4}\[notes\.add\/1\]\n {4}These tasks wait for it: List notes, Check notes\n/);
+test("a failed task shows why each attempt failed, the tasks that wait for it and the way out", () => {
+  const text = textOf({ ...example("notes-complete.json"), failed: [{ id: "a", title: "Save notes", attempts: [{ attempt: 1, reasons: ["No report"] }, { attempt: 2, reasons: ["A test fails:\n[notes.add/1]"] }], waiting: ["List notes", "Check notes"] }] });
+  assert.match(text, /Failed tasks \(1\)\n- Save notes\n {4}Attempt 1 failed:\n {6}No report\n {4}Attempt 2 failed:\n {6}A test fails:\n {6}\[notes\.add\/1\]\n {4}These tasks wait for it: List notes, Check notes\n/);
   assert.match(text, /the only way out is to delete the run data:\n {2}node \S+ delete-run-data /);
 });
 
@@ -96,20 +96,49 @@ test("a request that has stopped shows the problems and the command for a new re
 
 test("status prints the changed pages, each with its address", () => {
   const page = { kind: "Feature" as const, title: "Add a note", to: "#/feature/notes.add", mark: "Changed" as const, counts: "2 new behaviours", diagram: null, groups: [], notes: ["Not clear: An agent read only the changed pages, and could not answer: Who?"] };
-  const pages = [page, { ...page, kind: "Contract" as const, title: "Old API", to: null, mark: "Removed" as const, counts: "Removed page", notes: [] }];
+  const pages = [page, { ...page, kind: "Contract" as const, title: "Old API", to: null, mark: "Removed" as const, counts: "3 examples", notes: [] }];
   const unclear = ["Not clear in decisions/0001.md: An agent read only the changed pages, and did not understand this sentence: \"X\" Why"];
   const text = textOf({ ...waiting, decision: { ...waiting.decision!, pages, unclear } });
   assert.ok(text.includes(`
-Changed pages (2):
-- Add a note (feature): 2 new behaviours
+What this proposal changes (2):
+- Add a note (feature, changed): 2 new behaviours
     http://127.0.0.1:4747/?token=t#/feature/notes.add
     Not clear: An agent read only the changed pages, and could not answer: Who?
-- Old API (contract): Removed page
+- Old API (contract, removed): 3 examples
 ${unclear[0]}
 
 To decide,`), text);
   assert.match(text, /Do you approve this proposal\?/);
-  assert.doesNotMatch(textOf({ ...waiting, decision: { ...waiting.decision!, pages: [], unclear: [] } }), /Changed pages/);
+  assert.doesNotMatch(textOf({ ...waiting, decision: { ...waiting.decision!, pages: [], unclear: [], glossary: null } }), /What this proposal changes|Glossary/);
+});
+
+test("status prints the decisions with their text, and the glossary", () => {
+  const line = (text: string, look: "plain" | "code" = "plain") => ({ text, look, to: null });
+  const decisions = [{ title: "One file", mark: "New" as const, text: [
+    { kind: "paragraph" as const, text: [line("It uses "), line("fs", "code"), line(".")] },
+    { kind: "list" as const, isNumbered: true, items: [[line("Open")], [line("Write")]] },
+    { kind: "table" as const, head: [[line("A")], [line("B")]], rows: [[[line("1")], [line("2")]]] },
+  ] }];
+  const glossary = { words: [{ word: "Note", means: "Better.", mark: "Changed" as const, before: "A text." }], preferred: [{ write: "note", insteadOf: ["memo", "text"], mark: "New" as const, before: null }] };
+  const text = textOf({ ...waiting, decision: { ...waiting.decision!, glossary, approval: { ...waiting.decision!.approval!, decisions } } });
+  assert.ok(text.includes(`
+  Decisions in this proposal:
+    The agent asks only about choices that are costly to undo, and makes the other decisions itself. Request changes if you disagree with one.
+    - One file (new)
+        It uses \`fs\`.
+
+        1. Open
+        2. Write
+
+        A | B
+        1 | 2
+`), text);
+  assert.ok(text.includes(`
+Glossary:
+- Note (changed): Better.
+    Before: A text.
+- Write “note”, and not “memo” or “text” (new)
+`), text);
 });
 
 test("problems in the description and parts without an import check are shown", () => {

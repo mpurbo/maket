@@ -83,7 +83,12 @@ pre.output { font: .8rem/1.5 ui-monospace, Menlo, monospace; }
 .steps li.stopped::before { border-color: var(--bad-line); background: var(--bad-line); }
 .steps li.left-out::before { border-style: dashed; }
 .steps .small { display: block; font-size: .78rem; font-weight: 400; }
+.moment { margin: .2rem 0 .8rem; padding: .7rem 1rem; border-left: 4px solid var(--accent); border-radius: .2rem; background: var(--accent-soft); }
+.moment.you { border-color: var(--building-line); background: var(--building-bg); }
+.moment.bad { border-color: var(--bad-line); background: var(--bad-bg); }
+.moment.good { border-color: var(--complete-line); background: var(--complete-bg); }
 .now-line { font-weight: 600; }
+.moment .now-line { font-size: 1.08rem; }
 .now-more { color: var(--quiet); overflow-wrap: anywhere; }
 .bar { height: .45rem; margin: .6rem 0 .3rem; border-radius: 1rem; background: var(--sunk); overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--complete-line); transition: width .4s; }
@@ -178,8 +183,9 @@ textarea { width: 100%; min-height: 5.5rem; padding: .6rem .7rem; border: 1px so
 
 .detail { margin-top: .8rem; padding: .8rem 1rem; border-radius: .4rem; background: var(--sunk); overflow-wrap: anywhere; }
 .detail h3 { font-size: 1rem; }
+.detail code.in, .detail .output { background: var(--card); }
 .detail .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem 2rem; margin-top: .6rem; }
-.detail li { display: flex; justify-content: space-between; gap: 1rem; padding: .12rem 0; }
+.detail .cols li { display: flex; justify-content: space-between; gap: 1rem; padding: .12rem 0; }
 .st { font-size: .9rem; font-weight: 600; white-space: nowrap; }
 .st.planned, .st.no-record { color: var(--planned); font-weight: 400; }
 .st.building { color: var(--building); }
@@ -216,9 +222,10 @@ code.in { padding: .05rem .3rem; border-radius: .25rem; background: var(--sunk);
 .reading h3 { margin-top: 1.2rem; font-size: 1.05rem; }
 .bullets { padding-left: 1.3rem; list-style: disc; }
 ol.bullets { list-style: decimal; }
-.reading table { border-collapse: collapse; font-size: .93rem; }
+.scroll:has(> .grid) { margin-inline: 0; padding-inline: 1px; }
+.grid { border-collapse: collapse; font-size: .93rem; }
 /* A word in a table is not divided. A table that is too wide scrolls. */
-.reading th, .reading td { padding: .35rem .7rem; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+.grid th, .grid td { padding: .35rem .7rem; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .explain { max-width: 56rem; margin-top: .5rem; color: var(--quiet); font-size: .92rem; }
 .source { margin-top: 2.5rem; color: var(--quiet); font-size: .875rem; }
 .to-page { margin-top: .6rem; }
@@ -287,8 +294,16 @@ ol.bullets { list-style: decimal; }
 /* The layout keeps 34 to 18 pixels free for it. */
 .flow .label { position: absolute; width: 34px; height: 18px; background: var(--card); font-size: 13.5px; font-weight: 600; line-height: 18px; text-align: center; }
 
-/* Changed pages in a proposal */
-.more > h3 { font-size: 1.02rem; }
+/* A proposal that is not ready: its sections stand back, and the text that says so does not. A person who opens a part or a link sees them clearly. */
+.unfinished > :not(h2, .sub) { opacity: .5; filter: grayscale(1); transition: opacity .15s; }
+.unfinished > :is(:hover, :focus-within) { opacity: 1; filter: none; }
+
+/* What a proposal changes */
+.more { padding-top: .2rem; }
+.more > h3 { margin: 1.4rem 0 .5rem; font-size: 1.05rem; }
+.more > .scroll + .scroll { margin-top: .8rem; }
+.grid .mark { margin: 0; font-size: .9rem; }
+summary .mark { font-size: .9rem; }
 .page-change { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .page-change h4 { margin: 0; color: var(--ink); font-size: 1.05rem; }
 .page-change .notice, .more > .notice { margin: .7rem 0; }

@@ -82,7 +82,7 @@ export const BoxSchema = z.strictObject({
   /** The contracts that the part provides. */
   rows: z.array(z.strictObject({ contract: z.string(), title: z.string(), mark: MarkSchema.nullable(), y: z.number() })),
   /** The rest is shown below the diagram when the box is selected. */
-  text: z.string(),
+  text: z.array(TextBlockSchema),
   features: z.array(z.strictObject({ title: z.string(), words: z.string() })),
   uses: z.array(z.strictObject({ title: z.string(), from: z.string() })),
   provides: z.array(z.strictObject({ title: z.string(), to: z.array(z.string()) })),
@@ -119,12 +119,12 @@ export type BehaviourRow = z.infer<typeof BehaviourRowSchema>;
 
 /** What a proposal changes on one page. */
 export const ChangedPageSchema = z.strictObject({
-  kind: z.enum(["Overview", "Feature", "Contract", "Part", "Words"]),
+  kind: z.enum(["Overview", "Feature", "Contract", "Part"]),
   title: z.string(),
-  /** Null for a page that nobody can open: one that is removed, and the words of the project. */
+  /** Null for a page that is removed, because nobody can open it. */
   to: z.string().nullable(),
   mark: MarkSchema,
-  /** How much changes, such as "1 changed step, 2 new behaviours". */
+  /** How much changes, such as "1 changed step, 2 new behaviours", or what a new or removed page holds, such as "4 behaviours". */
   counts: z.string(),
   /** What is still not clear, and a page that is too long. */
   notes: z.array(z.string()),
@@ -133,9 +133,17 @@ export const ChangedPageSchema = z.strictObject({
 });
 export type ChangedPage = z.infer<typeof ChangedPageSchema>;
 
+/** What a proposal does to the words of the project. `before` is the earlier meaning, or the earlier words to avoid. */
+export const GlossarySchema = z.strictObject({
+  words: z.array(z.strictObject({ word: z.string(), means: z.string(), mark: MarkSchema, before: z.string().nullable() })),
+  preferred: z.array(z.strictObject({ write: z.string(), insteadOf: z.array(z.string()), mark: MarkSchema, before: z.array(z.string()).nullable() })),
+});
+export type Glossary = z.infer<typeof GlossarySchema>;
+
 const StepSchema = z.strictObject({
   name: z.enum(["Proposal", "Your decision", "Plan", "Build", "Complete"]),
-  state: z.enum(["done", "current", "next", "not needed", "stopped"]),
+  /** With "failed", a task has failed, and the request can't be completed. */
+  state: z.enum(["done", "current", "next", "not needed", "stopped", "failed"]),
 });
 /** What the agents have used, estimated from list prices, and the limit. With `isPlan`, a plan covers it. */
 const CostSchema = z.strictObject({ usd: z.number(), limitUsd: z.number().nullable(), isPlan: z.boolean() });
@@ -190,11 +198,13 @@ export const DashboardSchema = z.strictObject({
     })),
     approval: z.strictObject({
       counts: z.string(),
-      decisions: z.array(z.strictObject({ title: z.string(), text: z.string() })),
+      decisions: z.array(z.strictObject({ title: z.string(), mark: MarkSchema, text: z.array(TextBlockSchema) })),
       breaks: z.array(z.strictObject({ contract: z.string(), users: z.array(z.string()) })),
     }).nullable(),
     /** Every page that the proposal changes. A changed decision is under `approval`. */
     pages: z.array(ChangedPageSchema),
+    /** Null when no word changes. */
+    glossary: GlossarySchema.nullable(),
     /** What is not clear on a page that is not in this list. */
     unclear: z.array(z.string()),
     /** What to know before a text is sent. */
@@ -206,7 +216,10 @@ export const DashboardSchema = z.strictObject({
   })),
   /** The spending limit is reached, and the agents wait for a higher one. */
   raise: z.strictObject({ usedUsd: z.number(), limitUsd: z.number(), proposedUsd: z.number() }).nullable(),
-  failed: z.array(z.strictObject({ id: z.string(), title: z.string(), reasons: z.array(z.string()), waiting: z.array(z.string()) })),
+  /** The tasks that Maket does not try again, with why each attempt failed, and the tasks that wait for them. */
+  failed: z.array(z.strictObject({
+    id: z.string(), title: z.string(), attempts: z.array(z.strictObject({ attempt: z.int(), reasons: z.array(z.string()) })), waiting: z.array(z.string()),
+  })),
   structure: StructureSchema,
   temporary: z.array(TemporarySchema),
   /** The version of the features and contracts, as a sentence, when it is that of a proposal that is not ready or will be replaced. */

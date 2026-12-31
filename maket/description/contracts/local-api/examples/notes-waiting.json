@@ -79,7 +79,7 @@
         "title": "Notes",
         "to": "#/overview",
         "mark": "New",
-        "counts": "New page, 1 rule",
+        "counts": "1 rule",
         "notes": [],
         "diagram": null,
         "groups": []
@@ -89,7 +89,7 @@
         "title": "Notes",
         "to": "#/feature/notes",
         "mark": "New",
-        "counts": "New page",
+        "counts": "Text",
         "notes": [],
         "diagram": null,
         "groups": []
@@ -99,7 +99,7 @@
         "title": "Add a note",
         "to": "#/feature/notes.add",
         "mark": "New",
-        "counts": "New page, 4 behaviours",
+        "counts": "4 behaviours",
         "notes": [],
         "diagram": null,
         "groups": []
@@ -109,7 +109,7 @@
         "title": "List all notes",
         "to": "#/feature/notes.list",
         "mark": "New",
-        "counts": "New page, 2 behaviours",
+        "counts": "2 behaviours",
         "notes": [],
         "diagram": null,
         "groups": []
@@ -119,7 +119,7 @@
         "title": "Notes API",
         "to": "#/contract/notes-api",
         "mark": "New",
-        "counts": "New page, 3 examples",
+        "counts": "3 examples",
         "notes": [],
         "diagram": null,
         "groups": []
@@ -129,7 +129,7 @@
         "title": "Command line tool",
         "to": "#/part/cli",
         "mark": "New",
-        "counts": "New page",
+        "counts": "Text",
         "notes": [],
         "diagram": null,
         "groups": []
@@ -139,12 +139,13 @@
         "title": "Notes service",
         "to": "#/part/service",
         "mark": "New",
-        "counts": "New page",
+        "counts": "Text",
         "notes": [],
         "diagram": null,
         "groups": []
       }
     ],
+    "glossary": null,
     "unclear": [],
     "note": "This is the simulated agent. Your text is stored, but it does not change the next proposal."
   },
@@ -168,7 +169,18 @@
         "width": 184,
         "height": 58,
         "rows": [],
-        "text": "Reads the arguments, sends a request to the service and prints the answer.",
+        "text": [
+          {
+            "kind": "paragraph",
+            "text": [
+              {
+                "look": "plain",
+                "to": null,
+                "text": "Reads the arguments, sends a request to the service and prints the answer."
+              }
+            ]
+          }
+        ],
         "features": [
           {
             "title": "Add a note",
@@ -205,7 +217,18 @@
             "y": 71
           }
         ],
-        "text": "Keeps the notes and answers requests over HTTP.",
+        "text": [
+          {
+            "kind": "paragraph",
+            "text": [
+              {
+                "look": "plain",
+                "to": null,
+                "text": "Keeps the notes and answers requests over HTTP."
+              }
+            ]
+          }
+        ],
         "features": [
           {
             "title": "Add a note",

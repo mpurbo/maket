@@ -64,6 +64,11 @@ export const rich = (inlines) => inlines.map(({ text, look, to }) => {
   return h("a", { href: to, ...(to.startsWith("#") ? {} : { target: "_blank", rel: "noopener noreferrer" }) }, piece);
 });
 
+/** A table. A table that is too wide scrolls. Each cell is what `h` takes as a child. */
+export const table = (head, rows) => h("div", { class: "scroll" }, h("table", { class: "grid" },
+  h("thead", {}, h("tr", {}, head.map((cell) => h("th", { scope: "col" }, cell)))),
+  h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell) => h("td", {}, cell)))))));
+
 /** The text of a page. */
 export const blocks = (textBlocks) => textBlocks.map((b) => {
   switch (b.kind) {
@@ -71,9 +76,7 @@ export const blocks = (textBlocks) => textBlocks.map((b) => {
     case "heading": return h("h3", {}, rich(b.text));
     case "list": return h(b.isNumbered ? "ol" : "ul", { class: "bullets" }, b.items.map((item) => h("li", {}, rich(item))));
     case "code": return h("pre", { class: "output" }, b.text);
-    case "table": return h("div", { class: "scroll" }, h("table", {},
-      h("thead", {}, h("tr", {}, b.head.map((cell) => h("th", { scope: "col" }, rich(cell))))),
-      h("tbody", {}, b.rows.map((row) => h("tr", {}, row.map((cell) => h("td", {}, rich(cell))))))));
+    case "table": return table(b.head.map(rich), b.rows.map((row) => row.map(rich)));
     default: return null;
   }
 });

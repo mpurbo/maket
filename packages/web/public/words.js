@@ -63,3 +63,6 @@ export const signInText = (signIn) => (signIn === null || !signIn.isSoon ? null
 
 /** What a contract is, for a person who sees the word for the first time. */
 export const CONTRACT = "A contract is what one part offers to other parts, for example an API. The parts use each other only in this way.";
+
+/** What stands above the decisions of a proposal. The command status prints the same sentence. */
+export const DECISIONS = "The agent asks only about choices that are costly to undo, and makes the other decisions itself. Request changes if you disagree with one.";

@@ -15,7 +15,7 @@ export const snapshot = (s: State): Snapshot => ({
   decisions: s.decisions,
   proposal: s.proposal === null ? null : { number: s.proposal.number, changes: s.proposal.changes, items: s.proposal.items, unclear: s.proposal.unclear, step: stepOf(s) },
   stopped: s.stopped,
-  tasks: s.tasks.map(({ id, title, part, behaviours, needs, status, attempts, notes }) => ({ id, title, part, behaviours, needs, status, attempts, notes })),
+  tasks: s.tasks.map(({ id, title, part, behaviours, needs, status, attempts, notes, earlierNotes }) => ({ id, title, part, behaviours, needs, status, attempts, notes, earlierNotes })),
   items: s.items,
   proven: s.proven,
   standIns: s.standIns,

@@ -155,7 +155,7 @@ const mergeNext: Step = (s) => {
 };
 
 /** Why all earlier attempts failed. A new attempt starts without their work, so a problem that one of them solved can come back. */
-const reasonsFor = (t: TaskState): string[] => [...new Set([...t.earlierNotes, ...t.notes])];
+const reasonsFor = (t: TaskState): string[] => [...new Set([...t.earlierNotes.flat(), ...t.notes])];
 
 /** Continues the session of a task in the same folder, after something was missing. */
 const continueTask = (t: TaskState): Step => (s) => both(taskTo(t, "building"), ask({

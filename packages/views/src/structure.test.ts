@@ -87,7 +87,7 @@ test("a contract without a producer and one without users each have an external 
   assert.deepEqual([outside.title, outside.words], ["External system", "External system"]);
   assert.ok(clock.x > boxOf(s, "cli").x && outside.x < boxOf(s, "service").x);
   assert.deepEqual([clock.provides, outside.uses], [[{ title: "Clock", to: ["The cli"] }], [{ title: "Public API", from: "The service" }]]);
-  assert.match(clock.text, /Maket does not build or change it/);
+  assert.match(JSON.stringify(clock.text), /Maket does not build or change it/);
 
   const added = structure({ main: notes, shown: d, required: [], snapshot: waitsFor([approval], [{ kind: "contract-added", id: "clock", breaks: false }]) });
   assert.deepEqual([boxOf(added, "ext:clock").kind, boxOf(added, "ext:clock").words, boxOf(added, "ext:public").words], ["New", "New external system", "External system"]);
@@ -107,7 +107,7 @@ test("parts inside a part are shown as that part, and a contract inside one part
 
 test("the details of a part hold its text and its features with their status", () => {
   const s = now({ ...notes, parts: [part("cli"), { ...part("service"), body: "\nKeeps the notes.\n" }] });
-  assert.equal(boxOf(s, "service").text, "Keeps the notes.");
+  assert.deepEqual(boxOf(s, "service").text, [{ kind: "paragraph", text: [{ text: "Keeps the notes.", look: "plain", to: null }] }]);
   assert.deepEqual(boxOf(s, "service").features, [{ title: "Add a note", words: "Complete" }, { title: "List all notes", words: "Complete" }]);
 });
 
@@ -149,4 +149,12 @@ test("only one contract: its provider and its users", () => {
   assert.deepEqual(boxOf(one, "service").rows.map((r) => r.contract), ["notes-api"]);
   assert.deepEqual(only("clock").boxes.map((b) => [b.id, b.isExternal]), [["service", false], ["ext:clock", true]]);
   assert.deepEqual(only("nothing").boxes, []);
+});
+
+test("[request.decide/9] the text of a part is formatted, and its links lead to pages", () => {
+  const linked = { ...notes, parts: notes.parts.map((p) => (p.id === "cli" ? { ...p, body: "It uses the [service](../service/part.md) with `http`.\n" } : p)) };
+  const box = structure({ main: null, shown: linked, required: [], snapshot: snapshot() }).boxes.find((b) => b.id === "cli")!;
+  assert.deepEqual(box.text, [{ kind: "paragraph", text: [
+    { text: "It uses the ", look: "plain", to: null }, { text: "service", look: "plain", to: "#/part/service" }, { text: " with ", look: "plain", to: null }, { text: "http", look: "code", to: null }, { text: ".", look: "plain", to: null },
+  ] }]);
 });

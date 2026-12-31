@@ -76,7 +76,8 @@ const failedOf = ({ tasks }: Snapshot): Dashboard["failed"] => {
     tasks.filter((t) => t.needs.includes(id)).reduce((all, t) => (all.includes(t.id) ? all : waitingFor(t.id, [...all, t.id])), seen);
   return tasks.filter((t) => t.status === "set-aside").map((t) => {
     const waiting = waitingFor(t.id, []);
-    return { id: t.id, title: t.title, reasons: t.notes, waiting: tasks.filter((other) => waiting.includes(other.id)).map((other) => other.title) };
+    const attempts = [...t.earlierNotes, t.notes].map((reasons, i) => ({ attempt: i + 1, reasons }));
+    return { id: t.id, title: t.title, attempts, waiting: tasks.filter((other) => waiting.includes(other.id)).map((other) => other.title) };
   });
 };
 

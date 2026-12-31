@@ -57,10 +57,6 @@ const OTHER: { [kind: string]: { fields: string[]; change: (field: string) => De
     fields: Object.keys(PartPageSchema.shape), change: (f) => ({ ...full, parts: [{ ...full.parts[0]!, [f]: OTHER["Part"]!.other[f] }, ...full.parts.slice(1)] }),
     other: { title: "Better", stack: "Rust", repo: "two", paths: ["x/**"], tests: [], uses: [], commands: { test: "test", check: "better" }, rules: [], body: "Another text." },
   },
-  Words: {
-    fields: Object.keys(WordsSchema.shape), change: (f) => ({ ...full, words: { ...full.words, [f]: OTHER["Words"]!.other[f] } }),
-    other: { own: [], preferred: [{ write: "note", insteadOf: ["memo", "text"] }] },
-  },
 };
 
 const isMarked = (p: ChangedPage): boolean => p.groups.some((g) => g.items.length > 0)
@@ -191,23 +187,39 @@ test("a page that did not change is not in the list, also when the agent returne
 test("a new page has no marks inside, and says how much it holds", () => {
   const pages = pagesOf(null, full);
   assert.deepEqual(pages.map((p) => [p.kind, p.title, p.mark, p.counts, p.to]), [
-    ["Overview", "Notes", "New", "New page, 1 rule", "#/overview"],
-    ["Feature", "Add a note", "New", "New page, 10 steps, 4 behaviours, 1 rule", "#/feature/add"],
-    ["Contract", "Notes API", "New", "New page, 11 steps, 3 examples", "#/contract/notes-api"],
-    ["Part", "Command line tool", "New", "New page, 1 rule", "#/part/cli"],
-    ["Part", "Notes service", "New", "New page", "#/part/service"],
-    ["Part", "The other", "New", "New page", "#/part/other"],
-    // Nobody can open this file in the Build Dashboard, so its content stands here.
-    ["Words", "Words of the project", "New", "New page, 1 new word, 1 new preferred word", null],
+    ["Overview", "Notes", "New", "1 rule", "#/overview"],
+    ["Feature", "Add a note", "New", "10 steps, 4 behaviours, 1 rule", "#/feature/add"],
+    ["Contract", "Notes API", "New", "11 steps, 3 examples", "#/contract/notes-api"],
+    ["Part", "Command line tool", "New", "1 rule", "#/part/cli"],
+    ["Part", "Notes service", "New", "Text", "#/part/service"],
+    ["Part", "The other", "New", "Text", "#/part/other"],
   ]);
-  assert.ok(pages.slice(0, 6).every((p) => p.groups.length === 0));
+  assert.ok(pages.every((p) => p.groups.length === 0));
   assert.ok(pages[1]!.diagram?.kind === "sequence" && pages[1]!.diagram.rows.every((r) => r.mark === null));
-  assert.deepEqual(groupsOf(pages[6]!), { "Text": [["New", "Note: A short text.", null]], "Rules": [["New", "Write “note”, and not “memo”.", null]] });
+});
+
+test("[request.decide/8] the glossary shows each word that is new, has another meaning or goes away", () => {
+  const glossaryFrom = (main: Description | null, words: Description["words"]) => dashboard(proposing(main, { ...full, words })).decision!.glossary;
+  // Every field of words.yaml is in the glossary.
+  assert.deepEqual(Object.keys(WordsSchema.shape), ["own", "preferred"]);
+  assert.deepEqual(glossaryFrom(null, full.words), {
+    words: [{ word: "Note", means: "A short text.", mark: "New", before: null }], preferred: [{ write: "note", insteadOf: ["memo"], mark: "New", before: null }],
+  });
+  assert.equal(glossaryFrom(full, structuredClone(full.words)), null);
+  assert.deepEqual(glossaryFrom(full, { own: [{ word: "Note", means: "Better." }, { word: "Id", means: "A number." }], preferred: [{ write: "note", insteadOf: ["memo", "text"] }] }), {
+    words: [{ word: "Note", means: "Better.", mark: "Changed", before: "A short text." }, { word: "Id", means: "A number.", mark: "New", before: null }],
+    preferred: [{ write: "note", insteadOf: ["memo", "text"], mark: "Changed", before: ["memo"] }],
+  });
+  assert.deepEqual(glossaryFrom(full, { own: [], preferred: [] }), {
+    words: [{ word: "Note", means: "A short text.", mark: "Removed", before: null }], preferred: [{ write: "note", insteadOf: ["memo"], mark: "Removed", before: null }],
+  });
+  // The words are no page.
+  assert.deepEqual(pagesOf(full, { ...full, words: { own: [], preferred: [] } }), []);
 });
 
 test("a removed page is in the list, and its address is null", () => {
   const page = only(pagesOf(full, { ...full, features: [] }));
-  assert.deepEqual([page.title, page.mark, page.to, page.diagram, page.counts], ["Add a note", "Removed", null, null, "Removed page, 10 steps, 4 behaviours, 1 rule"]);
+  assert.deepEqual([page.title, page.mark, page.to, page.diagram, page.counts], ["Add a note", "Removed", null, null, "10 steps, 4 behaviours, 1 rule"]);
   assert.deepEqual(page.groups.map((g) => [g.title, g.items.length, g.items.every((i) => i.mark === "Removed")]), [["Behaviours", 4, true], ["Rules", 1, true], ["Text", 1, true]]);
 });
 

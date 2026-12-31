@@ -1,5 +1,5 @@
 // Draws the diagrams. The server gives every position, and this file computes none.
-import { h, link, rich, svg } from "./nodes.js";
+import { blocks, h, link, rich, svg } from "./nodes.js";
 
 const KIND_CLASSES = {
   "Planned": "planned", "Building": "building", "Temporary solution": "temporary", "Complete": "complete", "No record": "no-record", "No features": "planned",
@@ -29,7 +29,7 @@ const detailNodes = (box) => {
   const list = (title, items) => (items.length === 0 ? null : h("div", {}, h("h4", {}, title), h("ul", {}, items)));
   return [
     h("h3", {}, box.title),
-    h("p", { class: "quiet words" }, box.text),
+    h("div", { class: "reading" }, blocks(box.text)),
     h("div", { class: "cols" },
       list("Features", box.features.map((f) => h("li", {}, f.title, h("span", { class: `st ${classOf(f.words)}` }, f.words)))),
       list("Uses", box.uses.map((u) => h("li", {}, u.title, h("span", { class: "quiet" }, `from ${u.from}`)))),

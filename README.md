@@ -173,7 +173,7 @@ The Build Dashboard shows the request, the action required and the structure. It
 | Part | What it does, the modules in it, its contracts, and where its code is |
 | Run health | Tokens and time for each task, what the reviews found, and how long Maket waited for you. This is not a page of the description |
 
-A proposal lists each page that it changes, and marks what is new, changed or removed. The terminal can't show a diagram, so `status` prints the address of each changed page.
+A proposal has a table of everything that it changes, and marks what is new, changed or removed. The glossary and the decisions that the agent made have sections of their own. The terminal can't show a diagram, so `status` prints the address of each changed page.
 
 ### The reader check
 

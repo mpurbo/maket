@@ -857,11 +857,11 @@ claude auth status        # expect: "loggedIn": true
 mkdir -p /Users/Shared/maket
 mkdir -p ~/Library/Application\ Support/Maket
 cat > ~/Library/Application\ Support/Maket/settings.json <<'END'
-{ "sharedFolder": "/Users/Shared/maket", "models": { "reader": "sonnet" }, "spendingLimitUsd": 5 }
+{ "sharedFolder": "/Users/Shared/maket", "models": { "reader": "sonnet" }, "spendingLimitUsd": 10 }
 END
 ```
 
-The limit counts for each request, and it is an estimate. When it is reached, Maket waits, and you can raise it on the Build Dashboard.
+The limit counts for each request, and it is an estimate. In the first complete run, one request needed 5.86 dollars. When the limit is reached, Maket waits, and you can raise it on the Build Dashboard.
 
 **4. Make a new, empty project and start Maket.** Leave this terminal window open:
 
