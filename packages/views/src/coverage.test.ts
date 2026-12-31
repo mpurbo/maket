@@ -15,7 +15,7 @@ const viewOf = (snapshot: Snapshot, shown: Description = example, required: stri
 const add = (words: string) => ({ title: `Add a note, ${words}`, to: "#/feature/notes.add" });
 const list = (words: string) => ({ title: `List all notes, ${words}`, to: "#/feature/notes.list" });
 
-test("the complete example: the status of each entry, and where it is or why not", () => {
+test("[request.source/6] the complete example: the status of each entry, and where it is or why not", () => {
   const view = viewOf(complete)!;
   assert.deepEqual([view.kind, view.project, view.title, view.folder], ["Coverage", "Notes", "requirements.md", "maket/sources/c1"]);
   assert.deepEqual(view.rows.map((r) => [r.number, r.status, r.where, r.why]), [
@@ -54,7 +54,7 @@ test("a place that is no longer in the description that is shown is left out", (
   assert.deepEqual(viewOf(inPhase("stopped", { source: requirements, coverage }), { ...example, features: [] })!.rows[0], { ...requirements.entries[0]!, status: "No record", where: [], why: null });
 });
 
-test("an approval has the entries in four groups, and the request names its document", () => {
+test("[request.source/5] an approval has the entries in four groups, and the request names its document", () => {
   const view = (snapshot: Snapshot) => decisionView(inputOf({ main: null, shown: example, snapshot, required: all }))!.approval!;
   const { coverage: groups, counts } = view(waits());
   assert.deepEqual([groups!.included, groups!.later, groups!.dropped, groups!.notRequired].map((rows) => rows.map((r) => r.number)), [[1, 2, 3, 4, 5, 6], [7, 8], [9], [10]]);

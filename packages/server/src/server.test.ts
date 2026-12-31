@@ -330,7 +330,7 @@ test("the text of a decision reaches the log unchanged, with the name of the cli
   assert.deepEqual(event, { kind: "decision-sent", request: approve.request, proposal: 1, answers: {}, verdict: "changes-requested", text, by: "cli" });
 });
 
-test("a question is answered while the proposal waits, and a second one at the same time is refused with a reason", async () => {
+test("[request.ask/4] a question is answered while the proposal waits, and a second one at the same time is refused with a reason", async () => {
   let finish = (): void => {};
   const answered = new Promise<void>((done) => { finish = done; });
   const s = await start(({ ports }) => ({ harness: { ...ports.harness, answer: { ...ports.harness.answer, run: async function* (r) {

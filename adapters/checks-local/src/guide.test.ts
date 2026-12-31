@@ -42,7 +42,7 @@ server.listen(Number(process.argv[2]), "127.0.0.1", () => console.log("The servi
 writeFileSync(join(dir, "ask.mjs"), `console.log(await (await fetch("http://127.0.0.1:" + process.argv[2])).text());\n`);
 const service = (port: number): Step => stays(`node service.mjs ${port}`, "listens");
 
-test("a service keeps running while the next steps use it, and has ended afterwards", async () => {
+test("[guide/3] a service keeps running while the next steps use it, and has ended afterwards", async () => {
   const port = await freePort();
   assert.deepEqual(await follow([step("echo ready > made.txt"), service(port), step(`node ask.mjs ${port}`, "hello"), step("cat made.txt", "ready")]), { ok: true });
   assert.equal(await isOpen(port), false);
@@ -106,7 +106,7 @@ test("a folder that does not exist gives the reason", async () => {
   assert.match(result.output, /missing/);
 });
 
-test("when the process that called follow is killed, the service ends too", async () => {
+test("[guide/4] when the process that called follow is killed, the service ends too", async () => {
   const port = await freePort();
   const caller = join(dir, "caller.ts");
   writeFileSync(caller, `import { createLocalChecks } from ${JSON.stringify(join(import.meta.dirname, "index.ts"))};

@@ -44,7 +44,7 @@ test("a guide that was not checked says so, and which of its steps Maket has see
   assert.deepEqual([viewOf({ checked: null }).state, viewOf({ checked: null }).note], ["Not checked", "This guide was not checked."]);
 });
 
-test("the note names each step that Maket ran, and each that needs a person", () => {
+test("[guide/9] the note names each step that Maket ran, and each that needs a person", () => {
   const [run, person] = [{ text: "Run it.", run: "node a.ts" }, { text: "Press it.", person: true }] as const;
   const note = (...start: GuidePage["start"]) => viewOf({ start, test: [], stop: [], checked: { at, passed: true } }).note;
   assert.match(note(run), /^Maket ran step 1 on a clean copy .* and saw what the guide says\.$/);

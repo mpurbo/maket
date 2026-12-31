@@ -126,7 +126,7 @@ test("a task has the decisions of its last build, and none while the next attemp
   assert.deepEqual(taskOf(play(but({ ...builds, "verify:cli-notes:1": null })), "cli-notes").decisions, [{ what: "First", why: "It is short." }]);
 });
 
-test("an extra answer changes nothing in the request", () => {
+test("[request.decide/11] an extra answer changes nothing in the request", () => {
   const waiting = play(asks), sent = step(waiting, extra("proposal:1:approval"));
   const { feedback: _, ...before } = snapshot(waiting.state), { feedback, ...after } = snapshot(sent.state);
   assert.deepEqual(after, before);
@@ -476,7 +476,7 @@ const commitOf = (p: Played, id: string) => {
 };
 const guideItem = (p: Played) => snapshot(p.state).items.find((i) => i.id === "guide");
 
-test("the guide is written after the last merge, and before the request is completed", () => {
+test("[guide/1] the guide is written after the last merge, and before the request is completed", () => {
   const p = play(happy);
   const ids = requested(p.events);
   assert.deepEqual(ids.slice(ids.indexOf("merge:e2e-notes:1") + 1), ["guide:1", "check-guide:1", "commit-guide:1", "close:1", "notify:closed"]);
@@ -492,7 +492,7 @@ test("a request without tasks has no guide", () => {
   assert.deepEqual(requested(p.events).filter((id) => id.includes("guide")), []);
 });
 
-test("the third attempt knows the reasons of the first two, and after it the owner is asked", () => {
+test("[guide/5] the third attempt knows the reasons of the first two, and after it the owner is asked", () => {
   const p = play(but({ "guide:1": noGuide, "check-guide:2": (e) => wrongGuide(e), "check-guide:3": (e) => wrongGuide(e) }));
   const [first, second] = ["Guide, attempt 1: It crashed", 'Step 3, node a.ts: expected "check-guide:2"'];
   assert.deepEqual(notesOf(p, "guide:2"), [first]);
@@ -1064,7 +1064,7 @@ const says = (e: string, text = "Because of the request."): EventData => ended(e
 const approves = decision(1, { answers: { storage: "In memory" }, verdict: "approved" });
 const wantsLess = decision(1, { answers: { storage: "In memory" }, verdict: "changes-requested", text: "Use one part." });
 
-test("a question starts one agent, and the proposal still waits", () => {
+test("[request.ask/1] a question starts one agent, and the proposal still waits", () => {
   const p = asked();
   assert.deepEqual(sessions(p), ["answer:c1:1:1"]);
   assert.deepEqual(effect(p.events, "answer:c1:1:1"), { id: "answer:c1:1:1", kind: "run-session", role: "answer", task: null, attempt: 1, notes: [] });
@@ -1076,7 +1076,7 @@ test("a question starts one agent, and the proposal still waits", () => {
   assert.deepEqual(sessions(step(q, questionTo(1, "And why not one?"))), ["answer:c1:2:1"]);
 });
 
-test("the owner decides while an agent answers: the request goes on, and the late answer is kept", () => {
+test("[request.ask/2] the owner decides while an agent answers: the request goes on, and the late answer is kept", () => {
   const p = playOn(step(asked(), approves), but({ "answer:c1:1:1": null, "plan:1": null }));
   assert.deepEqual([phase(p), sessions(p), questions(p)[0]!.state], ["planning", ["answer:c1:1:1", "plan:1"], "open"]);
   const q = step(p, says("answer:c1:1:1"));
@@ -1120,7 +1120,7 @@ test("an answer that arrives during the next request changes nothing there", () 
   }
 });
 
-test("after 3 sessions without a result the question has failed, and the proposal waits", () => {
+test("[request.ask/3] after 3 sessions without a result the question has failed, and the proposal waits", () => {
   const p = playOn(asked(), (s, e) => (e.kind === "run-session" && e.role === "answer" ? ended(e.id, "failed") : happy(s, e)));
   assert.deepEqual(requested(p.events).filter((id) => id.startsWith("answer")), ["answer:c1:1:1", "answer:c1:1:2", "answer:c1:1:3"]);
   assert.deepEqual([phase(p), questions(p)[0]!.state, questions(p)[0]!.answer], ["waiting-for-owner", "failed", null]);

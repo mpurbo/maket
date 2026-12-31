@@ -38,7 +38,7 @@ const waiting = (o: Partial<Snapshot> = {}): Snapshot => waitsFor([question, app
 const entriesOf = (events: Event[], s: Snapshot) => conversation(events, s, "Notes")!.entries.map((e) => ({ ...e, notes: e.notes.map((line) => line.map((piece) => piece.text).join("")) }));
 const plain = (text: string) => ({ kind: "paragraph", text: [{ text, look: "plain", to: null }] });
 
-test("the whole conversation, in order", () => {
+test("[request.ask/6] the whole conversation, in order", () => {
   const view = conversation(talk, state, "Notes")!;
   assert.deepEqual(view.entries.map((e) => [e.who, e.title]), [
     ["You", "Request"], ["Agent", "Proposal 1"], ["You", "Question about proposal 1"], ["Agent", "Answer"], ["You", "Changes requested"],

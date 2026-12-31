@@ -20,7 +20,7 @@ const shownAs = (d: Partial<ProposedDecision>, o: Partial<Snapshot> = {}, items 
 
 const AGENT = "Where it comes from: the agent decided this itself.";
 
-test("each origin as a sentence", () => {
+test("[request.decide/10] each origin as a sentence", () => {
   const fromAnswer: Partial<ProposedDecision> = { from: "answer", question: "storage" };
   assert.equal(shownAs({ from: "request" }).origin, "Where it comes from: your request.");
   assert.equal(shownAs(fromAnswer).origin, "Where it comes from: the recommended answer to “Where should notes be stored?”.");

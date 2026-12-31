@@ -31,4 +31,4 @@ behaviours:
   - { id: 7, part: description, text: "If two pages of a proposal use the same sentence to link to another page, Maket accepts both." }
 ---
 
-You send a request, and get a proposal: new and changed pages of the description, and questions about choices that are costly to undo. Maket checks the pages before you see them, and another agent reads them as a person would who has never seen the project.
+You send a request, and get a proposal: new and changed pages of the description, and questions about choices that are costly to undo. The request can also have [a source document](source.md). Maket checks the pages before you see them, and another agent reads them as a person would who has never seen the project.

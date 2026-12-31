@@ -32,7 +32,7 @@ Maket keeps a description of your system: pages in the folder `maket/description
 | 2. Your decision | You | The questions, the diagram of the structure, and the changed pages | Your answers, and your approval or the changes that you request |
 | 3. Plan | An agent | The approved description | A list of tasks |
 | 4. Build | One agent for each task | The task, and the pages of the description that it needs | Tests and code |
-| 5. Complete | Maket | The tested code of all tasks | An updated main branch on your computer |
+| 5. Complete | An agent, and Maket | The tested code of all tasks | A guide for operating the product that Maket has followed, and an updated main branch on your computer |
 
 [Carry out a request](features/request/feature.md) describes these steps, and what happens when something goes wrong.
 

@@ -16,7 +16,7 @@ const s = inPhase("building", { round: 2, failures: ["system.md: No title"], tas
   { ...task("c", [], "reviewing"), title: "Save notes", notes: ["c: An old problem"] }, { ...task("d", [], "verifying"), title: "Delete notes" },
 ] });
 
-test("each agent has a row with its task and its attempt, and so has the work of Maket that takes long", () => {
+test("[request.build/9] each agent has a row with its task and its attempt, and so has the work of Maket that takes long", () => {
   const view = agentsView(s, [
     works(session("build:a:2", "build", "a", 2), { reports }), works(session("build:b:1:r1", "build", "b")), works(session("review:c:1:2:r4", "review", "c")),
     works({ id: "verify:d:1", kind: "verify-task", task: "d", result: { summary: "", decisions: [], standIns: [] } }),

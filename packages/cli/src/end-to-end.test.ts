@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -9,13 +10,13 @@ import { createInterface } from "node:readline";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { ConversationViewSchema, CoverageViewSchema, DashboardSchema, EventSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
+import { ConversationViewSchema, CoverageViewSchema, DashboardSchema, EventSchema, GuideViewSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, Description, Effect, Event, Task } from "@maket/contracts";
 import { parseDescription } from "@maket/description";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../description/src/fixture.ts";
 import { projectData } from "./config.ts";
-import { completeProject, emptyProject, env, EXAMPLE, folder, git, maket, serve, serveAgent, useAgent } from "./project.ts";
+import { completeProject, emptyProject, env, EXAMPLE, folder, freePort, git, maket, serve, serveAgent, useAgent } from "./project.ts";
 import type { Engine } from "./project.ts";
 import * as terminal from "./text.ts";
 
@@ -373,6 +374,8 @@ test("a behaviour that an earlier task of the request has built already is accep
   assert.deepEqual(report, { ok: true, problems: [], proven: ["notes.add/6"] });
   const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
   assert.ok(isComplete(end), end.request?.now);
+  // The guide of the first request is replaced.
+  assert.deepEqual(guideOnMain(repo).start.map((s) => s.run), ["node --version"]);
 });
 
 /** Kills the engine as soon as the log holds a new request that `isWanted` accepts. Gives the id of that request. */
@@ -513,6 +516,96 @@ const scriptWithGuides = (change: string): string => {
   `);
   return file;
 };
+
+test("the example goes from a document to a checked guide", async () => {
+  const { repo, home } = emptyProject();
+  const engine = await started(repo, home);
+  assert.equal((await maket(home, "request", repo, "--source", join(EXAMPLE, "requirements.md"))).code, 0);
+  const first = (await proposal(engine, 1)).decision!;
+  assert.equal((await maket(home, "ask", repo, "--request", first.request, "--proposal", "1", "Why is there a service?")).code, 0);
+  const answered = await until(() => dashboardOf(engine), (d) => d.decision?.asked[0]?.state === "answered", "the answer");
+  assert.equal(answered.decision!.proposal, 1);
+  await decideAll(engine, answered);
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
+
+  const get = api(engine);
+  const coverage = CoverageViewSchema.parse(await get("GET", "/api/coverage"));
+  assert.deepEqual(coverage.rows.map((r) => r.status), ["Complete", "Temporary solution", "Complete", "Temporary solution", "Complete", "Rule", "Later", "Later", "Dropped", "Not a requirement"]);
+  const guide = GuideViewSchema.parse(await get("GET", "/api/guide"));
+  assert.deepEqual([guide.state, guide.warning, guide.temporary.length], ["Checked", null, 1]);
+  assert.deepEqual(git(repo, "ls-tree", "-r", "--name-only", "main:maket/sources").split("\n"), [`${first.request}/coverage.md`, `${first.request}/requirements.md`]);
+  const talk = ConversationViewSchema.parse(await get("GET", "/api/conversation"));
+  assert.deepEqual(talk.entries.map((e) => e.title), ["Request", "Proposal 1", "Question about proposal 1", "Answer", "Approved", "Complete"]);
+  const checked = await maket(home, "check", repo);
+  assert.equal(checked.code, 0, checked.out);
+});
+
+/** The steps that a person reads in the file, below its header: a command, what they should see, and whether the command keeps running. */
+const stepsOnPage = (text: string): { run: string; expect: string | null; stays: boolean }[] =>
+  text.replace(/^---\n[^]*?\n---\n/, "").split(/^(?=\d+\. )/m).slice(1).flatMap((step) => {
+    const blockAfter = (words: RegExp): string | null => words.exec(step)?.[1]?.replace(/^ {3}/gm, "") ?? null;
+    const run = blockAfter(/```sh\n([^]*?)\n {3}```/);
+    return run === null ? [] : [{ run, expect: blockAfter(/You should see:\n\n {3}```\n([^]*?)\n {3}```/), stays: step.includes("This command keeps running.") }];
+  });
+
+test("a person who does only what the guide says sees what it says", async () => {
+  const { repo } = await completeProject();
+  const clone = join(folder("clone"), "notes");
+  git(repo, "clone", "--quiet", repo, clone);
+  const steps = stepsOnPage(readFileSync(join(clone, "maket/description/guide/guide.md"), "utf8"));
+  assert.deepEqual(steps.map((s) => s.stays), [true, false, false]);
+  const port = await freePort();
+  const environment = { ...process.env, NOTES_PORT: String(port), NOTES_URL: `http://127.0.0.1:${port}` };
+  const windows: ChildProcess[] = [];
+  try {
+    for (const step of steps) {
+      // Each command in a terminal window of its own.
+      const window = spawn("sh", ["-c", `exec ${step.run}`], { cwd: clone, env: environment, stdio: ["ignore", "pipe", "pipe"] });
+      let seen = "";
+      for (const output of [window.stdout, window.stderr]) output.setEncoding("utf8").on("data", (text: string) => { seen += text; });
+      if (step.stays) windows.push(window);
+      else await once(window, "close");
+      await until(async () => seen, (text) => text.includes(step.expect!), `${step.run} prints ${step.expect}`, 20);
+      assert.equal(window.exitCode, step.stays ? null : 0, step.run);
+    }
+  } finally {
+    for (const window of windows) window.kill("SIGINT");
+  }
+});
+
+test("the terminal shows the same questions, coverage, agents and guide as the Build Dashboard", async () => {
+  const { repo, home } = emptyProject();
+  const script = join(folder("script"), "script.ts");
+  writeFileSync(script, `
+    import { script as steps } from ${JSON.stringify(pathToFileURL(join(EXAMPLE, "script.ts")).href)};
+    export const script = steps.map((s) => (s.role === "answer" ? { ...s, delayMs: 4000, reports: ["Reads the page Notes API"] } : s));
+  `);
+  const engine = await serve(repo, home, "--simulated-agent", script);
+  engines.push(engine);
+  await maket(home, "request", repo, "--source", join(EXAMPLE, "requirements.md"));
+  const { decision } = await proposal(engine, 1);
+  const status = async (): Promise<string> => (await maket(home, "status", repo)).out;
+  const has = (out: string, ...texts: string[]): void => { for (const text of texts) assert.ok(out.includes(text), `${text}\n\n${out}`); };
+
+  const { included, later, dropped, notRequired } = decision!.approval!.coverage!;
+  const { title, hint } = terminal.coverageText(decision!.approval!.coverage!);
+  has(await status(), title, hint!, ...[...included, ...later, ...dropped, ...notRequired].map((r) => `- ${r.number}. ${r.text}`), ...later.map((r) => r.why!));
+
+  await maket(home, "ask", repo, "--request", decision!.request, "--proposal", "1", "Why is there a service?");
+  const during = await until(() => dashboardOf(engine), (d) => d.agents.rows.some((r) => r.reports.length > 0), "the report of the agent");
+  assert.deepEqual([during.agents.rows.map((r) => r.title), during.decision!.asked.map((q) => [q.text, q.state])], [["Answers your question"], [["Why is there a service?", "open"]]]);
+  has(await status(), "Answers your question", "Reads the page Notes API", "- Why is there a service?", terminal.ASKED.open);
+
+  const after = await until(() => dashboardOf(engine), (d) => d.decision?.asked[0]?.state === "answered", "the answer");
+  const [first] = after.decision!.asked[0]!.answer!;
+  assert.ok(first?.kind === "paragraph");
+  has(await status(), first.text.map((t) => t.text).join(""));
+
+  await decideAll(engine, after);
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  has(await status(), `Guide: ${end.guide!.title} (${end.guide!.state.toLowerCase()})`, end.guide!.file, "#/guide", "#/coverage", "#/conversation");
+});
 
 test("a guide that fails twice is corrected", async () => {
   const { repo, home } = emptyProject();

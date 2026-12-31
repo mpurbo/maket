@@ -876,7 +876,7 @@ test("the agent that answers a question gets the document, and what the proposal
   for (const part of ["The request has the source document needs.md", "3. Notes on a phone.", "- 3, later: First the terminal."]) assert.ok(prompt.includes(part), `${part}\n\n${prompt}`);
 });
 
-test("a proposal whose coverage has a gap goes back to the agent, together with the problems of its pages", async () => {
+test("[request.source/3] a proposal whose coverage has a gap goes back to the agent, together with the problems of its pages", async () => {
   const badPage = { files: [...shaped.files.filter((f) => f.path !== "features/notes/list.md"), { path: "features/notes/list.md", text: notesFiles["features/notes/list.md"]!.replace("part: cli", "part: web") }], questions: [] };
   const m = memory({ answer: answers({ "shape:1:1": { ...badPage, coverage: covers.slice(1) }, "shape:1:2": shaped, "shape:1:3": { ...shaped, coverage: covers } }) });
   const runner = await withDocument(m);
@@ -886,7 +886,7 @@ test("a proposal whose coverage has a gap goes back to the agent, together with 
   assert.deepEqual([phase(runner), runner.snapshot().coverage], ["waiting-for-owner", covers]);
 });
 
-test("the document and its coverage are saved with the proposal, and a second proposal replaces the list", async () => {
+test("[request.source/7] the document and its coverage are saved with the proposal, and a second proposal replaces the list", async () => {
   const other: Covered[] = [...covers.slice(0, 2), { entry: 3, status: "dropped", why: "Nobody needs it." }];
   const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": { files: [], questions: [], coverage: covers }, "shape:2:1": { files: [], questions: [], coverage: other } }) });
   const runner = await withDocument(m);
@@ -994,7 +994,7 @@ const allReport = ({ ports }: Memory): Pick<Memory["ports"], "harness"> => {
   return { harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness, guide: harness } };
 };
 
-test("nothing of the live view is in the log, or in a file", async () => {
+test("[request.build/10] nothing of the live view is in the log, or in a file", async () => {
   const m = memory({ ports: allReport });
   const seen: string[] = [];
   const runner = runnerFor(m);
@@ -1116,7 +1116,7 @@ test("[request.propose/2] the reader gets the changed pages and nothing else", a
   assert.ok(m.requests.filter((r) => r.role !== "read").every((r) => !("canRead" in r)));
 });
 
-test("the agent that answers a question gets the request, the description, the proposal and the earlier questions, and writes nothing", async () => {
+test("[request.ask/5] the agent that answers a question gets the request, the description, the proposal and the earlier questions, and writes nothing", async () => {
   const main = { ...notesFiles, "parts/cli/part.md": notesFiles["parts/cli/part.md"]!.replace("Reads the arguments", "Reads the words") };
   const question = { id: "color", text: "Which color?", options: ["Red", "Blue"], recommendation: "Red", effects: ["It is warm.", "It is cold."] };
   const m = memory({ main, answer: answers({ "shape:1:1": { files: [{ path: "parts/cli/part.md", text: notesFiles["parts/cli/part.md"]! }], questions: [question] }, "answer:c1:1:1": { answer: "The request asks for it." } }) });

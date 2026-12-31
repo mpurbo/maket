@@ -41,7 +41,7 @@ for (const [name, document, expected] of rows) test(`entries: ${name}`, () => as
 
 const wordsOf = (text: string): string[] => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 
-test("no word of a document is lost", () => {
+test("[request.source/1] no word of a document is lost", () => {
   for (const document of [...rows.map((r) => r[1]), ...["examples/notes/requirements.md", "README.md", "docs/terms.md", "RUNBOOK.md"].map(textOf)]) {
     const entries = sourceEntries(document);
     const lines = document.split(/\r?\n/);
@@ -80,7 +80,7 @@ const refusal = (text: string): string | null => {
   return read.ok ? null : read.problems.map((p) => p.what).join("\n");
 };
 
-test("each reason for which a document is refused", () => {
+test("[request.source/2] each reason for which a document is refused", () => {
   for (const empty of ["", " \n\n", "---\n", "| a |\n|---|\n"]) assert.equal(refusal(empty), "The document has no text.", JSON.stringify(empty));
   // A picture and a text in another encoding give these signs when they are read as UTF-8.
   for (const other of ["PNG\0", "caf\uFFFD"]) assert.equal(refusal(other), "Maket can read only text, such as Markdown.");

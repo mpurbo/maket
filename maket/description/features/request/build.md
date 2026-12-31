@@ -23,6 +23,8 @@ behaviours:
   - { id: 6, part: runner, text: "If the tests of any part fail after a merge, Maket refuses the merge and names the failed test." }
   - { id: 7, part: runner, text: "If the tests of all parts together fail at the end, the main branch stays as it is, and Maket shows you the failed test." }
   - { id: 8, part: runner, text: "A part that has no tests yet does not stop the merge of a task of another part." }
+  - { id: 9, part: views, text: "The Build Dashboard shows what each agent does now, which attempt it is, and why the last attempt failed." }
+  - { id: 10, part: runner, text: "What an agent reports about its work is only shown, and Maket stores it in no file." }
 ---
 
 One agent works on a task, in a folder of its own. Maket accepts the task only when its tests prove the new behaviour, and then merges it into the branch of the request.

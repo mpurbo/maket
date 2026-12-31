@@ -51,7 +51,7 @@ export const env = (home: string): NodeJS.ProcessEnv => ({
 });
 
 /** A port that nothing uses now. It is below the ports that the system gives to other programs, so that none of them takes it later. */
-const freePort = async (): Promise<number> => {
+export const freePort = async (): Promise<number> => {
   for (;;) {
     const port = 20_000 + Math.floor(Math.random() * 12_000);
     const server = createServer();

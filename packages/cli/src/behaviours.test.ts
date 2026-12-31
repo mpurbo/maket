@@ -34,6 +34,6 @@ test("each behaviour of Maket names a test that exists", () => {
 
 test("each test that names a behaviour of Maket names one that exists", () => {
   const ids = idsOfMaket();
-  const named = namesOfTests().flatMap((name) => [...name.matchAll(/\[(request\.[^\]]+)\]/g)].map((m) => m[1]!));
+  const named = namesOfTests().flatMap((name) => [...name.matchAll(/\[((?:request\.|guide\/)[^\]]+)\]/g)].map((m) => m[1]!));
   assert.deepEqual(named.filter((id) => !ids.includes(id)), []);
 });

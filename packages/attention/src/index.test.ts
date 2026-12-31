@@ -78,7 +78,7 @@ test("a question brings the effect of each choice", () => {
   assert.ok(!("effects" in itemsBeforeRun([storageQuestion], [])[0]!));
 });
 
-test("a proposal for a document waits for an approval, also when nothing changes in the structure", () => {
+test("[request.source/4] a proposal for a document waits for an approval, also when nothing changes in the structure", () => {
   const items = itemsBeforeRun([], [], [], { included: 6, all: 10 });
   assert.deepEqual(items.map((i) => [i.id, i.blocks, i.text]), [["approval:structure", true, "The proposal includes 6 of 10 entries of your source document."]]);
   const [changed] = itemsBeforeRun([], [{ kind: "part-added", id: "web", breaks: false }], [], { included: 6, all: 10 });

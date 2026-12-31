@@ -36,7 +36,7 @@ const guideIn = (m: Memory) => {
 const wrong: GuideResult = { ...operates, test: [{ text: "List all notes." }] };
 const nothing = { "guide:1": null, "guide:2": null, "guide:3": null };
 
-test("the guide in the branch has the temporary solutions in use, the time and no warning", async () => {
+test("[guide/8] the guide in the branch has the temporary solutions in use, the time and no warning", async () => {
   const m = memory({ answer: answers({ "build:service-notes:1": { ...built, standIns: [standIn] } }) });
   const runner = await run(m, { hasWarning: false });
   assert.equal(phase(runner), "closed");
@@ -85,7 +85,7 @@ const failsWith = async (failed: Followed, guide: GuideResult = operates): Promi
   return { m, followed, runner: await run(m) };
 };
 
-test("the commands of the guide run on a clean copy, without the steps for a person", async () => {
+test("[guide/2] the commands of the guide run on a clean copy, without the steps for a person", async () => {
   const { m, followed, runner } = await failsWith({ ok: true });
   assert.deepEqual(followed.map(({ dir, steps }) => [basename(dir), steps]), [["copy", [
     { run: "node service/src/main.ts", expect: "listens", stays: true }, { run: "node cli/src/main.ts list", expect: null, stays: false },
@@ -127,7 +127,7 @@ test("only the end of a long output is kept", async () => {
   assert.ok(fact.problems[0]!.what.length < 2200 && fact.problems[0]!.what.endsWith("xend") && !fact.problems[0]!.what.includes("begin"));
 });
 
-test("without a checked guide, the last one is saved with the step that failed", async () => {
+test("[guide/6] without a checked guide, the last one is saved with the step that failed", async () => {
   const m = memory({ answer: answers({ "guide:1": wrong, "guide:2": wrong, "guide:3": wrong }) });
   const runner = await run(m);
   assert.equal(phase(runner), "closing");
@@ -140,7 +140,7 @@ test("without a checked guide, the last one is saved with the step that failed",
   assert.match(m.main[GUIDE]!, /This guide was not checked\. Step 2 failed: The step has no command/);
 });
 
-test("when no agent returned a guide, the one of the project says that it was not checked", async () => {
+test("[guide/7] when no agent returned a guide, the one of the project says that it was not checked", async () => {
   const m = memory({ main: { [GUIDE]: withGuide[GUIDE]!, "system.md": notesFiles["system.md"]! }, answer: answers(nothing) });
   const runner = await run(m);
   await runner.send(answer("guide", WITHOUT_GUIDE));

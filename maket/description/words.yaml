@@ -4,6 +4,10 @@ own:
   - { word: part, means: "A piece of the system that runs or ships separately, such as an app or a service." }
   - { word: contract, means: "What one part offers to other parts, for example an API." }
   - { word: temporary solution, means: "Something simple that works now and must be replaced later, such as notes that are kept only in memory." }
+  - { word: source document, means: "A text that you send with a request, such as a list of requirements." }
+  - { word: entry, means: "One numbered piece of a source document, such as a list item or a paragraph." }
+  - { word: coverage, means: "What happened to each entry of a source document." }
+  - { word: guide, means: "How a person starts the product, checks that it works, and stops it. An agent writes it, and Maket follows it." }
 preferred:
   - { write: Build Dashboard, instead_of: [web page, first page] }
   - { write: proposal, instead_of: [shape, shaping] }
