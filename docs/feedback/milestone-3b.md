@@ -3,6 +3,7 @@
 Part 8b.4 of `RUNBOOK.md` says when to write this. Short notes are enough.
 
 ## Following the guide of the example (test S6)
+Passed on 2026-12-31, in my own account. I did only what the guide says, and each step showed what the guide says. No problems.
 
 ## The question, the extra answer and the live view
 
