@@ -12,6 +12,7 @@ const stepOf = (s: State): NonNullable<Snapshot["proposal"]>["step"] => {
 export const snapshot = (s: State): Snapshot => ({
   change: s.change === null ? null : { ...s.change, phase: s.phase },
   source: s.source,
+  coverage: s.coverage,
   round: s.round,
   decisions: s.decisions,
   ownerQuestions: s.questions,

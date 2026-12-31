@@ -1,7 +1,8 @@
-import type { Dashboard, Inline, TextBlock, TraceLine } from "@maket/contracts";
+import type { CoverageRow, Dashboard, Inline, TextBlock, TraceLine } from "@maket/contracts";
 
 type Request = NonNullable<Dashboard["request"]>;
 type Decision = NonNullable<Dashboard["decision"]>;
+type Coverage = NonNullable<NonNullable<Decision["approval"]>["coverage"]>;
 type Box = Dashboard["structure"]["boxes"][number];
 
 /** Writes a complete command for the project: its name, and what follows the path of the project. */
@@ -77,6 +78,7 @@ const requestLines = ({ request, commands }: Dashboard, address: Address): strin
     ])]),
     "  To read the conversation about the request, open:",
     `    ${address("#/conversation")}`,
+    ...(request.source === null ? [] : ["  To see what became of your source document, open:", `    ${address("#/coverage")}`]),
     ...(isOver ? ["  To send a new request, run:", indent(commands.request)] : []),
   ];
 };
@@ -122,6 +124,28 @@ const decideLines = ({ request, proposal, questions, approval, asked, note }: De
 
 /** What stands below a question of the owner that has no answer. The Build Dashboard shows the same sentences. */
 export const ASKED = { open: "An agent writes the answer. You can already decide, or wait for it.", failed: "No agent could answer this. You can ask again." };
+
+/** What stands above the entries of the source document in an approval. The Build Dashboard shows the same sentences. */
+export const coverageText = ({ included, later, dropped, notRequired }: Coverage): { title: string; hint: string | null } => {
+  const others = later.length + dropped.length + notRequired.length;
+  const all = included.length + others;
+  return {
+    title: `Your source document: ${included.length} of ${all} ${all === 1 ? "entry" : "entries"} ${included.length === 1 ? "is" : "are"} in this proposal`,
+    hint: others === 0 ? null : others === 1
+      ? "Read the other one before you approve. If it is in the wrong group, request changes."
+      : `Read the other ${others} before you approve. If one is in the wrong group, request changes.`,
+  };
+};
+
+/** The entries that the proposal leaves out stand first, as on the Build Dashboard. */
+const coverageLines = (coverage: Coverage | null): string[] => {
+  if (coverage === null) return [];
+  const { title, hint } = coverageText(coverage);
+  const groups: [string, CoverageRow[]][] = [["Later", coverage.later], ["Dropped", coverage.dropped], ["Not a requirement", coverage.notRequired], ["In this proposal", coverage.included]];
+  return ["", title, ...(hint === null ? [] : [hint]), ...groups.filter(([, rows]) => rows.length > 0).flatMap(([name, rows]) => [
+    `  ${withCount(name, rows.length)}:`, ...rows.flatMap((r) => [`  - ${r.number}. ${r.text}`, `      ${r.why ?? r.where.map((w) => w.title).join("; ")}`]),
+  ])];
+};
 
 /** What stands above the decisions of a proposal. The Build Dashboard shows the same sentence. */
 export const DECISIONS = "The agent asks only about choices that are costly to undo, and makes the other decisions itself. Request changes if you disagree with one.";
@@ -194,6 +218,7 @@ const decisionLines = (d: Dashboard, decision: Decision, command: Command, addre
       ...approval.breaks.map((b) => `  The contract ${b.contract} changes in a way that breaks its current users: ${b.users.join(", ")}`),
     ]),
     ...pageLines(decision, address),
+    ...coverageLines(approval?.coverage ?? null),
     ...glossaryLines(decision),
     ...askedLines(decision),
     "",

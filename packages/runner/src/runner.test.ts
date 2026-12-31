@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { itemsBeforeRun, standInItem } from "@maket/attention";
-import type { Command, Event, EventData, Fact, Harness, SessionEvent, ShapeResult } from "@maket/contracts";
+import type { Command, Covered, Event, EventData, Fact, Harness, SessionEvent, ShapeResult } from "@maket/contracts";
 import { parseDescription } from "@maket/description";
 import { MAX_PARALLEL } from "@maket/engine";
 import { readyTasks } from "@maket/planning";
@@ -835,6 +835,71 @@ test("the prompt for the next proposal says which pages were removed, and which 
   const latest = m.requests.find((r) => r.id === "shape:2:1")!.prompt.split("## The latest proposal")[1]!;
   assert.match(latest, /### contracts\/notes-api\/examples\/list\.json\n\nThis page is removed\./);
   assert.match(latest, /\[color\] Which color\? Choices: Red, Blue/);
+});
+
+// A source document
+
+const DOCUMENT = "# Notes\n\n## Adding\n\n- A person adds a note.\n- Each note gets an id.\n\n## Ideas\n\nNotes on a phone.\n";
+const covers: Covered[] = [{ entry: 1, status: "included", where: ["notes.add/1"] }, { entry: 2, status: "included", where: ["notes.add/1", "notes.add/3"] }, { entry: 3, status: "later", why: "First the terminal." }];
+
+/** Sends a request with the document, and waits until nothing more happens. */
+const withDocument = async (m: Memory): Promise<Runner> => {
+  const runner = runnerFor(m);
+  await runner.start();
+  assert.deepEqual(await runner.request({ change: "c1", text: "Save notes", by: "owner", limitUsd: null, source: { name: "needs.md", text: DOCUMENT } }), { ok: true });
+  await runner.idle();
+  return runner;
+};
+
+test("the agent that writes the proposal gets each entry of the document with its number and its headings", async () => {
+  const m = memory({ answer: answers({ "shape:1:1": { ...shaped, coverage: covers }, "shape:2:1": { ...shaped, coverage: covers } }) });
+  const runner = await withDocument(m);
+  const { prompt } = m.requests.find((r) => r.id === "shape:1:1")!;
+  const entries = 'Under “Notes”, “Adding”:\n\n1. A person adds a note.\n2. Each note gets an id.\n\nUnder “Notes”, “Ideas”:\n\n3. Notes on a phone.\n';
+  for (const part of ["## The source document needs.md", "list every number exactly once", "When you are not sure whether an entry is a requirement, it is one.", entries]) assert.ok(prompt.includes(part), part);
+  await runner.send(decide(1, { verdict: "changes-requested", text: "On a phone too." }));
+  await runner.idle();
+  // The next agent sees what the owner has read.
+  assert.ok(m.requests.find((r) => r.id === "shape:2:1")!.prompt.includes("### Coverage of the latest proposal\n\n- 1, included: notes.add/1\n- 2, included: notes.add/1, notes.add/3\n- 3, later: First the terminal."));
+
+  const plain = memory();
+  await waiting(plain);
+  assert.doesNotMatch(plain.requests[0]!.prompt, /source document|coverage/i);
+});
+
+test("the agent that answers a question gets the document, and what the proposal does with it", async () => {
+  const m = memory({ answer: answers({ "shape:1:1": { ...shaped, coverage: covers } }) });
+  const runner = await withDocument(m);
+  await runner.send({ kind: "question-asked", request: "c1", proposal: 1, text: "Why not on a phone?", by: "owner" });
+  await runner.idle();
+  const { prompt } = m.requests.find((r) => r.role === "answer")!;
+  for (const part of ["The request has the source document needs.md", "3. Notes on a phone.", "- 3, later: First the terminal."]) assert.ok(prompt.includes(part), `${part}\n\n${prompt}`);
+});
+
+test("a proposal whose coverage has a gap goes back to the agent, together with the problems of its pages", async () => {
+  const badPage = { files: [...shaped.files.filter((f) => f.path !== "features/notes/list.md"), { path: "features/notes/list.md", text: notesFiles["features/notes/list.md"]!.replace("part: cli", "part: web") }], questions: [] };
+  const m = memory({ answer: answers({ "shape:1:1": { ...badPage, coverage: covers.slice(1) }, "shape:1:2": shaped, "shape:1:3": { ...shaped, coverage: covers } }) });
+  const runner = await withDocument(m);
+  const gap = 'coverage: Entry 1 is missing: "A person adds a note."';
+  assert.deepEqual(notesFor(runner, "shape:1:2"), ["features/notes/list.md: The behaviour notes.list/2 names the part web, which does not exist", gap]);
+  assert.deepEqual(notesFor(runner, "shape:1:3").slice(2), ['coverage: Entry 2 is missing: "Each note gets an id."', 'coverage: Entry 3 is missing: "Notes on a phone."']);
+  assert.deepEqual([phase(runner), runner.snapshot().coverage], ["waiting-for-owner", covers]);
+});
+
+test("the document and its coverage are saved with the proposal, and a second proposal replaces the list", async () => {
+  const other: Covered[] = [...covers.slice(0, 2), { entry: 3, status: "dropped", why: "Nobody needs it." }];
+  const m = memory({ main: notesFiles, answer: answers({ "shape:1:1": { files: [], questions: [], coverage: covers }, "shape:2:1": { files: [], questions: [], coverage: other } }) });
+  const runner = await withDocument(m);
+  // Nothing changes in the structure, and the owner still approves.
+  assert.deepEqual(runner.snapshot().items.map((i) => i.text), ["The proposal includes 2 of 3 entries of your source document."]);
+  await runner.send(decide(1, { verdict: "changes-requested", text: "No phone." }));
+  await runner.idle();
+  assert.deepEqual(m.sources, {});
+  await runner.send(decide(2, { verdict: "approved" }));
+  await runner.idle();
+  assert.deepEqual([phase(runner), Object.keys(m.sources).sort(), m.sources["c1/needs.md"]], ["closed", ["c1/coverage.md", "c1/needs.md"], DOCUMENT]);
+  assert.match(m.sources["c1/coverage.md"]!, /\| 3 \| Notes on a phone\. \| Dropped \| Nobody needs it\. \|/);
+  assert.match(m.sources["c1/coverage.md"]!, /\[Add a note\]\(\.\.\/\.\.\/description\/features\/notes\/add\.md\), behaviours 1 and 3/);
 });
 
 test("a choice without an effect goes back to the agent", async () => {

@@ -1,5 +1,6 @@
 import type { ContractPage, Dashboard, Item, Mark, Snapshot, StructuralChange } from "@maket/contracts";
 import { changesOf, glossaryOf } from "./changes.ts";
+import { coverageGroups } from "./coverage.ts";
 import type { DashboardInput } from "./dashboard.ts";
 import { asked, causeOf, isWaiting } from "./request.ts";
 import { topOf } from "./status.ts";
@@ -8,7 +9,7 @@ import { readText } from "./text.ts";
 
 type Decision = NonNullable<Dashboard["decision"]>;
 type Approval = NonNullable<Decision["approval"]>;
-type Input = Pick<DashboardInput, "main" | "shown" | "snapshot" | "warnings" | "isSimulated">;
+type Input = Pick<DashboardInput, "main" | "shown" | "snapshot" | "required" | "warnings" | "isSimulated">;
 
 const SIMULATED = "This is the simulated agent. Your text is stored, but it does not change the next proposal.";
 
@@ -25,7 +26,12 @@ const markOfDecision = ({ main, shown }: Pick<Input, "main" | "shown">, id: stri
 };
 
 const countsOf = (i: Input, changes: StructuralChange[]): string => {
-  if (changes.length === 0) return "The structure does not change. An approval is needed, because you sent an earlier proposal back.";
+  if (changes.length === 0) {
+    const { source, coverage } = i.snapshot;
+    return source === null
+      ? "The structure does not change. An approval is needed, because you sent an earlier proposal back."
+      : `The proposal includes ${coverage?.filter((c) => c.status === "included").length ?? 0} of ${source.entries.length} entries of your source document.`;
+  }
   const marks = changes.filter((c) => c.kind === "decision-changed").map((c) => markOfDecision(i, c.id));
   return [
     ...COUNTS.map(([kind, words]) => ({ n: changes.filter((c) => c.kind === kind).length, words })),
@@ -53,6 +59,7 @@ const approvalOf = (i: Input): Approval => {
       const before = kind === "contract-changed" || kind === "contract-removed" ? main?.contracts.find((c) => c.id === id) : undefined;
       return before === undefined ? [] : [{ contract: before.title, users: usersOf(before) }];
     }),
+    coverage: coverageGroups(i),
   };
 };
 

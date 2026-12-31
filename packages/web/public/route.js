@@ -2,11 +2,12 @@
 
 const NOTHING = { view: "nothing" };
 
-/** The view that an address asks for: { view: "dashboard" }, { view: "page", id: "feature:notes.add" }, { view: "health" }, { view: "conversation" } or { view: "nothing" }. */
+/** The view that an address asks for: { view: "dashboard" }, { view: "page", id: "feature:notes.add" }, { view: "health" }, { view: "conversation" }, { view: "coverage" } or { view: "nothing" }. */
 export const routeOf = (hash) => {
   if (["", "#", "#/"].includes(hash)) return { view: "dashboard" };
   if (hash === "#/health") return { view: "health" };
   if (hash === "#/conversation") return { view: "conversation" };
+  if (hash === "#/coverage") return { view: "coverage" };
   if (hash === "#/overview") return { view: "page", id: "overview" };
   const [, kind, name] = /^#\/(feature|contract|part)\/([^/]+)$/.exec(hash) ?? [];
   if (kind === undefined) return NOTHING;

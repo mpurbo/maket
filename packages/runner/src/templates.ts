@@ -142,6 +142,7 @@ export const INSTRUCTIONS = `1. Write for an engineer who reads English as a sec
 8. Keep the default rules of a new project, except where the request says something else.`;
 
 const FIELDS = `- Replace each placeholder between {{ and }}. Leave out a field or a line that the page does not need. \`title\`, \`purpose\`, \`stack\`, \`paths\`, \`tests\`, \`commands\`, \`producer\`, \`consumers\` and \`stability\` are always needed on the pages that have them.
+- \`uses\` on a part holds the ids of the parts whose code it imports, and never a contract. Most parts leave it out.
 - A feature without detail pages has its behaviours on its own page, \`feature.md\`.
 - A behaviour has an id, a part and one sentence that a test can prove. The part is null when only an end-to-end test can prove it.
 - The \`producer\` of a contract is null when an outside system offers it. \`stability\` is internal, deployed or external.

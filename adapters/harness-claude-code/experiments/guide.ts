@@ -22,7 +22,7 @@ const spent = (): number => (existsSync(sumFile) ? (JSON.parse(readFileSync(sumF
 const repository = fileURLToPath(new URL("../../..", import.meta.url));
 /** The experiment needs the prompt of the product. The adapter itself may not import these modules, so they are read here while the script runs. */
 const load = async <T>(path: string): Promise<T> => (await import(new URL(path, `file://${repository}/`).href)) as T;
-const { shapePrompt } = await load<{ shapePrompt(i: { request: string; files: Files; notes: string[]; latest: ShapeResult | null }): string }>("packages/runner/src/prompts.ts");
+const { shapePrompt } = await load<{ shapePrompt(i: { request: string; files: Files; notes: string[]; latest: ShapeResult | null; source: null }): string }>("packages/runner/src/prompts.ts");
 const { checkProposal } = await load<{ checkProposal(files: Files, p: ShapeResult): Result<Description> }>("packages/runner/src/pages.ts");
 const { notesFiles } = await load<{ notesFiles: Files }>("packages/description/src/fixture.ts");
 
@@ -69,6 +69,8 @@ const VERSION_2: [string, string][] = [
   ["- A feature without detail pages", "- `uses` on a part holds the ids of the parts whose code it imports, and never a contract. Most parts leave it out.\n- A feature without detail pages"],
 ];
 const version2 = (prompt: string): string => VERSION_2.reduce((t, [old, next]) => {
+  // The product says this too, since milestone 3b.
+  if (t.includes(next)) return t;
   if (!t.includes(old)) throw new Error(`The prompt has changed: ${old}`);
   return t.replace(old, next);
 }, prompt);
@@ -195,7 +197,7 @@ const showDocument = (p: Proposal): void => {
 const starts: Record<string, () => Start> = {
   document: () => ({
     role: "shape", schema: documentSchema, budget: BUDGET_USD,
-    prompt: version2(`${shapePrompt({ request: REQUEST, files: {}, notes: [], latest: null })}\n${COVERAGE}`),
+    prompt: version2(`${shapePrompt({ request: REQUEST, files: {}, notes: [], latest: null, source: null })}\n${COVERAGE}`),
     after: (result) => {
       const p = result as Proposal;
       writeFileSync(join(home, "proposal.json"), JSON.stringify(p));

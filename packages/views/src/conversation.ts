@@ -1,5 +1,6 @@
 import { ReadResultSchema } from "@maket/contracts";
-import type { ConversationView, Event, EventData, NewItem, OwnerDecision, OwnerQuestion, PageChange, ShapeResult, Snapshot, Source, TextBlock } from "@maket/contracts";
+import type { ConversationView, Covered, Event, EventData, Inline, NewItem, OwnerDecision, OwnerQuestion, PageChange, ShapeResult, Snapshot, Source, TextBlock } from "@maket/contracts";
+import { listed } from "./coverage.ts";
 import { endText, firstLine, isWaiting } from "./request.ts";
 import { readText } from "./text.ts";
 import { byRequest } from "./time.ts";
@@ -9,17 +10,20 @@ type Entry = ConversationView["entries"][number];
 type Placed = { seq: number; entry: Entry };
 type Checked = Extract<EventData, { kind: "proposal-checked" }>;
 
-const entryOf = (e: Event, who: Entry["who"], title: string, o: Partial<Entry> = {}): Placed =>
-  ({ seq: e.seq, entry: { at: e.at, who, title, text: [], items: [], notes: [], more: null, ...o } });
+const words = (text: string, to: string | null = null): Inline => ({ text, look: "plain", to });
 
-const paragraph = (text: string): TextBlock => ({ kind: "paragraph", text: [{ text, look: "plain", to: null }] });
+/** A note is a sentence, or its pieces when one of them is a link. */
+const entryOf = (e: Event, who: Entry["who"], title: string, { notes = [], ...o }: Partial<Omit<Entry, "notes">> & { notes?: (string | Inline[])[] } = {}): Placed =>
+  ({ seq: e.seq, entry: { at: e.at, who, title, text: [], items: [], notes: notes.map((n) => (typeof n === "string" ? [words(n)] : n)), more: null, ...o } });
+
+const paragraph = (text: string): TextBlock => ({ kind: "paragraph", text: [words(text)] });
 
 /** What a person typed, exactly as it is. It is not read as Markdown, so nothing in it becomes a link. */
 const typed = (text: string): TextBlock[] => text.split(/\r?\n/).filter((line) => line.trim() !== "").map(paragraph);
 
-const listed = (words: string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+const entries = (n: number): string => `${n === 0 ? "no" : n} ${n < 2 ? "entry" : "entries"}`;
 
-const sourceNote = ({ name, entries }: Source): string => `With the source document ${name}, which has ${entries.length} ${entries.length === 1 ? "entry" : "entries"}.`;
+const sourceNote = (source: Source): Inline[] => [words("With the source document "), words(source.name, "#/coverage"), words(`, which has ${entries(source.entries.length)}.`)];
 
 const requestEntry = (e: Event, text: string, source: Source | null): Placed => {
   const title = firstLine(text);
@@ -35,6 +39,20 @@ const changeLines = (pages: PageChange[]): string[] => [...new Set(pages.map((p)
   const found = pages.filter((p) => p.kind === kind && p.mark === mark);
   return found.length === 0 ? [] : [`${found.length} ${mark.toLowerCase()} ${kind.toLowerCase()}${found.length === 1 ? "" : "s"}: ${found.map((p) => p.title).join(", ")}`];
 }));
+
+/** What a proposal does with the entries of a source document, in one line. */
+const coverageLines = (coverage: Covered[]): string[] => {
+  const count = (status: Covered["status"]): number => coverage.filter((c) => c.status === status).length;
+  const [later, dropped, background] = [count("later"), count("dropped"), count("not-a-requirement")];
+  return coverage.length === 0 ? [] : [`Your source document: ${[
+    `${entries(count("included"))} in the proposal`, ...(later === 0 ? [] : [`${later} later`]), ...(dropped === 0 ? [] : [`${dropped} dropped`]),
+    ...(background === 0 ? [] : [`${background} ${background === 1 ? "not a requirement" : "not requirements"}`]),
+  ].join(", ")}`];
+};
+
+/** What the agent returned in the check with this id. */
+const resultOf = (own: Event[], check: string): ShapeResult | undefined =>
+  own.flatMap(({ data }) => (data.kind === "effect-requested" && data.request.kind === "check-proposal" && data.request.id === check ? [data.request.result] : [])).at(-1);
 
 /** The title in the header of a page that an agent wrote, or its path. The description that it belongs to may be gone, so only the log can say it. */
 const titleIn = (result: ShapeResult, path: string): string => {
@@ -56,7 +74,7 @@ const rewriteNotes = (own: Event[], valid: Event[]): string[] => {
   const isRewritten = own.some((e) => e.seq > first.seq && e.data.kind === "effect-requested" && e.data.request.kind === "run-session" && e.data.request.role === "shape");
   if (!isRewritten) return [];
   if (valid.length > 1) return ["An agent read the pages, and Maket asked for a clearer text."];
-  const written = own.flatMap(({ data }) => (data.kind === "effect-requested" && data.request.kind === "check-proposal" && data.request.id === (first.data as Checked).effect ? [data.request.result] : [])).at(-1);
+  const written = resultOf(own, (first.data as Checked).effect);
   const pages = own.flatMap(({ data }) => (data.kind === "session-ended" && data.effect.startsWith("read:") ? unclearPages(data.result) : []));
   const titles = written === undefined ? pages : pages.map((path) => titleIn(written, path));
   const about = titles.length === 0 ? "" : ` of ${listed([...new Set(titles)].map((t) => `“${t}”`))}`;
@@ -69,7 +87,7 @@ const keptText = (items: NewItem[]): string => {
 };
 
 /** The proposal of one round, as the owner saw it, or nothing while it is not shown. `own` holds the events of the round. */
-const proposalEntry = (own: Event[], round: number): Placed[] => {
+const proposalEntry = (own: Event[], round: number, hasSource: boolean): Placed[] => {
   const shown = own.find(({ data }) => (data.kind === "phase-changed" && data.phase === "waiting-for-owner") || (data.kind === "effect-requested" && data.request.kind === "commit-proposal"));
   const valid = own.filter((e) => e.data.kind === "proposal-checked" && e.data.problems.length === 0);
   const last = valid.at(-1)?.data as Checked | undefined;
@@ -77,7 +95,7 @@ const proposalEntry = (own: Event[], round: number): Placed[] => {
   const questions = last.items.filter((i) => i.kind === "question" && i.kept === undefined);
   return [entryOf(shown, "Agent", `Proposal ${round}`, {
     text: round === 1 ? [] : [paragraph(`It replaces proposal ${round - 1}.${keptText(last.items)}`)],
-    items: [...changeLines(last.pages ?? []), ...questions.map((q) => `The agent asks: ${q.text}`)],
+    items: [...changeLines(last.pages ?? []), ...(hasSource ? coverageLines(resultOf(own, last.effect)?.coverage ?? []) : []), ...questions.map((q) => `The agent asks: ${q.text}`)],
     notes: rewriteNotes(own, valid),
   })];
 };
@@ -138,7 +156,7 @@ export const conversation = (events: Event[], s: Snapshot, project: string): Con
   const rounds = roundsOf(all);
   const placed = [
     requestEntry(all[0]!, s.change.text, s.source),
-    ...rounds.flatMap((own, i) => proposalEntry(own, i + 1)),
+    ...rounds.flatMap((own, i) => proposalEntry(own, i + 1, s.source !== null)),
     ...s.decisions.flatMap((d) => decisionEntry(rounds[d.proposal - 1] ?? [], d)),
     ...questionEntries(all, s),
     ...endEntry(all, s),

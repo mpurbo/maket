@@ -27,11 +27,18 @@ const question = (q: Question, decisions: OwnerDecision[]): NewItem => {
   return { id: `question:${q.id}`, kind: "question", text: q.text, options: q.options, recommendation: q.recommendation, blocks: !("kept" in before), ...(q.effects === undefined ? {} : { effects: q.effects }), ...before };
 };
 
-const approval = (changes: StructuralChange[]): NewItem => ({
+/** How many entries of a source document a proposal includes. */
+export type InSource = { included: number; all: number };
+
+const withoutChanges = (source: InSource | null): string => (source === null
+  ? "The structure does not change. An approval is needed, because you sent an earlier proposal back."
+  : `The proposal includes ${source.included} of ${source.all} entries of your source document.`);
+
+const approval = (changes: StructuralChange[], source: InSource | null): NewItem => ({
   id: "approval:structure",
   kind: "approval",
   text: changes.length === 0
-    ? "The structure does not change. An approval is needed, because you sent an earlier proposal back."
+    ? withoutChanges(source)
     : ["The proposal changes the structure of the system:", ...changes.map(line)].join("\n"),
   options: ["approve", "change it"],
   recommendation: null,
@@ -41,11 +48,11 @@ const approval = (changes: StructuralChange[]): NewItem => ({
 /**
  * What the owner must answer before the run starts. The run waits only for the items that block.
  * `decisions` holds what the owner decided about the earlier proposals of the same request.
- * A proposal that was sent back is never built without an approval, also when the structure stays as it is.
+ * A proposal that was sent back, or that has a source document, is never built without an approval, also when the structure stays as it is.
  */
-export const itemsBeforeRun = (questions: Question[], changes: StructuralChange[], decisions: OwnerDecision[] = []): NewItem[] => {
+export const itemsBeforeRun = (questions: Question[], changes: StructuralChange[], decisions: OwnerDecision[] = [], source: InSource | null = null): NewItem[] => {
   const wasSentBack = decisions.some((d) => d.verdict === "changes-requested" || d.hadApproval);
-  return [...questions.map((q) => question(q, decisions)), ...(changes.length === 0 && !wasSentBack ? [] : [approval(changes)])];
+  return [...questions.map((q) => question(q, decisions)), ...(changes.length === 0 && !wasSentBack && source === null ? [] : [approval(changes, source)])];
 };
 
 // matchesGlob never lets ** match a name that starts with a dot, but .env is a file that risks are about.

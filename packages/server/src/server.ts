@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DecisionBodySchema, LimitBodySchema, QuestionBodySchema, RequestBodySchema } from "@maket/contracts";
 import type { Description, Notifier, Result } from "@maket/contracts";
 import type { Runner } from "@maket/runner";
-import { conversation, dashboard, health, openRetries, pageView, trace } from "@maket/views";
+import { conversation, coverageView, dashboard, health, openRetries, pageView, trace } from "@maket/views";
 import type { DashboardInput } from "@maket/views";
 import { cookieName, isLocal, sameToken, senderOf } from "./auth.ts";
 
@@ -159,6 +159,11 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
     return view === null ? text(404, "There is no request yet, so there is no conversation.") : json(200, view);
   };
 
+  const covered = async (): Promise<Answer> => {
+    const view = coverageView(await currentInput());
+    return view === null ? text(404, "The last request has no source document.") : json(200, view);
+  };
+
   const requested = async (req: IncomingMessage, by: string): Promise<Answer> => {
     const body = RequestBodySchema.safeParse(await readBody(req));
     if (!body.success || body.data.text.trim() === "") return text(400, `The body must be JSON such as { "text": "what you ask for" }. It can also have a source document: "source": { "name": "requirements.md", "text": "- …" }.`);
@@ -207,6 +212,7 @@ export const startServer = async (o: ServerOptions): Promise<{ url: string; clos
       switch (name) {
         case "dashboard": return expects("GET") ?? json(200, dashboard(await currentInput()));
         case "conversation": return expects("GET") ?? conversed();
+        case "coverage": return expects("GET") ?? covered();
         case "health": return expects("GET") ?? json(200, health(runner.events(0), new Date().toISOString()));
         case "stream": {
           const refused = expects("GET");

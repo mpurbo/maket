@@ -6,5 +6,6 @@ export { checkSteps } from "./steps.ts";
 export { featurePath, partPath } from "./tree.ts";
 export { structuralChanges } from "./compare.ts";
 export { readSource, sourceEntries } from "./source.ts";
+export { checkCoverage, coverageText } from "./coverage.ts";
 export { pageChanges } from "./summary.ts";
 export { compareWithCode, rulesFor } from "./code.ts";

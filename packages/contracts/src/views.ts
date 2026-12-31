@@ -104,6 +104,17 @@ const TemporarySchema = z.strictObject({ id: z.string(), title: z.string(), effe
 export const RefSchema = z.strictObject({ title: z.string(), to: z.string() });
 export type Ref = z.infer<typeof RefSchema>;
 
+/**
+ * One entry of the source document, and what became of it. An entry that is in the description has the status of its behaviours, or "Rule".
+ * `why` is null for such an entry, and `where` is empty for every other one.
+ */
+export const CoverageRowSchema = z.strictObject({
+  number: z.int(), text: z.string(), under: z.array(z.string()),
+  status: z.enum([...FeatureStatusSchema.options, "Rule", "Later", "Dropped", "Not a requirement"]),
+  where: z.array(RefSchema), why: z.string().nullable(),
+});
+export type CoverageRow = z.infer<typeof CoverageRowSchema>;
+
 /** `parts` build the feature. `status` is null for a feature without behaviours. */
 export const FeatureRowSchema = RefSchema.extend({ parts: z.array(RefSchema), status: FeatureStatusSchema.nullable() });
 export type FeatureRow = z.infer<typeof FeatureRowSchema>;
@@ -163,6 +174,8 @@ export const DashboardSchema = z.strictObject({
     /** The first line of the request. */
     title: z.string(),
     text: z.string(),
+    /** The name of its source document, or null. */
+    source: z.string().nullable(),
     steps: z.array(StepSchema),
     /** Who acts now, and whether the owner must act. */
     now: z.string(),
@@ -201,6 +214,10 @@ export const DashboardSchema = z.strictObject({
       counts: z.string(),
       decisions: z.array(z.strictObject({ title: z.string(), mark: MarkSchema, text: z.array(TextBlockSchema) })),
       breaks: z.array(z.strictObject({ contract: z.string(), users: z.array(z.string()) })),
+      /** What the proposal does with each entry of the source document, or null without one. */
+      coverage: z.strictObject({
+        included: z.array(CoverageRowSchema), later: z.array(CoverageRowSchema), dropped: z.array(CoverageRowSchema), notRequired: z.array(CoverageRowSchema),
+      }).nullable(),
     }).nullable(),
     /** Every page that the proposal changes. A changed decision is under `approval`. */
     pages: z.array(ChangedPageSchema),
@@ -308,12 +325,16 @@ export const ConversationViewSchema = z.strictObject({
     text: z.array(TextBlockSchema),
     items: z.array(z.string()),
     /** What Maket says about the entry. */
-    notes: z.array(z.string()),
+    notes: z.array(LineSchema),
     /** A long text that is shown on demand. */
     more: z.strictObject({ label: z.string(), text: z.string() }).nullable(),
   })),
 });
 export type ConversationView = z.infer<typeof ConversationViewSchema>;
 
-/** What the contract local-api describes: the answers for the Build Dashboard, for one page, about the health of the run, and for the conversation. */
-export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema, ConversationViewSchema]);
+/** What became of the source document of the last request. `title` is its name, and `folder` holds it in the project. Without a valid proposal there are no rows. */
+export const CoverageViewSchema = z.strictObject({ kind: z.literal("Coverage"), project: z.string(), title: z.string(), folder: z.string(), rows: z.array(CoverageRowSchema) });
+export type CoverageView = z.infer<typeof CoverageViewSchema>;
+
+/** What the contract local-api describes: the answers for the Build Dashboard, for one page, about the health of the run, for the conversation and for the coverage. */
+export const LocalApiSchema = z.union([DashboardSchema, PageViewSchema, HealthSchema, ConversationViewSchema, CoverageViewSchema]);

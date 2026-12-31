@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ConversationViewSchema } from "@maket/contracts";
-import type { Event, EventData, NewItem, OwnerQuestion, PageChange, Snapshot } from "@maket/contracts";
+import type { Covered, Event, EventData, NewItem, OwnerQuestion, PageChange, Snapshot } from "@maket/contracts";
 import { conversation } from "./conversation.ts";
-import { answered, approval, decided, inPhase, log, ownerQuestion, question, task, waitsFor } from "./fixture.ts";
+import { answered, approval, coverage, decided, inPhase, log, ownerQuestion, question, requirements, task, waitsFor } from "./fixture.ts";
 
 const REQUEST = "Save notes\n\n- `add` saves a note.\n  It prints an id.";
 const request: EventData = { kind: "change-requested", change: "c1", text: REQUEST, by: "owner" };
@@ -34,7 +34,8 @@ const talk = minutes(
 const decisions = [decided({ answers: [answered("In memory", true)], verdict: "changes-requested", text: "Use one part." }), decided({ proposal: 2, verdict: "approved" })];
 const state = inPhase("closed", { change: { id: "c1", text: REQUEST, phase: "closed" }, round: 2, decisions, ownerQuestions: [ownerQuestion()], tasks: [task("a", [], "merged")] });
 const waiting = (o: Partial<Snapshot> = {}): Snapshot => waitsFor([question, approval], [], { change: { id: "c1", text: REQUEST, phase: "waiting-for-owner" }, ...o });
-const entriesOf = (events: Event[], s: Snapshot) => conversation(events, s, "Notes")!.entries;
+/** The entries, with each note as the words that a person reads. */
+const entriesOf = (events: Event[], s: Snapshot) => conversation(events, s, "Notes")!.entries.map((e) => ({ ...e, notes: e.notes.map((line) => line.map((piece) => piece.text).join("")) }));
 const plain = (text: string) => ({ kind: "paragraph", text: [{ text, look: "plain", to: null }] });
 
 test("the whole conversation, in order", () => {
@@ -64,6 +65,16 @@ test("the request names its source document", () => {
   const source = (n: number) => ({ name: "a.md", text: "", entries: Array.from({ length: n }, (_, i) => ({ number: i + 1, text: "x", under: [] })) });
   const noted = (n: number) => entriesOf(minutes(request), inPhase("shaping", { source: source(n) }))[0]!.notes;
   assert.deepEqual([noted(1), noted(10)], [["With the source document a.md, which has 1 entry."], ["With the source document a.md, which has 10 entries."]]);
+  const [line] = conversation(minutes(request), inPhase("shaping", { source: source(1) }), "Notes")!.entries[0]!.notes;
+  assert.deepEqual(line!.filter((piece) => piece.to !== null), [{ text: "a.md", look: "plain", to: "#/coverage" }]);
+});
+
+test("a proposal for a document says what it does with the entries", () => {
+  const items = (coverage: Covered[]) => entriesOf(minutes(request, phase("shaping"), { kind: "effect-requested", request: { id: "check-proposal:1:1", kind: "check-proposal", result: { files, questions: [], coverage } } },
+    checked("check-proposal:1:1", { pages: pages.slice(0, 1), items: [asNew(question)] }), phase("waiting-for-owner")), waiting({ source: requirements, coverage }))[1]!.items;
+  assert.deepEqual(items(coverage), ["1 changed overview: Notes", "Your source document: 6 entries in the proposal, 2 later, 1 dropped, 1 not a requirement", "The agent asks: Where should notes be stored?"]);
+  assert.equal(items([coverage[0]!, coverage[9]!, coverage[9]!])[1], "Your source document: 1 entry in the proposal, 2 not requirements");
+  assert.equal(items([coverage[8]!])[1], "Your source document: no entry in the proposal, 1 dropped");
 });
 
 test("answers without an approval are an entry too", () => {

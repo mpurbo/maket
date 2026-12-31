@@ -71,6 +71,28 @@ export const whenText = (at, before) => {
 export const signInText = (signIn) => (signIn === null || !signIn.isSoon ? null
   : `The sign-in of the agent ends on ${new Date(signIn.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Sign in again in the account where Maket runs.`);
 
+/** What stands above the entries of the source document in an approval. The command status prints the same sentences. */
+export const coverageText = ({ included, later, dropped, notRequired }) => {
+  const others = later.length + dropped.length + notRequired.length;
+  const all = included.length + others;
+  return {
+    title: `Your source document: ${included.length} of ${all} ${all === 1 ? "entry" : "entries"} ${included.length === 1 ? "is" : "are"} in this proposal`,
+    hint: others === 0 ? null : others === 1
+      ? "Read the other one before you approve. If it is in the wrong group, request changes."
+      : `Read the other ${others} before you approve. If one is in the wrong group, request changes.`,
+  };
+};
+
+/** What happened to the entries of the source document, in one line. */
+export const coverageCounts = (rows) => {
+  const of = (status) => rows.filter((r) => r.status === status).length;
+  const [later, dropped, background] = [of("Later"), of("Dropped"), of("Not a requirement")];
+  return `${[
+    `${rows.length - later - dropped - background} in the description`, ...(later === 0 ? [] : [`${later} later`]), ...(dropped === 0 ? [] : [`${dropped} dropped`]),
+    ...(background === 0 ? [] : [`${background} ${background === 1 ? "not a requirement" : "not requirements"}`]),
+  ].join(", ")}.`;
+};
+
 /** What a contract is, for a person who sees the word for the first time. */
 export const CONTRACT = "A contract is what one part offers to other parts, for example an API. The parts use each other only in this way.";
 

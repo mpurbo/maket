@@ -1,5 +1,5 @@
 // What the owner and the agents wrote about a request: the questions about a proposal, and the whole conversation.
-import { blocks, h, link, onDemand, output } from "./nodes.js";
+import { blocks, h, link, onDemand, output, rich } from "./nodes.js";
 import { top } from "./pages.js";
 import { ASKED, whenText } from "./words.js";
 
@@ -26,7 +26,7 @@ const entryNode = (entry, i, all) => {
   return h("li", {},
     h("p", { class: "who" }, who, h("span", {}, whenText(at, i === 0 ? null : all[i - 1].at))),
     h("div", { class: "what" }, h("p", {}, h("b", {}, title)), isTyped ? [itemNodes(entry), said] : [said, itemNodes(entry)],
-      more === null ? null : onDemand(`more:${i}`, more.label, h("pre", {}, more.text)), notes.map(quiet)));
+      more === null ? null : onDemand(`more:${i}`, more.label, h("pre", {}, more.text)), notes.map((line) => quiet(rich(line)))));
 };
 
 const ABOUT = [{ kind: "paragraph", text: [{ text: "What you and the agents wrote about this request, the oldest first.", look: "plain", to: null }] }];

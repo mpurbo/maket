@@ -1,4 +1,4 @@
-import type { Behaviour, ContractPage, Description, Event, EventData, FeaturePage, Item, OwnerDecision, OwnerQuestion, PartPage, Snapshot, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
+import type { Behaviour, ContractPage, Covered, Description, Event, EventData, FeaturePage, Item, OwnerDecision, OwnerQuestion, PartPage, Snapshot, Source, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
 
 import type { DashboardInput } from "./dashboard.ts";
 
@@ -87,6 +87,29 @@ export const example: Description = {
   words: { own: [], preferred: [] },
 };
 
+/** The source document of the example, and what its proposal does with each entry. Tests of the command line check that both are those of the example. */
+export const requirements: Source = {
+  name: "requirements.md", text: "",
+  entries: ([
+    ["Adding", "A person can add a note from the terminal."], ["Adding", "Each note gets an id, which is printed."], ["Adding", "A note without text is refused."],
+    ["Listing", "The list shows the oldest note first."], ["Listing", "The list has one line for each note."],
+    ["Storage", "The tool reads notes only through the service."], ["Storage", "Notes are still there after a restart of the service."],
+    ["Ideas", "Two people can share a list of notes."], ["Ideas", "The notes can be read on a phone."], ["Background", "Until now, the team wrote its notes on paper."],
+  ] as const).map(([under, text], i) => ({ number: i + 1, text, under: ["Requirements for the notes", under] })),
+};
+export const coverage: Covered[] = [
+  { entry: 1, status: "included", where: ["notes.add/3"] },
+  { entry: 2, status: "included", where: ["notes.add/1", "notes.add/3"] },
+  { entry: 3, status: "included", where: ["notes.add/2"] },
+  { entry: 4, status: "included", where: ["notes.list/1"] },
+  { entry: 5, status: "included", where: ["notes.list/2"] },
+  { entry: 6, status: "included", where: ["system.md#no-direct-access"] },
+  { entry: 7, status: "later", why: "Not with the recommended answer “In memory”. With “In a file”, the next proposal includes it." },
+  { entry: 8, status: "later", why: "This needs accounts for people. The request is about one person." },
+  { entry: 9, status: "dropped", why: "The request asks for a tool in the terminal." },
+  { entry: 10, status: "not-a-requirement", why: "This is background. It asks for nothing." },
+];
+
 /** The steps of two features of Maket, as in the mock-ups of milestone 3. */
 export const getProposal: Extract<Steps, { diagram: "sequence" }> = {
   diagram: "sequence", outside: ["You", "Agent"],
@@ -132,7 +155,7 @@ export const task = (id: string, behaviours: string[], status: TaskStatus): Snap
   ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
-  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, ...o });
+  ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, coverage: null, ...o });
 
 /** The snapshot in a phase of the change. */
 export const inPhase = (phase: NonNullable<Snapshot["change"]>["phase"], o: Partial<Snapshot> = {}): Snapshot =>

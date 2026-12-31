@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { costText, healthRows, signInText, timeText, waitText, whenText } from "../public/words.js";
+import { costText, coverageCounts, coverageText, healthRows, signInText, timeText, waitText, whenText } from "../public/words.js";
 
 const NOW = new Date(2026, 11, 27, 10, 0);
 const local = (...parts) => new Date(...parts).toISOString();
@@ -12,6 +12,21 @@ test("a cost is about what list prices say", () => {
   assert.deepEqual([cost(null, false), cost(20, false), cost(20, true), cost(null, true)], [
     "Cost: about 3.20 dollars", "Cost: about 3.20 of 20.00 dollars", "Cost: about 3.20 of 20.00 dollars", "Cost: about 3.20 dollars at list prices, covered by your plan",
   ]);
+});
+
+test("a proposal says how much of the source document it includes, and what else must be read", () => {
+  const groups = (included, others) => ({ included: Array(included).fill({}), later: Array(others).fill({}), dropped: [], notRequired: [] });
+  assert.deepEqual(coverageText({ included: Array(6).fill({}), later: [{}, {}], dropped: [{}], notRequired: [{}] }), {
+    title: "Your source document: 6 of 10 entries are in this proposal", hint: "Read the other 4 before you approve. If one is in the wrong group, request changes.",
+  });
+  assert.deepEqual(coverageText(groups(1, 1)), { title: "Your source document: 1 of 2 entries is in this proposal", hint: "Read the other one before you approve. If it is in the wrong group, request changes." });
+  assert.deepEqual(coverageText(groups(1, 0)), { title: "Your source document: 1 of 1 entry is in this proposal", hint: null });
+});
+
+test("the coverage page counts what happened to the entries", () => {
+  const rows = (...statuses) => statuses.map((status) => ({ status }));
+  assert.equal(coverageCounts(rows("Complete", "Rule", "Planned", "Later", "Later", "Dropped", "Not a requirement")), "3 in the description, 2 later, 1 dropped, 1 not a requirement.");
+  assert.equal(coverageCounts(rows("Not a requirement", "Not a requirement")), "0 in the description, 2 not requirements.");
 });
 
 test("a time is given in hours and minutes", () => {

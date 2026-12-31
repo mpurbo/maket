@@ -1,0 +1,148 @@
+{
+  "kind": "Coverage",
+  "project": "Notes",
+  "title": "requirements.md",
+  "folder": "maket/sources/20261231100200-1",
+  "rows": [
+    {
+      "number": 1,
+      "text": "A person can add a note from the terminal.",
+      "under": [
+        "Requirements for the notes",
+        "Adding"
+      ],
+      "status": "Complete",
+      "where": [
+        {
+          "title": "Add a note, behaviour 3",
+          "to": "#/feature/notes.add"
+        }
+      ],
+      "why": null
+    },
+    {
+      "number": 2,
+      "text": "Each note gets an id, which is printed.",
+      "under": [
+        "Requirements for the notes",
+        "Adding"
+      ],
+      "status": "Temporary solution",
+      "where": [
+        {
+          "title": "Add a note, behaviours 1 and 3",
+          "to": "#/feature/notes.add"
+        }
+      ],
+      "why": null
+    },
+    {
+      "number": 3,
+      "text": "A note without text is refused.",
+      "under": [
+        "Requirements for the notes",
+        "Adding"
+      ],
+      "status": "Complete",
+      "where": [
+        {
+          "title": "Add a note, behaviour 2",
+          "to": "#/feature/notes.add"
+        }
+      ],
+      "why": null
+    },
+    {
+      "number": 4,
+      "text": "The list shows the oldest note first.",
+      "under": [
+        "Requirements for the notes",
+        "Listing"
+      ],
+      "status": "Temporary solution",
+      "where": [
+        {
+          "title": "List all notes, behaviour 1",
+          "to": "#/feature/notes.list"
+        }
+      ],
+      "why": null
+    },
+    {
+      "number": 5,
+      "text": "The list has one line for each note.",
+      "under": [
+        "Requirements for the notes",
+        "Listing"
+      ],
+      "status": "Complete",
+      "where": [
+        {
+          "title": "List all notes, behaviour 2",
+          "to": "#/feature/notes.list"
+        }
+      ],
+      "why": null
+    },
+    {
+      "number": 6,
+      "text": "The tool reads notes only through the service.",
+      "under": [
+        "Requirements for the notes",
+        "Storage"
+      ],
+      "status": "Rule",
+      "where": [
+        {
+          "title": "Overview, rule 1",
+          "to": "#/overview"
+        }
+      ],
+      "why": null
+    },
+    {
+      "number": 7,
+      "text": "Notes are still there after a restart of the service.",
+      "under": [
+        "Requirements for the notes",
+        "Storage"
+      ],
+      "status": "Later",
+      "where": [],
+      "why": "Not with the recommended answer “In memory”. With “In a file”, the next proposal includes it."
+    },
+    {
+      "number": 8,
+      "text": "Two people can share a list of notes.",
+      "under": [
+        "Requirements for the notes",
+        "Ideas"
+      ],
+      "status": "Later",
+      "where": [],
+      "why": "This needs accounts for people. The request is about one person."
+    },
+    {
+      "number": 9,
+      "text": "The notes can be read on a phone.",
+      "under": [
+        "Requirements for the notes",
+        "Ideas"
+      ],
+      "status": "Dropped",
+      "where": [],
+      "why": "The request asks for a tool in the terminal."
+    },
+    {
+      "number": 10,
+      "text": "Until now, the team wrote its notes on paper.",
+      "under": [
+        "Requirements for the notes",
+        "Background"
+      ],
+      "status": "Not a requirement",
+      "where": [],
+      "why": "This is background. It asks for nothing."
+    }
+  ]
+}

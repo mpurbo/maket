@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ProblemSchema, StructuralChangeSchema } from "./description.ts";
-import { BuildResultSchema, CauseSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema, UnclearSchema } from "./sessions.ts";
+import { BuildResultSchema, CauseSchema, CoveredSchema, OutcomeSchema, PlanResultSchema, RoleSchema, ShapeResultSchema, UnclearSchema } from "./sessions.ts";
 import { NewPackageSchema, StandInSchema, TaskSchema, VerifyReportSchema } from "./tasks.ts";
 
 export const PhaseSchema = z.enum(["shaping", "waiting-for-owner", "planning", "building", "closing", "closed", "stopped"]);
@@ -218,6 +218,8 @@ export const SnapshotSchema = z.strictObject({
   decisions: z.array(OwnerDecisionSchema),
   /** The source document of the active request, or null. */
   source: SourceSchema.nullable(),
+  /** What the latest valid proposal does with each entry of the source document, also after it is saved. Null without a document, and before such a proposal. */
+  coverage: z.array(CoveredSchema).nullable(),
   /** Every question of the owner about a proposal of the active request, the oldest first. */
   ownerQuestions: z.array(OwnerQuestionSchema),
   /** Null while the request has not stopped. A log of milestone 1 does not say why it stopped, so it is null there too. */

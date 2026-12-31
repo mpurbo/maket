@@ -163,7 +163,7 @@ export const requestView = (s: Snapshot, { now: at, events, readiness }: Around)
   if (s.change === null) return null;
   const { step, now, action } = momentOf(s, events);
   return {
-    id: s.change.id, title: firstLine(s.change.text), text: s.change.text,
+    id: s.change.id, title: firstLine(s.change.text), text: s.change.text, source: s.source?.name ?? null,
     steps: stepsOf(s, step), now, action,
     tasks: s.tasks.length === 0 ? null : {
       complete: s.tasks.filter((t) => t.status === "merged").length,

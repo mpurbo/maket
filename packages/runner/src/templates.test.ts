@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Description, Files } from "@maket/contracts";
 import { checkDescription, checkForm, parseDescription } from "@maket/description";
+import { shapePrompt } from "./prompts.ts";
 import { INSTRUCTIONS, pagesSection, TEMPLATES } from "./templates.ts";
 
 const VALUES: Record<string, string> = {
@@ -69,6 +70,12 @@ test("the examples of steps in the instructions can be drawn, but not returned a
     return accepted(page(filled(steps))).features[0]!.steps!.diagram;
   });
   assert.deepEqual(kinds, ["sequence", "flow"]);
+});
+
+// Without these sentences, the agents of docs/experiments/guide.md wrote pages that Maket could not read.
+test("the agent learns from where a path counts, and that a part never uses a contract", () => {
+  assert.match(pagesSection(true), /`uses` on a part holds the ids of the parts whose code it imports, and never a contract\. Most parts leave it out\./);
+  assert.match(shapePrompt({ request: "x", files: {}, notes: [], latest: null, source: null }), /Each path is relative to maket\/description, such as `system\.md` or `features\/notes\/add\.md`\./);
 });
 
 test("the agent sees the instructions, every template and how a part is tested", () => {

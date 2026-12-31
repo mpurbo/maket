@@ -6,4 +6,5 @@ export { spans, traceParent } from "./spans.ts";
 export type { Span } from "./spans.ts";
 export { trace } from "./trace.ts";
 export { conversation } from "./conversation.ts";
+export { coverageView } from "./coverage.ts";
 export { health } from "./health.ts";

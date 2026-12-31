@@ -1,4 +1,5 @@
 // The Build Dashboard. It draws what the local API gives: the dashboard, or one page of the description.
+import { coverageGroupNodes, coverageNodes } from "./coverage.js";
 import { changesBody, firstButton, isAnswering, limitBody, questionBody, situationOf } from "./decision.js";
 import { markNode, structure as structureNode } from "./diagrams.js";
 import { blocks, button, command, h, heading, link, onDemand, output } from "./nodes.js";
@@ -85,7 +86,8 @@ const requestNodes = ({ request, wait, isWaiting, command: line }) => {
     request.cost === null ? null : h("p", { class: "quiet" }, costText(request.cost)),
     request.problems.length === 0 ? null : h("div", {}, h("p", { class: "quiet" }, "Problems of the last attempt:"), output(request.problems)),
     request.decided.length === 0 ? null : decidedNodes(request.decided),
-    h("p", { class: "request-links" }, link({ title: "Show the conversation", to: "#/conversation" })),
+    h("p", { class: "request-links" }, link({ title: "Show the conversation", to: "#/conversation" }),
+      request.source === null ? null : link({ title: "Show the coverage of your source document", to: "#/coverage" })),
     hasStopped || isComplete ? h("div", { class: "sent" }, h("p", {}, "To change the system, write a new request in a file. Then run:"), command(line)) : null);
 };
 
@@ -182,6 +184,7 @@ const approvalNode = (decision, structure, act) => h("article", { class: "card a
   h("p", { class: "counts" }, decision.approval.counts),
   structureNode(structure),
   proposalNodes(decision),
+  coverageGroupNodes(decision.approval.coverage),
   decision.approval.decisions.length === 0 ? null : h("div", { class: "more" }, h("h3", {}, "Decisions in this proposal"), h("p", { class: "quiet" }, DECISIONS),
     decision.approval.decisions.map((d, i) => onDemand(`decision:${i}`, [markNode(d.mark), d.title], h("div", { class: "reading" }, blocks(d.text))))),
   decision.approval.breaks.length === 0 ? null : h("div", { class: "more" }, h("h3", {}, "Contracts that change in a way that breaks their current users"),
@@ -346,14 +349,18 @@ const drawPage = (title, data, make) => {
   draw("page", data, make);
 };
 
+/** What stands in a view that has nothing to show. */
+const NOTHING = { conversation: "There is no request yet, so there is no conversation.", coverage: "The last request has no source document, so there is no list of its entries." };
+
 const addressOfData = () => (route.view === "page" ? `/api/page/${encodeURIComponent(route.id)}` : `/api/${route.view}`);
 
 /** Shows what the server gave for the view that is open. */
 const renderView = (data) => {
   if (route.view === "dashboard") render(data);
   else if (route.view === "health") drawPage("Run health", data, healthNodes);
-  else if (data === null) drawPage("Nothing here", {}, () => nothingNodes(route.view === "conversation" ? "There is no request yet, so there is no conversation." : undefined));
+  else if (data === null) drawPage("Nothing here", {}, () => nothingNodes(NOTHING[route.view]));
   else if (route.view === "conversation") drawPage(`Conversation: ${data.request.title}`, data, conversationNodes);
+  else if (route.view === "coverage") drawPage(`Coverage: ${data.title}`, data, coverageNodes);
   else drawPage(data.title, data, pageNodes);
 
   if (!isNewView) return;
@@ -369,7 +376,7 @@ const load = async () => {
   }
   const asked = route;
   const response = await fetch(addressOfData()).catch(() => null);
-  const isNothing = ["page", "conversation"].includes(asked.view) && response?.status === 404;
+  const isNothing = ["page", "conversation", "coverage"].includes(asked.view) && response?.status === 404;
   const data = response?.ok ? await response.json().catch(() => null) : null;
   // The person has opened another view during the load. That one is loaded next.
   if (asked !== route) return;

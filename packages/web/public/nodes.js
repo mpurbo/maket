@@ -64,8 +64,8 @@ export const rich = (inlines) => inlines.map(({ text, look, to }) => {
   return h("a", { href: to, ...(to.startsWith("#") ? {} : { target: "_blank", rel: "noopener noreferrer" }) }, piece);
 });
 
-/** A table. A table that is too wide scrolls. Each cell is what `h` takes as a child. */
-export const table = (head, rows) => h("div", { class: "scroll" }, h("table", { class: "grid" },
+/** A table. A table that is too wide scrolls. Each cell is what `h` takes as a child, and `look` names more of its style. */
+export const table = (head, rows, look = "") => h("div", { class: "scroll" }, h("table", { class: `grid ${look}`.trim() },
   h("thead", {}, h("tr", {}, head.map((cell) => h("th", { scope: "col" }, cell)))),
   h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell) => h("td", {}, cell)))))));
 

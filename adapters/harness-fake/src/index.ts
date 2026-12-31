@@ -5,14 +5,14 @@ import type { Cause, Harness, Outcome, Role, SessionEvent, SessionRequest } from
 
 /**
  * What one session does: it waits, writes its files and ends. `outcome` is "finished" when it is left out.
- * A step with `when` fits only when the prompt contains this text. A step with `once` no longer fits after it was played.
+ * A step with `when` fits only when the prompt contains this text, or all of these texts. A step with `once` no longer fits after it was played.
  * The first step that fits is played. `cause` and `until` say why the session was interrupted, and until when.
  */
 export type FakeStep = {
   role: Role;
   task: string | null;
   attempt: number;
-  when?: string;
+  when?: string | string[];
   files?: Record<string, string>;
   result?: unknown;
   outcome?: Outcome;
@@ -57,7 +57,7 @@ export const createFakeHarness = (steps: FakeStep[]): Harness => {
 
   const work = async function* (request: SessionRequest, signal: AbortSignal): AsyncIterable<SessionEvent> {
     const { role, task, attempt } = request;
-    const step = steps.find((s) => s.role === role && s.task === task && s.attempt === attempt && request.prompt.includes(s.when ?? "") && !(s.once === true && played.has(s)));
+    const step = steps.find((s) => s.role === role && s.task === task && s.attempt === attempt && [s.when ?? []].flat().every((text) => request.prompt.includes(text)) && !(s.once === true && played.has(s)));
     if (step === undefined) {
       return yield end("failed", `The script has no step for: ${ROLES[role]}${task === null ? "" : ` of the task ${task}`}, attempt ${attempt}.`);
     }

@@ -56,6 +56,12 @@ test("a path outside the folder is refused, and no file is written", async () =>
   assert.deepEqual([existsSync(join(r.cwd, "../x")), existsSync(join(r.cwd, "b.ts"))], [false, false]);
 });
 
+test("a step that names several texts fits only a prompt with all of them", async () => {
+  const both = createFakeHarness([{ ...step, when: ["one", "two"], tokens: 2 }, step]);
+  const tokens = async (prompt: string) => (await play(both.run(request({ prompt })))).flatMap((e) => (e.kind === "usage" ? [e.tokens] : []));
+  assert.deepEqual([await tokens("two, one"), await tokens("one")], [[2], [500]]);
+});
+
 test("a request with no step ends as failed, and the reason names the role, the task and the attempt", async () => {
   const end = (await play(createFakeHarness([step]).run(request({ attempt: 2 })))).at(-1);
   assert.ok(end?.kind === "ended" && end.outcome === "failed");

@@ -1,5 +1,5 @@
-import { AnswerResultSchema, MAX_ATTEMPTS, ReadResultSchema, ReviewResultSchema } from "@maket/contracts";
-import type { Command, Effect, EventData, Fact, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, Result, ShapeResult, Snapshot, Source, StandIn, Stopped, StructuralChange, Task, TaskStatus, Unclear, Wait } from "@maket/contracts";
+import { AnswerResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReadResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
+import type { Command, Covered, Effect, EventData, Fact, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, Result, ShapeResult, Snapshot, Source, StandIn, Stopped, StructuralChange, Task, TaskStatus, Unclear, Wait } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
 
@@ -39,9 +39,13 @@ export type State = {
   change: { id: string; text: string } | null;
   /** The source document of the change. */
   source: Source | null;
+  /** What the latest valid proposal does with each entry of that document. */
+  coverage: Covered[] | null;
   phase: Phase;
   /** The number of the proposal. A new round starts when the owner's decision needs another proposal. */
   round: number;
+  /** Why each attempt of the proposal in this round failed, or why each attempt of the plan did. */
+  failures: string[];
   /**
    * The latest checked proposal, until it is committed. It stays while the next one is written. `items` holds the ids of what the owner must answer for it.
    * `queue` holds the items that are queued when the reader is done, and `unclear` what it did not understand.
@@ -91,7 +95,7 @@ export type State = {
 const nothing: State["latest"] = { answered: null, refused: null };
 
 export const initial: State = {
-  change: null, source: null, phase: "closed", round: 0, proposal: null, decisions: [], questions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
+  change: null, source: null, coverage: null, phase: "closed", round: 0, failures: [], proposal: null, decisions: [], questions: [], stopped: null, tasks: [], items: [], pending: [], held: [], wait: null, isWaitTold: false, harnessFailures: 0, serviceWaits: 0, sessions: {}, repeats: 0, limitUsd: null, isUnlimited: false, costUsd: 0, priced: { usd: 0, tokens: 0 },
   proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], latest: nothing,
 };
 
@@ -425,6 +429,15 @@ const addAnswer = (s: State, f: Fact, answered: Effect): State => {
 const addBuild = (s: State, f: Ended, answered: Session, session: string | null): State =>
   (answered.role !== "build" || answered.task === null ? s : updateTask(s, answered.task, (t) => ({ ...t, session, denied: [...new Set([...t.denied, ...(f.denied ?? [])])] })));
 
+/** Why this attempt of a proposal or a plan failed. The saving of a proposal is another step, and no agent repeats it. */
+const failuresIn = (f: Fact, answered: Effect): string[] => {
+  if (f.kind === "proposal-checked" || f.kind === "plan-checked") return f.problems.map(say);
+  if (answered.kind === "check-proposal" || answered.kind === "check-plan") return f.kind === "effect-failed" ? [say({ where: nameOf(answered), what: f.reason })] : [];
+  if (answered.kind !== "run-session" || (answered.role !== "shape" && answered.role !== "plan") || (f.kind === "session-ended" && f.outcome === "interrupted")) return [];
+  const r = answered.role === "shape" ? resultOf(f, answered, ShapeResultSchema) : resultOf(f, answered, PlanResultSchema);
+  return r.ok ? [] : r.problems.map(say);
+};
+
 const fact = (s: State, f: Fact): State => {
   const answered = s.pending.find((e) => e.id === f.effect && (f.kind === "effect-failed" || answers[f.kind] === e.kind));
   if (answered === undefined) return { ...s, latest: nothing };
@@ -436,7 +449,7 @@ const fact = (s: State, f: Fact): State => {
     latest: { answered, refused: null },
   };
   if (isOfEarlierChange(s, answered)) return ended;
-  const next = addAnswer(addReview(ended, f, answered), f, answered);
+  const next = { ...addAnswer(addReview(ended, f, answered), f, answered), failures: [...new Set([...s.failures, ...failuresIn(f, answered)])] };
 
   switch (f.kind) {
     case "session-ended": {
@@ -459,13 +472,14 @@ const fact = (s: State, f: Fact): State => {
         ? next
         : {
           ...next,
+          coverage: s.source === null ? null : answered.result.coverage ?? null,
           proposal: {
             number: s.round, result: answered.result, changes: f.changes, items: f.items.filter((i) => i.blocks).map((i) => i.id),
             queue: f.items, unclear: [], isRewrite: hasProposal(s),
           },
         };
     case "proposal-committed":
-      return { ...next, proposal: null, proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
+      return { ...next, proposal: null, failures: [], proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
     case "task-merged":
       return { ...next, notChecked: f.notChecked ?? s.notChecked };
     case "task-verified":
@@ -528,7 +542,7 @@ export const apply = (s: State, seq: number, e: EventData): State => {
     case "phase-changed":
       return e.phase !== "shaping" ? { ...idle, phase: e.phase, stopped: e.stopped ?? null } : {
         // The decisions hold the answers from here on. The next proposal asks its own questions.
-        ...idle, phase: e.phase, stopped: null, round: s.round + 1, items: s.items.filter((i) => i.kind !== "question" && i.kind !== "approval"),
+        ...idle, phase: e.phase, stopped: null, round: s.round + 1, failures: [], items: s.items.filter((i) => i.kind !== "question" && i.kind !== "approval"),
       };
     case "item-queued":
       // An item that is asked again replaces the earlier one.

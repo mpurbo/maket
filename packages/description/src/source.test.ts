@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { readSource, sourceEntries } from "@maket/description";
+import type { Covered, Description, Source } from "@maket/contracts";
+import { checkCoverage, coverageText, parseDescription, readSource, sourceEntries } from "@maket/description";
+import { notesFiles } from "./fixture.ts";
 
 const textOf = (path: string): string => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 const texts = (document: string): string[] => sourceEntries(document).map((e) => e.text);
@@ -110,4 +112,69 @@ test("a document that is hard to read takes no longer than a short moment", () =
     sourceEntries(`${piece}\n`.repeat(200_000 / (piece.length + 1)));
   }
   assert.ok(performance.now() - started < 5000);
+});
+
+// The coverage list
+
+const description = (files = notesFiles): Description => {
+  const parsed = parseDescription(files);
+  assert.ok(parsed.ok);
+  return parsed.value;
+};
+const sourceOf = (...entries: string[]): Source => {
+  const read = readSource("needs.md", entries.map((e) => `- ${e}`).join("\n"));
+  assert.ok(read.ok);
+  return read.value;
+};
+const two = sourceOf("A person adds a note.", `${"long ".repeat(20)}end`);
+const fits: Covered[] = [{ entry: 1, status: "included", where: ["notes.add/1"] }, { entry: 2, status: "later", why: "It needs a server." }];
+
+const wrongLists: [string, Covered[] | undefined, string[]][] = [
+  ["an entry is missing", [fits[0]!], [`Entry 2 is missing: "${"long ".repeat(16)}"`]],
+  ["there is no list", undefined, ['Entry 1 is missing: "A person adds a note."', `Entry 2 is missing: "${"long ".repeat(16)}"`]],
+  ["an entry is listed twice", [...fits, fits[1]!, fits[1]!], ["Entry 2 is listed twice"]],
+  ["a number that the document does not have", [...fits, { entry: 3, status: "dropped", why: "No." }], ["Entry 3 does not exist"]],
+  ["an included entry without a place", [{ entry: 1, status: "included" }, fits[1]!], ["Entry 1 is included, but says nothing under where"]],
+  ["an empty place", [{ entry: 1, status: "included", where: [] }, fits[1]!], ["Entry 1 is included, but says nothing under where"]],
+  ["places that do not exist", [{ entry: 1, status: "included", where: ["notes.add/9", "system.md", "system.md#x", "features/notes/add.md#no-direct-access", "notes.add/1"] }, fits[1]!],
+    ["notes.add/9", "system.md", "system.md#x", "features/notes/add.md#no-direct-access"].map((x) => `Entry 1 names ${x}, which is neither a behaviour nor a rule`)],
+  ["no reason", [{ entry: 1, status: "dropped" }, { entry: 2, status: "not-a-requirement", why: " " }], ["Entry 1 needs a reason under why", "Entry 2 needs a reason under why"]],
+];
+test("each problem of a coverage list", () => {
+  for (const [name, list, expected] of wrongLists) {
+    assert.deepEqual(checkCoverage(two, list, description()), expected.map((what) => ({ where: "coverage", what })), name);
+  }
+});
+
+/** The example with a rule on the page of a feature and of a part. */
+const withRules = description({
+  ...notesFiles,
+  "features/notes/add.md": notesFiles["features/notes/add.md"]!.replace("---\n", "---\nrules:\n  - { id: short, text: A note is short. }\n"),
+  "parts/cli/part.md": notesFiles["parts/cli/part.md"]!.replace("---\n", "---\nrules:\n  - { id: fast, text: It is fast. }\n  - { id: http-only, text: It uses only HTTP. }\n"),
+});
+
+test("a list without a gap has no problem, and an entry can lead to any behaviour or rule of the whole description", () => {
+  assert.deepEqual(checkCoverage(two, fits, description()), []);
+  assert.deepEqual(checkCoverage(two, [{ entry: 1, status: "included", where: ["system.md#no-direct-access", "features/notes/add.md#short", "parts/cli/part.md#http-only"] }, fits[1]!], withRules), []);
+});
+
+test("the coverage list as a file says what became of each entry, and leads to the pages", () => {
+  const source = sourceOf("A person adds a note.", "`a|b` is allowed, and c\\|d.", "Only HTTP.", "On a phone.", "On paper.");
+  const list: Covered[] = [
+    { entry: 5, status: "not-a-requirement", why: "It is background." }, { entry: 4, status: "later", why: "First the terminal." },
+    { entry: 1, status: "included", where: ["notes.add/1", "notes.add/3", "notes.add/4", "notes.list/2"] }, { entry: 2, status: "dropped", why: "a | b" },
+    { entry: 3, status: "included", where: ["parts/cli/part.md#http-only", "system.md#no-direct-access"] },
+  ];
+  assert.equal(coverageText(source, list, withRules), `# Coverage of needs.md
+
+Maket wrote this list when it saved the proposal. Each paragraph, list item and table row of the document is one entry. The list says what happened to it.
+
+| No. | What the document says | What happened to it | Where it is, or why not |
+|---|---|---|---|
+| 1 | A person adds a note. | In the description | [Add a note](../../description/features/notes/add.md), behaviours 1, 3 and 4. [List all notes](../../description/features/notes/list.md), behaviour 2 |
+| 2 | \`a\\|b\` is allowed, and c\\|d. | Dropped | a \\| b |
+| 3 | Only HTTP. | In the description | [Command line tool](../../description/parts/cli/part.md), rule 2. [Overview](../../description/system.md), rule 1 |
+| 4 | On a phone. | Later | First the terminal. |
+| 5 | On paper. | Not a requirement | It is background. |
+`);
 });

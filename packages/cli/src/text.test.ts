@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { commandLine, DashboardSchema } from "@maket/contracts";
-import type { Dashboard } from "@maket/contracts";
+import type { CoverageRow, Dashboard } from "@maket/contracts";
 import { dashboardText } from "./text.ts";
 
 const example = (name: string): Dashboard =>
@@ -144,6 +144,31 @@ Glossary:
     Before: A text.
 - Write “note”, and not “memo” or “text” (new)
 `), text);
+});
+
+test("status prints what the proposal does with each entry of the source document", () => {
+  const entry = (number: number, text: string, status: CoverageRow["status"], o: Partial<CoverageRow>): CoverageRow => ({ number, text, under: [], status, where: [], why: null, ...o });
+  const coverage = {
+    included: [entry(1, "Add notes.", "Planned", { where: [{ title: "Add a note, behaviour 1", to: "#/feature/notes.add" }, { title: "Overview, rule 1", to: "#/overview" }] })],
+    later: [entry(2, "Share notes.", "Later", { why: "It needs accounts." })], dropped: [], notRequired: [entry(3, "We used paper.", "Not a requirement", { why: "It asks for nothing." })],
+  };
+  const withSource = { ...waiting, request: { ...waiting.request!, source: "needs.md" }, decision: { ...waiting.decision!, approval: { ...waiting.decision!.approval!, coverage } } };
+  const text = textOf(withSource);
+  assert.ok(text.includes(`
+Your source document: 1 of 3 entries is in this proposal
+Read the other 2 before you approve. If one is in the wrong group, request changes.
+  Later (1):
+  - 2. Share notes.
+      It needs accounts.
+  Not a requirement (1):
+  - 3. We used paper.
+      It asks for nothing.
+  In this proposal (1):
+  - 1. Add notes.
+      Add a note, behaviour 1; Overview, rule 1
+`), text);
+  assert.ok(text.includes("  To see what became of your source document, open:\n    http://127.0.0.1:4747/?token=t#/coverage\n"), text);
+  assert.doesNotMatch(textOf(waiting), /source document/);
 });
 
 test("status prints the questions of the owner with their answers, and a complete command to ask the next one", () => {

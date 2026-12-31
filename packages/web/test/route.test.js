@@ -10,7 +10,8 @@ test("an address leads to the Build Dashboard, a page, the run health or nothing
   assert.deepEqual(routeOf("#/overview"), { view: "page", id: "overview" });
   assert.deepEqual(routeOf("#/health"), { view: "health" });
   assert.deepEqual(routeOf("#/conversation"), { view: "conversation" });
-  for (const hash of ["#/feature/", "#/feature", "#/x/y", "#/feature/a/b", "#/feature/%zz", "#/overview/x", "#/health/", "#/conversation/x", "#title", "#/__proto__/x"]) assert.deepEqual(routeOf(hash), { view: "nothing" }, hash);
+  assert.deepEqual(routeOf("#/coverage"), { view: "coverage" });
+  for (const hash of ["#/feature/", "#/feature", "#/x/y", "#/feature/a/b", "#/feature/%zz", "#/overview/x", "#/health/", "#/conversation/x", "#/coverage/x", "#title", "#/__proto__/x"]) assert.deepEqual(routeOf(hash), { view: "nothing" }, hash);
 });
 
 test("the answers belong to a proposal, and the text to the request", () => {

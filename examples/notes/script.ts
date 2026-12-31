@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AnswerResult, BuildResult, PlanResult, ReadResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
+import type { AnswerResult, BuildResult, Covered, PlanResult, ReadResult, ReviewResult, ShapeResult, Task } from "@maket/contracts";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../packages/description/src/fixture.ts";
 
@@ -42,6 +42,26 @@ const shapedInAFile: ShapeResult = {
   files: shaped.files.map((f) => (f.path === LIST_PAGE ? { ...f, text: f.text.replace(/\n---\n/, `\n${KEPT}---\n`) } : f)),
 };
 if (!shapedInAFile.files.some((f) => f.text.includes(KEPT))) throw new Error(`The script can't find the place for a behaviour in ${LIST_PAGE}.`);
+
+/** What the proposal does with each entry of requirements.md. */
+const coverage: Covered[] = [
+  { entry: 1, status: "included", where: ["notes.add/3"] },
+  { entry: 2, status: "included", where: ["notes.add/1", "notes.add/3"] },
+  { entry: 3, status: "included", where: ["notes.add/2"] },
+  { entry: 4, status: "included", where: ["notes.list/1"] },
+  { entry: 5, status: "included", where: ["notes.list/2"] },
+  { entry: 6, status: "included", where: ["system.md#no-direct-access"] },
+  { entry: 7, status: "later", why: "Not with the recommended answer “In memory”. With “In a file”, the next proposal includes it." },
+  { entry: 8, status: "later", why: "This needs accounts for people. The request is about one person." },
+  { entry: 9, status: "dropped", why: "The request asks for a tool in the terminal." },
+  { entry: 10, status: "not-a-requirement", why: "This is background. It asks for nothing." },
+];
+const DOCUMENT = "requirements.md";
+const covered: ShapeResult = { ...shaped, coverage };
+const coveredInAFile: ShapeResult = {
+  ...shapedInAFile,
+  coverage: coverage.map((c) => (c.entry === 7 ? { entry: 7, status: "included", where: ["notes.list/3"] } : c)),
+};
 
 const understood: ReadResult = { answers: [], unclear: [] };
 /** The page says what the list shows, and not what happens when the service can't be reached. */
@@ -95,10 +115,12 @@ if (!cli["cli/src/notes.ts"]?.includes(LIST)) throw new Error("The script can't 
 const cliWithMistake = { ...cli, "cli/src/notes.ts": cli["cli/src/notes.ts"].replace(LIST, `.join(", ")`) };
 
 export const script: FakeStep[] = [
-  // The first step that fits is played, so the steps for the answer "In a file" come first.
+  // The first step that fits is played, so the steps for the answer "In a file" come first, and of them those for the document.
+  { role: "shape", task: null, attempt: 1, when: ["Answer: In a file", DOCUMENT], result: coveredInAFile, tokens: 5600 },
   { role: "shape", task: null, attempt: 1, when: "Answer: In a file", result: shapedInAFile, tokens: 5400 },
   // The agent writes the proposal once more, and the page stays as it is. So the owner sees what the reader could not answer.
   { role: "read", task: null, attempt: 1, when: RESTART, result: notUnderstood, tokens: 1500 },
+  { role: "shape", task: null, attempt: 2, when: ["Answer: In a file", DOCUMENT], result: coveredInAFile, tokens: 4300 },
   { role: "shape", task: null, attempt: 2, when: "Answer: In a file", result: shapedInAFile, tokens: 4100 },
   { role: "read", task: null, attempt: 2, when: RESTART, result: notUnderstood, tokens: 1500 },
   { role: "plan", task: null, attempt: 1, when: "[notes.list/3]", result: plannedInAFile, tokens: 1900 },
@@ -107,6 +129,7 @@ export const script: FakeStep[] = [
     files: { ...filesOf("service"), ...filesOf("service", FILES_IN_A_FILE) }, result: serviceInAFile, tokens: 9900, delayMs,
   },
 
+  { role: "shape", task: null, attempt: 1, when: DOCUMENT, result: covered, tokens: 5400 },
   { role: "shape", task: null, attempt: 1, result: shaped, tokens: 5200 },
   { role: "read", task: null, attempt: 1, result: understood, tokens: 1400 },
   // Every question about a proposal gets one of these answers.

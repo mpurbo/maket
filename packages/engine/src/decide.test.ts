@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Cause, Command, EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
+import type { Cause, Command, Covered, EventData, NewItem, StandIn, StructuralChange } from "@maket/contracts";
 import { apply, decide, pending, snapshot } from "@maket/engine";
 import {
   alwaysFail, answer, badly, built, but, checked, decision, effect, ended, failed, happy, interruptOnce, play, playOn, proposal, questionTo, request, requested, start, statesOf, step, tasks, verified,
@@ -251,6 +251,51 @@ test("plan-checked with problems: plan again with the problems as notes, then st
   assert.deepEqual(notesOf(p, "plan:2"), ["cli-notes: The test failed"]);
   assert.equal(phase(p), "stopped");
   assert.equal(notifications(p).length, 1);
+});
+
+const gap = [{ where: "coverage", what: 'Entry 4 is missing: "The list shows the oldest note first."' }];
+const emptyWord = [{ where: "words.yaml", what: "The word is empty" }];
+const BOTH = ['coverage: Entry 4 is missing: "The list shows the oldest note first."', "words.yaml: The word is empty"];
+
+test("the third attempt of a proposal knows the reasons of the first and the second", () => {
+  const p = play(but({ "check-proposal:1:1": (e) => checked(e, { problems: gap }), "check-proposal:1:2": (e) => checked(e, { problems: [...emptyWord, ...gap] }) }));
+  assert.deepEqual([notesOf(p, "shape:1:2"), notesOf(p, "shape:1:3")], [BOTH.slice(0, 1), BOTH]);
+  // An agent that gave no result, and a check that could not run, are reasons too.
+  const crashed = play(but({ "shape:1:1": (e) => ended(e, "failed", null, "It crashed."), "check-proposal:1:2": (e) => failed(e, "No folder.") }));
+  assert.deepEqual(notesOf(crashed, "shape:1:3"), ["Proposal, attempt 1: It crashed.", "Proposal, attempt 2: No folder."]);
+});
+
+test("the third attempt of a plan knows the reasons of the first and the second, and not those of the proposal", () => {
+  const refused = (problems: typeof gap) => (e: string): EventData => ({ kind: "plan-checked", effect: e, problems, tasks: [] });
+  const p = play(but({ "check-proposal:1:1": (e) => checked(e, { problems: badly }), "check-plan:1": refused(gap), "check-plan:2": refused(emptyWord) }));
+  assert.deepEqual([notesOf(p, "plan:1"), notesOf(p, "plan:3")], [[], BOTH]);
+});
+
+test("a request that stops shows only the problems of the last attempt", () => {
+  const p = play(but({ "check-proposal:1:1": (e) => checked(e, { problems: gap }), "check-proposal:1:2": (e) => checked(e, { problems: gap }), "check-proposal:1:3": (e) => checked(e, { problems: emptyWord }) }));
+  assert.deepEqual(snapshot(p.state).stopped, { step: "proposal", problems: BOTH.slice(1) });
+});
+
+test("the reasons of an earlier round are not passed on", () => {
+  const waits = play(but({ "check-proposal:1:1": (e) => checked(e, { problems: gap }), "check-proposal:1:2": (e) => checked(e, { changes, items: [approval] }) }));
+  const p = step(waits, decision(1, { verdict: "changes-requested", text: "Use one part." }));
+  assert.deepEqual(notesOf(p, "shape:2:1"), ["Proposal 1, requested changes: Use one part."]);
+});
+
+test("the coverage is that of the latest valid proposal, stays when the request is complete, and ends with the next request", () => {
+  const source = { name: "a.md", text: "One", entries: [{ number: 1, text: "One", under: [] }] };
+  const list = (why: string): Covered[] => [{ entry: 1, status: "later", why }];
+  const shapes = (why: string) => (e: string) => ended(e, "finished", { ...proposal, coverage: list(why) });
+  const facts = but({ "shape:1:1": shapes("a"), "check-proposal:1:1": (e) => checked(e, { items: [approval] }), "shape:2:1": shapes("b"), "check-proposal:2:1": (e) => checked(e, { problems: badly }), "shape:2:2": shapes("c"), "check-proposal:2:2": (e) => checked(e, { items: [approval] }) });
+  const first = playOn(step(start, { ...request, source } as EventData), facts);
+  assert.deepEqual(snapshot(first.state).coverage, list("a"));
+  const sent = step(first, decision(1, { verdict: "changes-requested", text: "No." }));
+  assert.deepEqual(snapshot(playOn(sent, (s, e) => (e.id === "shape:2:2" ? null : facts(s, e))).state).coverage, list("a"));
+  const closed = playOn(step(playOn(sent, facts), decision(2, { verdict: "approved" })), facts);
+  assert.deepEqual([phase(closed), snapshot(closed.state).coverage], ["closed", list("c")]);
+  assert.equal(snapshot(step(closed, { ...request, change: "c2" } as EventData).state).coverage, null);
+  // Without a document, a list means nothing.
+  assert.equal(snapshot(play(but({ "shape:1:1": shapes("a") })).state).coverage, null);
 });
 
 test("plan-checked, no problems: every ready task is prepared", () => {

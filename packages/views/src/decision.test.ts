@@ -4,7 +4,7 @@ import type { Description, OwnerDecision, StructuralChange } from "@maket/contra
 import { answered, approval, contract, decided, inPhase, notes, ownerQuestion, part, question, refusedEnd, waitsFor } from "./fixture.ts";
 import { decisionView } from "./decision.ts";
 
-const view = (s: Parameters<typeof decisionView>[0]["snapshot"], shown: Description = notes, main: Description | null = notes) => decisionView({ main, shown, snapshot: s, warnings: [], isSimulated: false });
+const view = (s: Parameters<typeof decisionView>[0]["snapshot"], shown: Description = notes, main: Description | null = notes) => decisionView({ main, shown, snapshot: s, required: [], warnings: [], isSimulated: false });
 
 test("no proposal waits: there is no decision", () => {
   for (const s of [inPhase("shaping"), inPhase("building"), refusedEnd("a: b"), waitsFor([{ ...approval, answer: "approve" }])]) assert.equal(view(s), null);

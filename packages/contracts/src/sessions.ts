@@ -26,9 +26,20 @@ export const QuestionSchema = z.strictObject({
 });
 export type Question = z.infer<typeof QuestionSchema>;
 
+/**
+ * What a proposal does with one entry of the source document. `where` holds ids of behaviours, such as "notes.add/3", or rules, such as "system.md#no-direct-access".
+ * `why` is needed for every status except "included".
+ */
+export const CoveredSchema = z.strictObject({
+  entry: z.int(), status: z.enum(["included", "later", "dropped", "not-a-requirement"]), where: z.array(z.string()).exactOptional(), why: z.string().exactOptional(),
+});
+export type Covered = z.infer<typeof CoveredSchema>;
+
 export const ShapeResultSchema = z.strictObject({
   files: z.array(z.strictObject({ path: z.string(), text: z.string() })),
   questions: z.array(QuestionSchema),
+  /** One for each entry of the source document, when the request has one. */
+  coverage: z.array(CoveredSchema).exactOptional(),
 });
 export type ShapeResult = z.infer<typeof ShapeResultSchema>;
 

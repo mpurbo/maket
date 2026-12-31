@@ -5,8 +5,8 @@ import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { ConversationViewSchema, DashboardSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
-import type { Dashboard, SessionEvent } from "@maket/contracts";
+import { ConversationViewSchema, CoverageViewSchema, DashboardSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
+import type { Covered, Dashboard, SessionEvent } from "@maket/contracts";
 import type { Ports, Runner } from "@maket/runner";
 import { createRunner } from "@maket/runner";
 import { dashboard } from "@maket/views";
@@ -352,7 +352,25 @@ test("a request can have a source document, which is read and numbered", async (
   await s.runner.idle();
   assert.deepEqual(s.runner.snapshot().source, { name: "my-requirements.md", text: source.text, entries: [{ number: 1, text: "add", under: ["Tool"] }, { number: 2, text: "list", under: ["Tool"] }] });
   const view = ConversationViewSchema.parse(JSON.parse((await call(s.port, "/api/conversation", { headers: bearer })).text));
-  assert.deepEqual(view.entries[0]?.notes, ["With the source document my-requirements.md, which has 2 entries."]);
+  assert.deepEqual(view.entries[0]?.notes.map((line) => line.map((piece) => piece.text).join("")), ["With the source document my-requirements.md, which has 2 entries."]);
+});
+
+test("the coverage of a source document has an address, which gives 404 for a request without one", async () => {
+  const coverage: Covered[] = [{ entry: 1, status: "included", where: ["notes.add/3"] }, { entry: 2, status: "later", why: "Not now." }];
+  const s = await start((m) => ({ harness: { ...m.ports.harness, shape: { ...m.ports.harness.shape, run: (r) => ({ async *[Symbol.asyncIterator](): AsyncIterator<SessionEvent> {
+    yield { kind: "started", session: r.id };
+    yield { kind: "ended", outcome: "finished", result: { ...shaped, coverage } };
+  } }) } } }));
+  const get = () => call(s.port, "/api/coverage", { headers: bearer });
+  const none = await get();
+  assert.deepEqual([none.status, none.text], [404, "The last request has no source document.\n"]);
+  assert.equal((await post(s.port, "/api/requests", { text: "Save notes", source: { name: "a.md", text: "- add\n- share\n" } })).status, 200);
+  await s.runner.idle();
+  const view = CoverageViewSchema.parse(JSON.parse((await get()).text));
+  assert.deepEqual([view.title, view.rows.map((r) => [r.number, r.status])], ["a.md", [[1, "Planned"], [2, "Later"]]]);
+  assert.equal(view.folder, `maket/sources/${s.runner.snapshot().change!.id}`);
+  assert.deepEqual((await dashboardOf(s)).decision?.approval?.coverage?.later.map((r) => r.why), ["Not now."]);
+  assert.equal((await post(s.port, "/api/coverage", {})).status, 405);
 });
 
 test("the conversation has an address, which gives 404 before the first request", async () => {

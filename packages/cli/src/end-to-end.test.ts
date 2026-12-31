@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { ConversationViewSchema, DashboardSchema, EventSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
+import { ConversationViewSchema, CoverageViewSchema, DashboardSchema, EventSchema, HealthSchema, PageViewSchema, TraceLineSchema } from "@maket/contracts";
 import type { Dashboard, Effect, Event, Task } from "@maket/contracts";
 import type { FakeStep } from "@maket/harness-fake";
 import { notesFiles } from "../../description/src/fixture.ts";
@@ -162,6 +162,29 @@ test('the answer "In a file" gives a second proposal, and notes that survive a r
   assert.equal(await useNotes(repo, file), "1 Water the plants\n2 Call Ana\n");
   assert.equal(await withService(repo, file, (notes) => notes("list")), "1 Water the plants\n2 Call Ana\n");
   assert.equal(git(repo, "status", "--porcelain"), "");
+});
+
+test("each entry of the source document is in the coverage list, from the proposal to the complete request", async () => {
+  const { repo, home } = emptyProject();
+  const engine = await started(repo, home);
+  assert.equal((await maket(home, "request", repo, "--source", join(EXAMPLE, "requirements.md"))).code, 0);
+  const statuses = async () => CoverageViewSchema.parse(await api(engine)("GET", "/api/coverage")).rows.map((r) => r.status);
+  const LEFT_OUT = ["Later", "Later", "Dropped", "Not a requirement"];
+
+  const first = (await proposal(engine, 1)).decision!;
+  const { coverage: groups } = first.approval!;
+  assert.deepEqual([groups!.included.length, groups!.later.map((r) => r.number)], [6, [7, 8]]);
+  assert.deepEqual(await statuses(), ["Planned", "Planned", "Planned", "Planned", "Planned", "Rule", ...LEFT_OUT]);
+
+  // With the other answer, entry 7 is in the proposal too.
+  await api(engine)("POST", "/api/decisions", { request: first.request, proposal: 1, answers: { storage: "In a file" }, verdict: null, text: null });
+  const second = await proposal(engine, 2);
+  assert.deepEqual(second.decision!.approval!.coverage!.included.at(-1)?.where, [{ title: "List all notes, behaviour 3", to: "#/feature/notes.list" }]);
+  await api(engine)("POST", "/api/decisions", { request: first.request, proposal: 2, answers: {}, verdict: "approved", text: null });
+  const end = await until(() => dashboardOf(engine), hasEnded, "the end of the run");
+  assert.ok(isComplete(end), end.request?.now);
+  assert.deepEqual(await statuses(), ["Complete", "Complete", "Complete", "Complete", "Complete", "Rule", "Complete", ...LEFT_OUT.slice(1)]);
+  assert.match(git(repo, "show", `main:maket/sources/${first.request}/coverage.md`), /\| 7 \| Notes are still there after a restart of the service\. \| In the description \| \[List all notes\]/);
 });
 
 test("the notice of the reader is in proposal 2, and the request is still completed", async () => {
@@ -474,9 +497,14 @@ test("the terminal shows the same waits, cost and times as the Build Dashboard",
   // The texts of the Build Dashboard, as a browser gets them.
   const response = await fetch(`${engine.url}/words.js`, { headers: { authorization: `Bearer ${engine.token}` } });
   assert.equal(response.status, 200);
-  const browser = await import(`data:text/javascript,${encodeURIComponent(await response.text())}`) as Pick<typeof terminal, "costText" | "timeText" | "waitText" | "signInText" | "DECISIONS" | "ASKED">;
+  const browser = await import(`data:text/javascript,${encodeURIComponent(await response.text())}`) as Pick<typeof terminal, "costText" | "timeText" | "waitText" | "signInText" | "DECISIONS" | "ASKED" | "coverageText">;
   assert.equal(browser.DECISIONS, terminal.DECISIONS);
   assert.deepEqual(browser.ASKED, terminal.ASKED);
+  for (const [included, later] of [[6, 4], [1, 1], [2, 0]] as const) {
+    const row = { number: 1, text: "", under: [], status: "Later" as const, where: [], why: "" };
+    const groups = { included: Array(included).fill(row), later: Array(later).fill(row), dropped: [], notRequired: [] };
+    assert.deepEqual(browser.coverageText(groups), terminal.coverageText(groups));
+  }
 
   for (const limitUsd of [null, 20]) for (const isPlan of [true, false]) {
     assert.equal(browser.costText({ usd: 3.2, limitUsd, isPlan }), terminal.costText({ usd: 3.2, limitUsd, isPlan }));

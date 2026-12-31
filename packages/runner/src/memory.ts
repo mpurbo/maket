@@ -36,6 +36,8 @@ export type Memory = {
   /** What the store holds. */
   log: Event[];
   main: Files;
+  /** What was committed below maket/sources. */
+  sources: Files;
   /** What was called, in order, for example "mergeTask cli-notes". */
   calls: string[];
   requests: SessionRequest[];
@@ -101,6 +103,7 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
   const m: Memory = {
     repo: folder("repo"), changeDir: folder("change"), log, calls, requests, resumed, continued, notifications,
     get main() { return state.main; },
+    sources: {},
     ports: {
       harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness },
       store: { append: async (events) => void log.push(...events), read: async () => [...log] },
@@ -119,8 +122,9 @@ export const memory = (o: { answer?: Answer; main?: Files; log?: Event[]; ports?
       workspace: {
         description: async (from) => state[from],
         openChange: async (change) => called(`openChange ${change}`, undefined),
-        commitDescription: async (files) => {
+        commitDescription: async (files, _message, sources = {}) => {
           state.change = files;
+          Object.assign(m.sources, sources);
           return called("commitDescription", "commit-0");
         },
         prepareTask: async (id) => called(`prepareTask ${id}`, { dir: folder("tasks", id) }),

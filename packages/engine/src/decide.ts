@@ -48,8 +48,9 @@ const askedBefore = (s: State): string[] => s.questions.filter((q) => q.state ==
 /** What the reader did not understand in the proposal that is rewritten. Each attempt of the rewrite must know it. */
 const unclearOf = (s: State): string[] => (hasProposal(s) ? s.proposal!.unclear.map((u) => `${u.page}: ${u.text}`) : []);
 
-const shape = (attempt: number, problems: string[]): Step => (s) =>
-  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...s.decisions.flatMap(notesOf), ...askedBefore(s), ...unclearOf(s), ...problems] });
+/** The agent begins again without the work of the attempts before, so it gets the reasons of all of them. */
+const shape = (attempt: number): Step => (s) =>
+  ask({ id: `shape:${s.round}:${attempt}`, kind: "run-session", role: "shape", task: null, attempt, notes: [...s.decisions.flatMap(notesOf), ...askedBefore(s), ...unclearOf(s), ...s.failures] });
 
 const STOPPED: Record<Stopped["step"], string> = {
   proposal: "the agent could not write a valid proposal",
@@ -81,7 +82,7 @@ const present: Step = (s) => {
 
 /** A rewrite that fails does not stop the request, because the proposal before it was valid. */
 const shapeAgain = (failed: number, problems: string[]): Step => (s) => {
-  if (failed < MAX_ATTEMPTS) return shape(failed + 1, problems)(s);
+  if (failed < MAX_ATTEMPTS) return shape(failed + 1)(s);
   return hasProposal(s) ? present(s) : stop("proposal", problems);
 };
 
@@ -91,7 +92,7 @@ const proposalChecked = (f: Extract<Fact, { kind: "proposal-checked" }>, attempt
 
 /** What is unclear is rewritten once. A reader that failed found nothing unclear. */
 const readingEnded = (attempt: number): Step => (s) =>
-  (s.proposal !== null && s.proposal.unclear.length > 0 && !s.proposal.isRewrite && attempt < MAX_ATTEMPTS ? shape(attempt + 1, []) : present)(s);
+  (s.proposal !== null && s.proposal.unclear.length > 0 && !s.proposal.isRewrite && attempt < MAX_ATTEMPTS ? shape(attempt + 1) : present)(s);
 
 /** Lets an agent answer a question of the owner. The proposal stays as it is, and still waits. */
 const answer = (question: number, attempt: number): Step => (s) =>
@@ -99,11 +100,11 @@ const answer = (question: number, attempt: number): Step => (s) =>
 
 // Planning
 
-const plan = (attempt: number, notes: string[]): Decided =>
-  ask({ id: `plan:${attempt}`, kind: "run-session", role: "plan", task: null, attempt, notes });
+const plan = (attempt: number): Step => (s) =>
+  ask({ id: `plan:${attempt}`, kind: "run-session", role: "plan", task: null, attempt, notes: s.failures });
 
-const planAgain = (failed: number, problems: string[]): Decided =>
-  failed >= MAX_ATTEMPTS ? stop("plan", problems) : plan(failed + 1, problems);
+const planAgain = (failed: number, problems: string[]): Step => (s) =>
+  (failed >= MAX_ATTEMPTS ? stop("plan", problems) : plan(failed + 1)(s));
 
 // Building
 
@@ -238,7 +239,7 @@ const copyText = (copy: Extract<Fact, { kind: "change-closed" }>["copy"]): strin
 
 const onCommand = (c: Command): Step => (s) => {
   if (s.latest.refused !== null) return emit({ kind: "command-refused", reason: s.latest.refused });
-  if (c.kind === "change-requested") return inOrder(() => phase("shaping"), shape(1, []))(s);
+  if (c.kind === "change-requested") return inOrder(() => phase("shaping"), shape(1))(s);
   // The held sessions start after every event that opens the way for them.
   if (c.kind === "limit-set") return nothing;
   if (c.kind === "question-asked") return answer(s.questions.at(-1)!.number, 1)(s);
@@ -254,7 +255,7 @@ const onCommand = (c: Command): Step => (s) => {
   // The proposal was written for the recommended answers.
   return decision.verdict !== "changes-requested" && decision.answers.every((a) => a.isRecommended)
     ? accept(s)
-    : inOrder(() => phase("shaping"), shape(1, []))(s);
+    : inOrder(() => phase("shaping"), shape(1))(s);
 };
 
 const sessionInterrupted = (f: Extract<Fact, { kind: "session-ended" }>, session: Session, task: TaskState | null): Step => (s) => {
@@ -291,7 +292,7 @@ const sessionEnded = (f: Fact, session: Session, task: TaskState | null): Step =
       const r = resultOf(f, session, PlanResultSchema);
       return r.ok
         ? ask({ id: `check-plan:${session.attempt}`, kind: "check-plan", result: r.value })
-        : planAgain(session.attempt, r.problems.map(say));
+        : planAgain(session.attempt, r.problems.map(say))(s);
     }
     case "build": {
       if (task === null) return nothing;
@@ -325,7 +326,7 @@ const effectFailed = (f: Extract<Fact, { kind: "effect-failed" }>, effect: Effec
     case "run-session": return sessionEnded(f, effect, task)(s);
     case "check-proposal": return shapeAgain(attemptIn(effect.id), notes)(s);
     case "commit-proposal": return attemptIn(effect.id) >= MAX_ATTEMPTS ? stop("description", notes) : commit(attemptIn(effect.id) + 1)(s);
-    case "check-plan": return planAgain(attemptIn(effect.id), notes);
+    case "check-plan": return planAgain(attemptIn(effect.id), notes)(s);
     case "prepare-task":
     case "verify-task":
     case "merge-task": return task === null ? nothing : attemptFailed(task, notes);
@@ -346,10 +347,10 @@ const onFact = (f: Fact): Step => (s) => {
     case "harness-ready": return nothing;
     case "effect-failed": return effectFailed(f, effect, task)(s);
     case "proposal-checked": return proposalChecked(f, attemptIn(effect.id))(s);
-    case "proposal-committed": return f.behaviours.length === 0 ? close(s) : both(phase("planning"), plan(1, []));
+    case "proposal-committed": return f.behaviours.length === 0 ? close(s) : inOrder(() => phase("planning"), plan(1))(s);
     case "plan-checked":
       return f.problems.length > 0
-        ? planAgain(attemptIn(effect.id), f.problems.map(say))
+        ? planAgain(attemptIn(effect.id), f.problems.map(say))(s)
         : both(emit({ kind: "tasks-accepted", tasks: f.tasks }), phase("building"));
     case "task-prepared":
       return task === null ? nothing : both(taskTo(task, "building"), ask({

@@ -24,7 +24,25 @@
         }
       ],
       "items": [],
-      "notes": [],
+      "notes": [
+        [
+          {
+            "text": "With the source document ",
+            "look": "plain",
+            "to": null
+          },
+          {
+            "text": "requirements.md",
+            "look": "plain",
+            "to": "#/coverage"
+          },
+          {
+            "text": ", which has 10 entries.",
+            "look": "plain",
+            "to": null
+          }
+        ]
+      ],
       "more": {
         "label": "Show the full request",
         "text": "Save short notes from the terminal and list them later.\n\n- `notes add <text>` saves a note and prints its id.\n- `notes list` prints all notes, oldest first, one note per line.\n- A note without text is refused.\n\nA small service keeps the notes. The command line tool talks to it over HTTP, and never reads its data in another way.\n"
@@ -40,6 +58,7 @@
         "3 new features: Notes, Add a note, List all notes",
         "1 new contract: Notes API",
         "2 new parts: Command line tool, Notes service",
+        "Your source document: 6 entries in the proposal, 2 later, 1 dropped, 1 not a requirement",
         "The agent asks: Where should notes be stored?"
       ],
       "notes": [],
@@ -93,7 +112,13 @@
       ],
       "items": [],
       "notes": [
-        "Proposal 1 stayed the same."
+        [
+          {
+            "text": "Proposal 1 stayed the same.",
+            "look": "plain",
+            "to": null
+          }
+        ]
       ],
       "more": null
     },

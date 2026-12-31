@@ -1,4 +1,4 @@
-import type { Description, Files, ShapeResult, StandIn, Task } from "@maket/contracts";
+import type { Covered, Description, Files, ShapeResult, Source, SourceEntry, StandIn, Task } from "@maket/contracts";
 import { rulesFor } from "@maket/description";
 import { buildContext, MAX_STEPS } from "@maket/planning";
 import { pagesSection } from "./templates.ts";
@@ -18,22 +18,50 @@ export const pageSection = ({ path, text }: ShapeResult["files"][number]): strin
 export const descriptionSection = (files: Files, none: string): string =>
   `## The description now\n\n${Object.keys(files).length === 0 ? none : Object.entries(files).map(page).join("\n\n")}`;
 
+const underOf = ({ under }: SourceEntry): string => under.map((heading) => `“${heading}”`).join(", ");
+
+/** The entries of a source document with their numbers, below the headings where they stand. An entry has no line breaks. */
+export const entriesOf = ({ entries }: Source): string => entries.map((e, i) => {
+  const [under, before] = [underOf(e), i === 0 ? "" : underOf(entries[i - 1]!)];
+  const heading = under === before ? "" : under === "" ? "\nUnder no heading:\n\n" : `\nUnder ${under}:\n\n`;
+  return `${heading}${e.number}. ${e.text}`;
+}).join("\n").trim();
+
+/** What a proposal does with each entry, one line for each. */
+export const coverageOf = (coverage: Covered[]): string => list(coverage.map((c) => `${c.entry}, ${c.status}: ${c.status === "included" ? (c.where ?? []).join(", ") : c.why ?? ""}`));
+
+// The text comes from the experiment in docs/experiments/guide.md.
+const sourceSection = (source: Source | null): string => (source === null ? "" : `## The source document ${source.name}
+
+The request has a source document. Each entry below has a number. In \`coverage\`, list every number exactly once.
+
+- \`included\`: the proposal does what the entry asks. Name the behaviours or rules under \`where\`, such as "notes.add/3" or "system.md#no-direct-access".
+- \`later\`: it is a requirement, but not part of this proposal.
+- \`dropped\`: it is a requirement that nobody should build, for example because another entry replaces it.
+- \`not-a-requirement\`: it only explains or describes.
+
+The last three need a reason in one sentence under \`why\`, written for the person who wrote the document. When you are not sure whether an entry is a requirement, it is one.
+
+${entriesOf(source)}`);
+
 /** The pages of a proposal that is not part of the description, and its questions with the ids that the agent must use again. */
 const latestSection = (p: ShapeResult | null): string => (p === null ? "" : [
   "## The latest proposal",
   ...p.files.map(pageSection),
   ...(p.questions.length === 0 ? [] : [`### Questions of the latest proposal\n\n${list(p.questions.map((q) => `[${q.id}] ${q.text} Choices: ${q.options.join(", ")}`))}\n\nA question that is asked again keeps its id.`]),
+  ...(p.coverage === undefined ? [] : [`### Coverage of the latest proposal\n\n${coverageOf(p.coverage)}`]),
 ].join("\n\n"));
 
-export const shapePrompt = (i: { request: string; files: Files; notes: string[]; latest: ShapeResult | null }): string => paragraphs(
+export const shapePrompt = (i: { request: string; files: Files; notes: string[]; latest: ShapeResult | null; source: Source | null }): string => paragraphs(
   "Change the description of this system so that it covers the request below. The description says what the system is and does. You write no code.",
   `## Request\n\n${i.request}`,
+  sourceSection(i.source),
   notesSection("Answers of the owner, what was not clear, and problems of the last attempt", i.notes, "When another agent could not answer or understand something, make that page clear, and keep the rest of the latest proposal. Requested changes add to the request. They replace a part of it only when their text says so."),
   descriptionSection(i.files, "There is no description yet. Write all pages."),
   latestSection(i.latest),
   `## What to return
 
-- In \`files\`, only the pages that are new or changed, each with its complete text. The path starts below maket/description. An empty text removes the page.
+- In \`files\`, only the pages that are new or changed, each with its complete text. Each path is relative to maket/description, such as \`system.md\` or \`features/notes/add.md\`. An empty text removes the page.
 - In \`questions\`, only choices that are costly to undo and that the owner has not answered yet. Each has at least two options, and the recommendation is one of them.
 - Each option of a question has an effect in \`effects\`, in the same order: one sentence that says what the person gets or loses.
 - Write the proposal for the answers of the owner. Where a question is open, write it for the answer that you recommend. A later answer replaces an earlier one.

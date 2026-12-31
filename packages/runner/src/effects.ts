@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemsBeforeRun, riskAreas } from "@maket/attention";
-import { compareWithCode, pageChanges, parseDescription, structuralChanges } from "@maket/description";
+import { checkCoverage, compareWithCode, coverageText, pageChanges, parseDescription, structuralChanges } from "@maket/description";
 import type { BuildResult, Cause, Checks, Computer, Description, Effect, EndToEnd, Fact, Harness, NewPackage, Notifier, PartPage, Problem, Progress, Readiness, ReadResult, Role, Scanner, SessionRequest, StandIn, Store, Task, Wait, Workspace } from "@maket/contracts";
 import { questionOf, snapshot } from "@maket/engine";
 import type { State } from "@maket/engine";
@@ -130,15 +130,15 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   const { workspace } = s.ports;
   const { notes } = e;
   if (e.role === "shape") {
-    const prompt = shapePrompt({ request: s.state().change?.text ?? "", files: await workspace.description("main"), notes, latest: s.state().proposal?.result ?? null });
+    const prompt = shapePrompt({ request: s.state().change?.text ?? "", files: await workspace.description("main"), notes, latest: s.state().proposal?.result ?? null, source: s.state().source });
     return { cwd: s.isOpen() ? await workspace.changeDir() : s.repo, prompt };
   }
   if (e.role === "answer") {
-    const { change, proposal, questions } = s.state();
+    const { change, source, proposal, questions } = s.state();
     const question = questionOf(s.state(), e);
     if (change === null || proposal === null || question === null) throw new Error("The proposal of this question does not wait any more.");
     const files = await workspace.description("main");
-    return { cwd: s.repo, prompt: answerPrompt({ request: change.text, files, proposal: proposal.result, earlier: questions.filter((q) => q.state === "answered"), question: question.text }) };
+    return { cwd: s.repo, prompt: answerPrompt({ request: change.text, source, files, proposal: proposal.result, earlier: questions.filter((q) => q.state === "answered"), question: question.text }) };
   }
   if (e.role === "read") return { cwd: s.repo, prompt: readPrompt(await pagesToRead(s)) };
   const description = await descriptionOfChange(s);
@@ -197,11 +197,17 @@ const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
 // Shaping and planning
 
 const proposalChecked = async (s: Shell, e: EffectOf<"check-proposal">): Promise<Fact> => {
-  const checked = checkProposal(await s.ports.workspace.description("main"), e.result);
-  if (!checked.ok) return { effect: e.id, kind: "proposal-checked", problems: checked.problems, changes: [], items: [] };
+  const files = await s.ports.workspace.description("main");
+  const { source, decisions } = s.state();
+  const checked = checkProposal(files, e.result);
+  // Pages with problems can often be read, and then the agent learns everything at once.
+  const read = parseDescription(withProposal(files, e.result));
+  const problems = [...(checked.ok ? [] : checked.problems), ...(source === null || !read.ok ? [] : checkCoverage(source, e.result.coverage, read.value))];
+  if (!checked.ok || problems.length > 0) return { effect: e.id, kind: "proposal-checked", problems, changes: [], items: [] };
   const main = await descriptionOfMain(s);
   const changes = structuralChanges(main, checked.value);
-  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes, s.state().decisions), pages: pageChanges(main, checked.value) };
+  const inSource = source === null ? null : { included: (e.result.coverage ?? []).filter((c) => c.status === "included").length, all: source.entries.length };
+  return { effect: e.id, kind: "proposal-checked", problems: [], changes, items: itemsBeforeRun(e.result.questions, changes, decisions, inSource), pages: pageChanges(main, checked.value) };
 };
 
 const commitProposal = async (s: Shell, e: EffectOf<"commit-proposal">): Promise<Fact> => {
@@ -212,7 +218,11 @@ const commitProposal = async (s: Shell, e: EffectOf<"commit-proposal">): Promise
   await workspace.openChange(change.id);
   await ignoreBuildFolder(await workspace.changeDir());
   const { source } = s.state();
-  const sources = source === null ? {} : { [`${change.id}/${source.name}`]: source.text };
+  const parsed = parseDescription(files);
+  if (!parsed.ok) throw new Error(`The proposal can't be read.\n${describe(parsed.problems)}`);
+  const sources = source === null ? {} : {
+    [`${change.id}/${source.name}`]: source.text, [`${change.id}/coverage.md`]: coverageText(source, e.result.coverage ?? [], parsed.value),
+  };
   const commit = await workspace.commitDescription(files, `Describe: ${firstLine(change.text)}`, sources);
   return { effect: e.id, kind: "proposal-committed", commit, behaviours: newBehaviours(await descriptionOfMain(s), await descriptionOfChange(s)) };
 };
