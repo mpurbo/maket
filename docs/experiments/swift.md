@@ -1,0 +1,73 @@
+# Can an agent run Swift tests and tests in the iOS simulator?
+
+- **Version:** Claude Code 2.1.358, Swift 6.4.4, Xcode 27.3, a simulator with iOS 27.3, on macOS
+- **Date:** 2027-01-01
+- **Model:** `haiku`, because only the sandbox is tested and not the agent
+- **Used:** 0.04 dollars of estimated cost, from 15 starts
+- **Repeat it:** `node adapters/harness-claude-code/experiments/swift.ts <case>`. It starts the real program and costs money. It makes a simulator device with the name `maket-experiment`
+
+**Answer so far:** not with the sandbox as Maket sets it today. `swift test` can run inside the sandbox when it may write to one more folder. Tests in the simulator can't, because they need a pseudo terminal, and the documentation of Claude Code has no setting for it. They work when only `xcodebuild` runs outside the sandbox.
+
+**Not finished:** the proposed setting was not repeated, and two tests at the same time on one device were not tried.
+
+## The project
+
+A Swift package with the modules `Store` and `Greeting` and two tests. One of them uses UIKit in the simulator. Each case began with nothing built and the device turned off. The agent was allowed to run only the commands of its case, also without the sandbox.
+
+## Without an agent, as Maket starts tests
+
+| Command | First time | Again |
+|---|---|---|
+| `swift test --xunit-output r.xml` | 16 seconds | |
+| `xcodebuild test` in the simulator | 29 seconds | 13 seconds |
+
+The limit for one command is 10 minutes, so there is enough time. A real app needs longer than this small package.
+
+- The scheme has the name of the package, `Notes`, and not `Notes-Package`. `xcodebuild -list` shows it.
+- The simulator is turned off again after the tests, when `xcodebuild` started it.
+- `xcrun xcresulttool get test-results tests --path <folder>` gives each test with `name`, `nodeType` and `result`. The name contains the id, such as `[notes.greet/1] greets with the name`.
+
+## With an agent
+
+| Case | What is added to the sandbox of today | `swift test` | Simulator |
+|---|---|---|---|
+| `now` | Nothing | Fails | Fails, no connection to the simulator |
+| `lookup` | `allowMachLookup` for `com.apple.CoreSimulator.*`, and the folders of Xcode and Swift in the home folder | Fails | Connects, then fails for `Package.swift` |
+| `lookup-all` | The same with `*` | Fails | The same |
+| `saving` | `TemporaryItems` in the temporary folder of the account | Works with `--build-system native`, 5 seconds | Fails, no connection |
+| `all-temporary` | The whole temporary folder and the cache folder of the account, and the lookup | Works, 7 seconds | Builds and starts. The socket of the test runner is refused |
+| `socket` | The same, and the socket with `*` in its path | Works | The same. `*` does not work in the path of a socket |
+| `socket-folder` | The same, and all sockets in `/private/var/tmp` | Works | The socket works. **The pseudo terminal is refused** |
+| `excluded` | `xcodebuild *` and `xcrun simctl *` run outside | Fails, as in `now` | **Works, 26 seconds** |
+| `off` | No sandbox | Works, 6 seconds | Works, 18 seconds |
+
+**Why each part failed:**
+
+- **A sandbox inside a sandbox.** Swift and Xcode start a sandbox of their own for `Package.swift`, and macOS refuses that. `swift test` needs `--disable-sandbox`. `xcodebuild` needs `-IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1`, but only when it runs inside the sandbox.
+- **Saving a file.** The libraries of Apple write a file to `TemporaryItems` first, and then move it to its place. This folder is in the temporary folder of the account (`getconf DARWIN_USER_TEMP_DIR`). `TMPDIR` does not change it. So Swift can't even save in the folder of its own task.
+- **The new build system of Swift 6.4** also makes folders with names such as `swbuild.tmp.DFZkJb0y` there. The path `swbuild.tmp.*` was not enough.
+
+**What the documentation says about excluded commands:** a command with a redirection, a `cd`, a subshell or a variable as its name stays in the sandbox. So the agent must be told to write `xcodebuild` at the start, and without `> file`. Read, not tried.
+
+## Imports that are not declared
+
+`Greeting` imports `Store`, but `Package.swift` does not declare it.
+
+| How it is built | Result |
+|---|---|
+| `swift build`, nothing built before | Refused |
+| The same after `Store` was built | **Accepted, exit code 0** |
+| `--explicit-target-dependency-import-check error`, nothing built before | Refused. With `--build-system native`, the message names both modules |
+
+So the compiler is no reliable check, and Maket needs its own reader of imports.
+
+## Python
+
+Tried with Python 3.9.6, pytest 8.4.2 and import-linter 2.5.2.
+
+- A fixture in `conftest.py` puts the id into the name in the report: `[shop.prices/1] test_doubles`.
+- **One test file that can't be imported stops the whole run,** and the report holds only this file. With `--continue-on-collection-errors` the other tests run too, and the file counts as failed.
+
+## A home folder of its own, for the commands of a guide
+
+`HOME` was an empty folder. `swift test`, `python3 -m venv`, `pip install`, `pytest` and `npm install` work. They need to download their packages again. `xcodebuild` was not tried with it.
