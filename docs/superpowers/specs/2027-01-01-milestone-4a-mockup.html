@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock-ups for milestone 4a of Maket</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: #f7f6f2; --card: #ffffff; --sunk: #f1efe9; --ink: #1e293b; --quiet: #5b6676; --line: #d8d5cc; --edge: #7b8798;
+  --accent: #4338ca; --accent-ink: #ffffff; --accent-soft: #eef0ff;
+  --planned: #5b6676; --planned-bg: #ffffff; --planned-line: #a9b1bd;
+  --building: #92400e; --building-bg: #fef3c7; --building-line: #d97706;
+  --temporary: #6d28d9; --temporary-bg: #f3e8ff; --temporary-line: #7c3aed;
+  --complete: #065f46; --complete-bg: #d1fae5; --complete-line: #059669;
+  --new: #1d4ed8; --new-bg: #dbeafe; --new-line: #2563eb;
+  --bad: #b91c1c; --bad-bg: #fee2e2; --bad-line: #dc2626;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #14161b; --card: #1d2027; --sunk: #181a20; --ink: #e7e9ee; --quiet: #a2abb8; --line: #343843; --edge: #8a94a5;
+    --accent: #a5b4fc; --accent-ink: #14161b; --accent-soft: #262a45;
+    --planned: #a2abb8; --planned-bg: #1d2027; --planned-line: #596273;
+    --building: #fcd34d; --building-bg: #3a2c10; --building-line: #d97706;
+    --temporary: #d8b4fe; --temporary-bg: #2f2147; --temporary-line: #a78bfa;
+    --complete: #6ee7b7; --complete-bg: #10342a; --complete-line: #34d399;
+    --new: #93c5fd; --new-bg: #172b4d; --new-line: #60a5fa;
+    --bad: #fca5a5; --bad-bg: #3f1d1d; --bad-line: #f87171;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 1.75rem 1.25rem 5rem;
+  background: var(--ground);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+p, h1, h2, h3, h4, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+
+.product { color: var(--quiet); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
+h1 { font-size: 1.8rem; line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin: 2rem 0 .75rem; font-size: 1.15rem; overflow-wrap: anywhere; }
+h2 .count { color: var(--quiet); font-weight: 400; }
+h4 { margin: 0 0 .15rem; color: var(--quiet); font-size: .82rem; font-weight: 600; }
+.purpose { color: var(--quiet); white-space: pre-wrap; }
+.simulated { margin-top: .5rem; color: var(--quiet); font-size: .88rem; }
+.quiet { color: var(--quiet); }
+.words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sub { margin: -.5rem 0 .75rem; color: var(--quiet); }
+.notice { margin-bottom: .9rem; padding: .7rem 1rem; border-left: 4px solid var(--accent); border-radius: .2rem; background: var(--accent-soft); overflow-wrap: anywhere; }
+.problem { margin-top: .9rem; padding: .7rem 1rem; border-left: 4px solid var(--bad-line); border-radius: .2rem; background: var(--bad-bg); color: var(--bad); white-space: pre-wrap; }
+header .notice { margin: .9rem 0 0; }
+.wait { margin: .5rem 0 .7rem; }
+#changes-note { margin: 0 0 .5rem; }
+footer { margin-top: 3rem; }
+footer .quiet { margin: .5rem 0 0; font-size: .875rem; }
+
+.card { padding: 1rem 1.15rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); }
+.card + .card { margin-top: .9rem; }
+.kind { color: var(--quiet); font-size: .82rem; font-weight: 600; }
+
+details { margin-top: .3rem; }
+summary { width: fit-content; color: var(--accent); font-size: .9rem; cursor: pointer; }
+pre { margin: .5rem 0 0; padding: .75rem; border-radius: .35rem; background: var(--sunk); font: .88rem/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.output { font: .8rem/1.5 ui-monospace, Menlo, monospace; }
+
+/* Request */
+#request, #problems { margin-top: 1.25rem; }
+#problems h2 { margin: 0; }
+#request h2 { margin: .1rem 0 0; }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); margin: 1.1rem 0 .9rem; }
+.steps li { position: relative; padding-top: 1.55rem; color: var(--quiet); font-size: .9rem; text-align: center; }
+.steps li::before { content: ""; position: absolute; top: .15rem; left: calc(50% - .5rem); z-index: 1; width: 1rem; height: 1rem; border: 2px solid var(--planned-line); border-radius: 50%; background: var(--card); }
+.steps li + li::after { content: ""; position: absolute; top: calc(.65rem - 1px); left: calc(-50% + .5rem); width: calc(100% - 1rem); height: 2px; background: var(--line); }
+.steps li.past { color: var(--ink); }
+.steps li.past::before { border-color: var(--complete-line); background: var(--complete-line); }
+.steps li.past + li::after { background: var(--complete-line); }
+.steps li.now { color: var(--ink); font-weight: 650; }
+.steps li.now::before { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.steps li.now.you::before { border-color: var(--building-line); background: var(--building-line); box-shadow: 0 0 0 4px var(--building-bg); }
+.steps li.stopped { color: var(--bad); font-weight: 650; }
+.steps li.stopped::before { border-color: var(--bad-line); background: var(--bad-line); }
+.steps li.left-out::before { border-style: dashed; }
+.steps .small { display: block; font-size: .78rem; font-weight: 400; }
+.moment { margin: .2rem 0 .8rem; padding: .7rem 1rem; border-left: 4px solid var(--accent); border-radius: .2rem; background: var(--accent-soft); }
+.moment.you { border-color: var(--building-line); background: var(--building-bg); }
+.moment.bad { border-color: var(--bad-line); background: var(--bad-bg); }
+.moment.good { border-color: var(--complete-line); background: var(--complete-bg); }
+.now-line { font-weight: 600; }
+.moment .now-line { font-size: 1.08rem; }
+.now-more { color: var(--quiet); overflow-wrap: anywhere; }
+.bar { height: .45rem; margin: .6rem 0 .3rem; border-radius: 1rem; background: var(--sunk); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--complete-line); transition: width .4s; }
+.tasks { margin: .2rem 0; }
+.sent { margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.sent ul + ul { margin-top: .4rem; }
+.sent li { display: flex; flex-wrap: wrap; gap: 0 .5rem; }
+
+/* Decisions */
+.question h3, .approval h3 { margin: .1rem 0 .6rem; font-size: 1.1rem; }
+.question h3 + p { margin: -.4rem 0 .6rem; }
+.option { display: grid; grid-template-columns: auto 1fr; gap: 0 .65rem; align-items: start; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .4rem; cursor: pointer; }
+.option + .option { margin-top: .45rem; }
+.option:hover { border-color: var(--accent); }
+.option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.option input { width: 1.05rem; height: 1.05rem; margin: .25rem 0 0; accent-color: var(--accent); }
+.option .name { font-weight: 600; }
+.option .effect { grid-column: 2; color: var(--quiet); }
+.tag { margin-left: .4rem; padding: .05rem .45rem; border-radius: 1rem; background: var(--sunk); color: var(--quiet); font-size: .78rem; font-weight: 600; }
+.approval { border-width: 2px; border-color: var(--new-line); }
+.approval .counts { margin: -.4rem 0 .5rem; color: var(--quiet); }
+.more { margin-top: .9rem; }
+.act { margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .75rem 1.5rem; }
+.choice p, .act > p { margin-top: .4rem; color: var(--quiet); font-size: .92rem; }
+.button { min-width: 9.5rem; padding: .55rem 1.1rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.button:hover { border-color: var(--accent); }
+.button:focus-visible, .part:focus-visible, summary:focus-visible, textarea:focus-visible, input:focus-visible, code:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.button.main { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.button:disabled { opacity: .45; cursor: default; }
+label.field { display: block; margin-bottom: .35rem; font-weight: 600; }
+input[type="number"] { width: 9rem; padding: .5rem .7rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; }
+textarea { width: 100%; min-height: 5.5rem; padding: .6rem .7rem; border: 1px solid var(--planned-line); border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .6rem; }
+.command { display: flex; gap: .6rem; align-items: center; margin-top: .5rem; }
+.command code { flex: 1; min-width: 0; padding: .5rem .7rem; border-radius: .35rem; background: var(--sunk); font: .84rem/1.4 ui-monospace, Menlo, monospace; overflow-x: auto; white-space: pre; }
+.command .button { min-width: 0; padding: .35rem .8rem; }
+
+/* Diagram */
+.scroll { margin: 0 -.5rem; padding: .25rem; overflow-x: auto; }
+.diagram { position: relative; margin: 0 auto; }
+.diagram svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.diagram g { transition: opacity .15s; }
+.diagram .line { fill: none; stroke: var(--edge); stroke-width: 1.75; }
+.diagram .head { fill: var(--edge); }
+.diagram .line.new { stroke: var(--new-line); }
+.diagram .head.new { fill: var(--new-line); }
+.diagram .line.removed { stroke: var(--bad-line); stroke-dasharray: 5 4; }
+.diagram .head.removed { fill: var(--bad-line); }
+.diagram .lit .line { stroke: var(--accent); stroke-width: 3; }
+.diagram .lit .head { fill: var(--accent); }
+.diagram .dim { opacity: .18; }
+
+.part { position: absolute; display: block; padding: 0; border: 1.5px solid var(--planned-line); border-radius: .5rem; background: var(--planned-bg); color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: opacity .15s; }
+.part:hover { box-shadow: 0 0 0 3px var(--accent-soft); }
+.part[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
+.part .top { display: block; height: 58px; padding: 9px 12px 0; }
+.part .title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part .top .title { font-size: .93rem; font-weight: 650; line-height: 1.3; }
+.part .status { display: block; overflow: hidden; font-size: .8rem; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.part .contract { display: flex; align-items: center; justify-content: space-between; gap: .4rem; height: 26px; padding: 0 12px; border-top: 1px solid var(--planned-line); background: var(--card); font-size: .82rem; }
+.part .contract em { flex: none; color: var(--new); font-size: .74rem; font-style: normal; font-weight: 650; }
+.part.external { border-style: dashed; background: transparent; }
+.part.planned .status { color: var(--planned); }
+.part.building { border-color: var(--building-line); background: var(--building-bg); }
+.part.building .status { color: var(--building); }
+.part.temporary { border-color: var(--temporary-line); background: var(--temporary-bg); }
+.part.temporary .status { color: var(--temporary); }
+.part.complete { border-color: var(--complete-line); background: var(--complete-bg); }
+.part.complete .status { color: var(--complete); }
+.part.no-record { border-style: dotted; background: var(--sunk); }
+.part.no-record .status { color: var(--planned); }
+.part.new { border-color: var(--new-line); background: var(--new-bg); }
+.part.new .status { color: var(--new); font-weight: 650; }
+.part.removed { border-color: var(--bad-line); background: var(--bad-bg); }
+.part.removed .status { color: var(--bad); font-weight: 650; }
+.part .contract.new { background: var(--new-bg); }
+.part .contract.removed { background: var(--bad-bg); }
+.part .contract.removed em { color: var(--bad); }
+
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; margin-top: .7rem; color: var(--quiet); font-size: .85rem; }
+.legend span { display: inline-flex; gap: .4rem; align-items: center; }
+.legend i { flex: none; width: .85rem; height: .85rem; border: 1.5px solid; border-radius: .2rem; }
+.legend .planned { border-color: var(--planned-line); background: var(--planned-bg); }
+.legend .building { border-color: var(--building-line); background: var(--building-bg); }
+.legend .temporary { border-color: var(--temporary-line); background: var(--temporary-bg); }
+.legend .complete { border-color: var(--complete-line); background: var(--complete-bg); }
+.legend .no-record { border-color: var(--planned-line); border-style: dotted; background: var(--sunk); }
+.legend .new { border-color: var(--new-line); background: var(--new-bg); }
+.legend .removed { border-color: var(--bad-line); background: var(--bad-bg); }
+
+.detail { margin-top: .8rem; padding: .8rem 1rem; border-radius: .4rem; background: var(--sunk); overflow-wrap: anywhere; }
+.detail h3 { font-size: 1rem; }
+.detail code.in, .detail .output { background: var(--card); }
+.detail .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem 2rem; margin-top: .6rem; }
+.detail .cols li { display: flex; justify-content: space-between; gap: 1rem; padding: .12rem 0; }
+.st { font-size: .9rem; font-weight: 600; white-space: nowrap; }
+.st.planned, .st.no-record { color: var(--planned); font-weight: 400; }
+.st.building { color: var(--building); }
+.st.temporary { color: var(--temporary); }
+.st.complete { color: var(--complete); }
+.st.new { color: var(--new); }
+.st.removed { color: var(--bad); }
+
+/* Failed tasks and temporary solutions */
+.failed { border-left: 4px solid var(--bad-line); }
+.temp { border-left: 4px solid var(--temporary-line); }
+.failed h3, .temp h3 { font-size: 1.02rem; }
+.after { margin-top: .75rem; }
+.temp dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin-top: .4rem; }
+.temp dt { color: var(--quiet); }
+
+/* Pages of the description */
+a { color: var(--accent); text-underline-offset: .15em; }
+a:focus-visible, .scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: .15rem; }
+[tabindex="-1"]:focus { outline: none; }
+code.in { padding: .05rem .3rem; border-radius: .25rem; background: var(--sunk); font: .88em ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .4rem; font-size: .95rem; }
+.back { display: inline-block; margin: .5rem 0 1rem; font-size: .95rem; }
+.titled { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: baseline; }
+.titled > * { min-width: 0; overflow-wrap: anywhere; }
+.chip { padding: .1rem .6rem; border: 1px solid var(--planned-line); border-radius: 1rem; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+.chip.building { border-color: var(--building-line); background: var(--building-bg); color: var(--building); }
+.chip.temporary { border-color: var(--temporary-line); background: var(--temporary-bg); color: var(--temporary); }
+.chip.complete { border-color: var(--complete-line); background: var(--complete-bg); color: var(--complete); }
+.chip.no-record { border-style: dotted; background: var(--sunk); }
+.reading { max-width: 46rem; margin-top: .35rem; overflow-wrap: anywhere; }
+.reading > * + * { margin-top: .6rem; }
+.reading h3 { margin-top: 1.2rem; font-size: 1.05rem; }
+.bullets { padding-left: 1.3rem; list-style: disc; }
+ol.bullets { list-style: decimal; }
+.scroll:has(> .grid) { margin-inline: 0; padding-inline: 1px; }
+.grid { border-collapse: collapse; font-size: .93rem; }
+/* A word in a table is not divided. A table that is too wide scrolls. */
+.grid th, .grid td { padding: .35rem .7rem; border: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+.explain { max-width: 56rem; margin-top: .5rem; color: var(--quiet); font-size: .92rem; }
+.source { margin-top: 2.5rem; color: var(--quiet); font-size: .875rem; }
+.to-page { margin-top: .6rem; }
+
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) 13rem 9.5rem; gap: .2rem 1.5rem; padding: .65rem 0; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows li:first-child { padding-top: 0; }
+.rows li:last-child { padding-bottom: 0; }
+.rows li > * { min-width: 0; overflow-wrap: anywhere; }
+.rows.wide li { grid-template-columns: minmax(0, 1fr) 19rem 17rem; }
+.rows.single li { grid-template-columns: minmax(0, 1fr); }
+.health { width: 100%; border-collapse: collapse; }
+.health th, .health td { padding: .6rem 1.5rem .6rem 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.health tr:first-child > * { border-top: 0; }
+.health th { width: 17rem; font-weight: 500; }
+.health .value { width: 11rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.old { display: block; color: var(--quiet); font-size: .92rem; }
+.mark { margin-right: .5rem; color: var(--new); font-size: .82rem; font-style: normal; font-weight: 650; }
+.mark.removed { color: var(--bad); }
+
+.exchange { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem 1.5rem; }
+.exchange.single { grid-template-columns: minmax(0, 1fr); }
+.exchange h3 { grid-column: 1 / -1; font-size: 1.02rem; }
+.exchange pre { margin: .2rem 0 0; }
+.scroll + .quiet { margin-top: .6rem; }
+.part.still { cursor: default; }
+.part.still:hover { box-shadow: none; }
+.part.module { display: grid; align-content: center; padding: 0 12px; text-decoration: none; }
+.part.module .title { font-size: .93rem; font-weight: 650; }
+
+/* Sequence: the text of each step stands beside its arrow, so it is never cut and never crosses a line */
+.sequence { --say: minmax(17rem, 27rem); display: grid; min-width: max-content; }
+.sequence .lane-heads { display: grid; align-items: end; padding-bottom: .5rem; }
+.sequence .lane-heads span { margin: 0 .25rem; padding: .3rem .2rem; border: 1.5px solid var(--planned-line); border-radius: .4rem; background: var(--planned-bg); font-size: .82rem; font-weight: 650; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.sequence .lane-heads span.outside { border-style: dashed; }
+.sequence .say { position: relative; display: grid; grid-template-columns: 1.9rem 1fr; gap: 0 .3rem; align-items: center; max-width: 27rem; padding: .5rem 1rem .5rem .6rem; border-top: 1px solid var(--line); }
+.sequence .say > * { min-width: 0; overflow-wrap: anywhere; }
+.sequence .say b { color: var(--quiet); font-weight: 600; text-align: right; padding-right: .5rem; }
+.sequence .lanes { position: relative; min-height: 2.6rem; border-top: 1px solid var(--line); }
+.sequence .life { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px dashed var(--planned-line); }
+.sequence .arrow { position: absolute; top: calc(50% - 1px); height: 2px; background: var(--edge); }
+.sequence .arrow::after { content: ""; position: absolute; top: -5px; border: 6px solid transparent; }
+.sequence .arrow.right::after { right: -1px; border-left: 10px solid var(--edge); border-right: 0; }
+.sequence .arrow.left::after { left: -1px; border-right: 10px solid var(--edge); border-left: 0; }
+.sequence .alone { position: absolute; top: calc(50% - 6px); width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--edge); }
+.sequence .new { background: var(--new-bg); }
+.sequence .new .arrow, .sequence .new .alone { background: var(--new-line); }
+.sequence .new .arrow.right::after { border-left-color: var(--new-line); }
+.sequence .new .arrow.left::after { border-right-color: var(--new-line); }
+.sequence .again { color: var(--building); }
+.sequence .again.say { padding-left: 2.8rem; display: block; }
+.sequence .loop { position: relative; border: 2px solid var(--building-line); border-left: 0; border-radius: 0 .5rem .5rem 0; }
+.sequence .loop::before { content: ""; position: absolute; left: -1px; top: -7px; border: 6px solid transparent; border-right: 10px solid var(--building-line); border-left: 0; }
+.legend .outside { border-style: dashed; border-color: var(--planned-line); }
+
+/* Flow */
+.flow { position: relative; }
+.flow svg { position: absolute; inset: 0; overflow: visible; }
+.flow .box { position: absolute; display: grid; align-content: center; padding: .2rem .8rem; border: 1.5px solid var(--planned-line); border-radius: .5rem; background: var(--planned-bg); font-size: .92rem; line-height: 1.35; overflow-wrap: anywhere; }
+.flow .box.asks { border-color: var(--accent); border-radius: 2rem; background: var(--accent-soft); text-align: center; }
+.flow .box.good { border-color: var(--complete-line); background: var(--complete-bg); font-weight: 600; text-align: center; }
+.flow .box.bad { border-color: var(--bad-line); background: var(--bad-bg); font-weight: 600; text-align: center; }
+.flow .box.new { border-color: var(--new-line); background: var(--new-bg); }
+.flow path.line { fill: none; stroke: var(--edge); stroke-width: 1.75; }
+.flow path.head { fill: var(--edge); }
+/* The layout keeps 34 to 18 pixels free for it. */
+.flow .label { position: absolute; width: 34px; height: 18px; background: var(--card); font-size: 13.5px; font-weight: 600; line-height: 18px; text-align: center; }
+
+/* A proposal that is not ready: its sections stand back, and the text that says so does not. A person who opens a part or a link sees them clearly. */
+.unfinished > :not(h2, .sub) { opacity: .5; filter: grayscale(1); transition: opacity .15s; }
+.unfinished > :is(:hover, :focus-within) { opacity: 1; filter: none; }
+
+/* What a proposal changes */
+.more { padding-top: .2rem; }
+.more > h3 { margin: 1.4rem 0 .5rem; font-size: 1.05rem; }
+.more > .scroll + .scroll { margin-top: .8rem; }
+.grid .mark { margin: 0; font-size: .9rem; }
+summary .mark { font-size: .9rem; }
+.page-change { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.page-change h4 { margin: 0; color: var(--ink); font-size: 1.05rem; }
+.page-change .notice, .more > .notice { margin: .7rem 0; }
+.label-line { margin: 1rem 0 .3rem; color: var(--quiet); font-size: .88rem; font-weight: 600; }
+.marked li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); padding: .5rem 0; overflow-wrap: anywhere; }
+.marked li + li { border-top: 1px solid var(--line); }
+.marked + .button { margin-top: .5rem; }
+.marked .mark { font-size: .9rem; line-height: 1.65; }
+
+@media (max-width: 48rem) {
+  /* The text of a step can be read without scrolling, and the arrows follow on the right. */
+  .sequence { --say: 17rem; }
+  .rows li, .rows.wide li, .exchange, .marked li { grid-template-columns: minmax(0, 1fr); }
+  .health tr, .health th, .health td { display: block; width: auto; }
+  .health tr { padding: .6rem 0; border-top: 1px solid var(--line); }
+  .health tr:first-child { padding-top: 0; border-top: 0; }
+  .health th, .health td { padding: 0; border-top: 0; }
+}
+
+@media (max-width: 40rem) {
+  .steps li { font-size: .74rem; }
+  .choices { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* ---- New in milestone 3b. The rest is the stylesheet of the Build Dashboard as it is today. ---- */
+.choices.three { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.request-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .7rem; font-size: .95rem; }
+
+/* Questions of the owner about a proposal, and the answers */
+.asked { margin-top: .6rem; }
+.asked li { padding: .8rem 0; }
+.asked li + li { border-top: 1px solid var(--line); }
+.asked .mine, .talk .mine { max-width: 46rem; padding: .6rem .9rem; border-radius: .4rem; background: var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.asked .answer { max-width: 46rem; margin-top: .6rem; padding-left: .9rem; border-left: 3px solid var(--line); }
+.asked .answer > p + p { margin-top: .4rem; }
+
+/* Conversation */
+.talk > li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .2rem 1.25rem; padding: 1rem 0; }
+.talk > li:first-child { padding-top: 0; }
+.talk > li:last-child { padding-bottom: 0; }
+.talk > li + li { border-top: 1px solid var(--line); }
+.talk .who { font-weight: 650; }
+.talk .who span { display: block; color: var(--quiet); font-size: .85rem; font-weight: 400; }
+.talk .what > * + * { margin-top: .4rem; }
+.talk .bullets { max-width: 46rem; }
+
+/* Coverage list */
+.cover { width: 100%; }
+.cover td:first-child, .cover th:first-child { width: 3rem; }
+.cover:not(.four) { table-layout: fixed; }
+.cover:not(.four) th:nth-child(2) { width: 42%; }
+.cover.four td:nth-child(3), .cover.four th:nth-child(3) { width: 10rem; }
+.group { margin: 1.1rem 0 .4rem; color: var(--ink); font-size: .95rem; }
+
+/* Guide */
+.problem + .quiet { margin-top: .9rem; }
+.guide-steps > li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 .6rem; padding: 1rem 0; }
+.guide-steps > li:first-child { padding-top: 0; }
+.guide-steps > li:last-child { padding-bottom: 0; }
+.guide-steps > li + li { border-top: 1px solid var(--line); }
+.guide-steps .n { color: var(--quiet); font-weight: 650; text-align: right; }
+.guide-steps .do { display: flex; flex-wrap: wrap; gap: .2rem 1rem; justify-content: space-between; }
+.guide-steps .do b { font-weight: 600; }
+.guide-steps .see { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0 .6rem; align-items: baseline; margin-top: .5rem; }
+.guide-steps .see pre { margin: 0; padding: .4rem .7rem; }
+.guide-steps .keeps { margin-top: .5rem; color: var(--quiet); }
+.st.person { color: var(--building); }
+
+/* What the agents do now */
+.live { margin-top: .6rem; }
+.live > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .1rem 1.5rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.live .doing { overflow-wrap: anywhere; }
+.live .when { display: block; color: var(--quiet); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.live .silent { color: var(--building); font-weight: 600; }
+.live details { grid-column: 1 / -1; }
+.live .past { margin-top: .4rem; padding: .6rem .8rem; border-radius: .35rem; background: var(--sunk); font-size: .9rem; }
+.live .past li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); overflow-wrap: anywhere; }
+.live .past li span { color: var(--quiet); font-variant-numeric: tabular-nums; }
+
+/* The answers "You didn't need to tell me" and "You should have told me" */
+.say-so { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; margin-top: .8rem; font-size: .9rem; }
+.text-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
+.text-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.own > li { display: grid; grid-template-columns: minmax(0, 1fr) 12.5rem; gap: .2rem 1.5rem; padding: .8rem 0; }
+.own > li:first-child { padding-top: 0; }
+.own > li:last-child { padding-bottom: 0; }
+.own > li + li { border-top: 1px solid var(--line); }
+.own .say-so { margin-top: 0; justify-content: end; align-self: start; text-align: right; }
+
+/* Mock-up controls, not part of the product */
+.strip { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: -1.75rem -1.25rem 1.75rem; padding: .7rem 1.25rem; border-bottom: 2px dashed var(--planned-line); background: var(--sunk); font-size: .88rem; }
+.strip div { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.strip a { padding: .2rem .65rem; border: 1px solid var(--planned-line); border-radius: 1rem; background: var(--card); color: var(--ink); text-decoration: none; }
+.strip a[aria-current] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.strip p { flex-basis: 100%; }
+
+@media (max-width: 48rem) {
+  .talk > li, .live > li, .own > li { grid-template-columns: minmax(0, 1fr); }
+  .own .say-so { justify-content: start; text-align: left; }
+  .guide-steps .see { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- New in milestone 4a ---- */
+.chip.bad { border-color: var(--bad-line); background: var(--bad-bg); color: var(--bad); }
+.since { border-left: 4px solid var(--new-line); }
+.own.one > li { grid-template-columns: minmax(0, 1fr); }
+.counted { margin: .2rem 0; }
+.filter .pill { padding: .25rem .75rem; border: 1px solid var(--planned-line); border-radius: 1rem; background: var(--card); color: var(--ink); font: inherit; font-size: .9rem; cursor: pointer; }
+.filter .pill[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.filter .pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.every { width: 100%; }
+.every details { margin: 0; }
+.every .bullets { margin-top: .4rem; }
+.every td:nth-child(4) { white-space: nowrap; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1.5rem; }
+.facts dt { color: var(--quiet); }
+.cover td:first-child, .cover th:first-child { width: 9.5rem; }
+.cover.doubts th:nth-child(2) { width: 30%; }
+.fold { margin-top: .5rem; }
+.fold > li { padding: .3rem 0; }
+.fold > li + li { border-top: 1px solid var(--line); }
+.inner { margin: .2rem 0 .5rem 1.2rem; }
+.mark.beside { margin-left: .7rem; }
+.rows.both li { grid-template-columns: minmax(0, 1fr) 17rem; }
+.rows.both ul li { display: flex; justify-content: space-between; gap: 1rem; padding: .1rem 0; border: 0; }
+@media (max-width: 48rem) { .rows.both > li { grid-template-columns: minmax(0, 1fr); } .facts { grid-template-columns: minmax(0, 1fr); gap: .1rem; } .facts dd { margin-bottom: .5rem; } }
+</style>
+</head>
+<body>
+<nav class="strip" id="strip" aria-label="Mock-up controls"></nav>
+<p class="product">Maket Build Dashboard</p>
+<div id="page"></div>
+<script>
+"use strict";
+// ---------------------------------------------------------------- nodes, as in packages/web/public/nodes.js
+const h = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (value === null || value === undefined || value === false) continue;
+    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (name === "style") Object.assign(node.style, value);
+    else if (["checked", "disabled", "value"].includes(name)) node[name] = value;
+    else node.setAttribute(name, value === true ? "" : value);
+  }
+  node.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+};
+const svg = (tag, props) => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(props)) node.setAttribute(name, value);
+  return node;
+};
+/** Text in which `words between these marks` look like code. */
+const rich = (text) => text.split("`").map((piece, i) => (i % 2 === 0 ? piece : h("code", { class: "in" }, piece)));
+const button = (label, onclick, props = {}) => h("button", { class: "button", type: "button", onclick, ...props }, label);
+const textButton = (label, onclick) => h("button", { class: "text-button", type: "button", onclick }, label);
+/** A link to a view that exists already in the product, and not in this mock-up. */
+const there = (title) => h("a", { href: location.hash || "#dashboard", onclick: (e) => e.preventDefault() }, title);
+const link = (to, title) => h("a", { href: to }, title);
+const onDemand = (summary, ...content) => h("details", {}, h("summary", {}, summary), content);
+const heading = (text, count) => h("h2", {}, text, count === undefined ? null : h("span", { class: "count" }, ` (${count})`));
+const sub = (text) => h("p", { class: "sub" }, text);
+const quiet = (...text) => h("p", { class: "quiet" }, text);
+const table = (head, rows, kind = "") => h("div", { class: "scroll" }, h("table", { class: `grid ${kind}` },
+  h("thead", {}, h("tr", {}, head.map((c) => h("th", { scope: "col" }, c)))),
+  h("tbody", {}, rows.map((r) => h("tr", {}, r.map((c) => h("td", {}, c)))))));
+const mark = (word) => h("em", { class: "mark new" }, word);
+const command = (text) => h("div", { class: "command" }, h("code", { tabindex: "0" }, text), button("Copy", (e) => { const b = e.currentTarget; b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); }));
+
+// ---------------------------------------------------------------- content: an invented product for community gardens
+const NAME = "Gardens";
+const REQUEST = "Find a garden nearby, see its free plots, and ask for one.";
+const TASKS = [
+  { id: "gardens-by-distance", title: "List the gardens by distance", part: "Service", state: "Merged", attempts: 1, behaviours: ["The service answers with the gardens near a place, the nearest first.", "A place outside the map is refused."] },
+  { id: "free-plots", title: "List the free plots of a garden", part: "Service", state: "Merged", attempts: 2, behaviours: ["The service answers with each free plot and its size.", "A taken plot is not in the answer."] },
+  { id: "ask-in-service", title: "Save a request for a plot", part: "Service", state: "Merged", attempts: 1, behaviours: ["The service saves a request with a name and a message.", "A second request of the same person for the same plot is refused.", "A request for a taken plot is refused."] },
+  { id: "near-list", title: "Show the gardens near you", part: "iOS app", state: "Merged", attempts: 1, behaviours: ["The app shows the gardens, the nearest first.", "Each garden shows its name, its distance and how many plots are free."] },
+  { id: "import-gardens", title: "Read the gardens from the content files", part: "Content pipeline", state: "Merged", attempts: 1, behaviours: ["The pipeline reads one file for each garden.", "A file without a name is refused."] },
+  { id: "offline-list", title: "Show the last list without a network", part: "iOS app", state: "Failed", attempts: 3, behaviours: ["Without a network, the app shows the list that was loaded last.", "The app says how old the list is."] },
+  { id: "garden-screen", title: "Show one garden with its free plots", part: "iOS app", state: "In review", attempts: 2, now: "Two agents review it", behaviours: ["The app shows each free plot with its size.", "“Ask for this plot” is grey until the person chooses a plot."] },
+  { id: "request-ends", title: "End a request after 21 days", part: "Service", state: "Building", attempts: 1, now: "An agent works on it for 6 minutes", behaviours: ["A request without an answer ends after 21 days."] },
+  { id: "ask-in-app", title: "Ask for a plot in the app", part: "iOS app", state: "Waiting", attempts: 0, now: "Waits for “Show one garden with its free plots”", behaviours: ["The app sends the name and the message.", "The app shows that the garden has received the request."] },
+  { id: "whole-journey", title: "Find a garden and ask for a plot", part: "All parts together", state: "Waiting", attempts: 0, now: "Waits for 2 tasks", behaviours: ["A person finds a garden, chooses a plot and asks for it. The service then has the request."] },
+];
+const LOOK = { "Merged": "complete", "Building": "building", "In review": "building", "Waiting": "planned", "Failed": "removed" };
+const st = (word) => h("span", { class: `st ${LOOK[word]}` }, word);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const STEPS = ["Proposal", "Your decision", "Plan", "Build", "Complete"];
+const header = () => h("header", {}, h("h1", {}, NAME), h("p", { class: "purpose" }, "People find a garden nearby and ask for a plot."),
+  h("p", { class: "links" }, there("Overview"), link("#guide", "Guide"), there("Run health")));
+const requestCard = ({ at, you = false, now, action, more = null }) => h("section", { id: "request" }, h("div", { class: "card" }, h("p", { class: "kind" }, "Request"), h("h2", {}, REQUEST),
+  h("ol", { class: "steps" }, STEPS.map((name, i) => h("li", { class: i < at ? "past" : i > at ? "" : you ? "now you" : "now" }, name))),
+  h("div", { class: "moment" }, h("p", { class: "now-line" }, now), h("p", { class: "now-more" }, action)), more,
+  h("p", { class: "request-links" }, there("Show the conversation"), link("#documents", "Show the coverage of your documents"))));
+const page = ({ kind, title, chip = null, text = null, back = ["#dashboard", `Back to ${NAME}`] }, ...content) => [
+  h("header", {}, h("p", {}, h("a", { class: "back", href: back[0] }, back[1])), h("p", { class: "kind" }, kind),
+    h("div", { class: "titled" }, h("h1", {}, title), chip), text === null ? null : h("div", { class: "reading" }, h("p", {}, text))),
+  h("main", {}, content)];
+
+// ---------------------------------------------------------------- 1. changed since you last looked
+const dashboard = () => {
+  const changes = h("section", {});
+  const item = (what, ...more) => h("li", {}, h("div", {}, h("b", {}, what), h("p", { class: "quiet" }, more)));
+  const draw = (isSeen) => changes.replaceChildren(...(isSeen ? [] : [
+    h("h2", {}, "Changed since you last looked"), sub("Since yesterday, 21:40. Only what is different now. Something that changed and changed back is not in the list."),
+    h("div", { class: "card since" }, h("ul", { class: "own one" },
+      item("A task failed: Show the last list without a network", "It failed three times. ", link("#dashboard", "It is under “Action required”")),
+      item("4 tasks were merged", link("#tasks", "Show all tasks")),
+      item("2 features have a new status", "“Gardens from files” is now Complete, before: Building. “Free plots” is now Building, before: Planned."),
+      item("1 temporary solution was added", "The distance is measured in a straight line. ", there("Show it")),
+      item("Agents made 2 decisions themselves", there("Show them"))),
+    h("div", { class: "row" }, button("I have seen this", () => draw(true), { class: "button main" }), h("span", { class: "quiet" }, "The list stays until you press the button, also when you close the page.")))]));
+  draw(false);
+  return [header(), h("main", {},
+    requestCard({ at: 3, you: true, now: "A task failed. The other tasks continue.", action: "Action is required.", more: [
+      h("div", { class: "bar" }, h("span", { style: { width: "50%" } })), h("p", { class: "counted" }, "5 of 10 tasks complete, 1 failed. ", link("#tasks", "Show all tasks")), quiet("Cost: about 6.20 of 15.00 dollars")] }),
+    changes,
+    heading("Action required", 1), h("article", { class: "card failed" }, h("p", { class: "kind" }, "Failed task"), h("h3", {}, link("#task-failed", "Show the last list without a network")), quiet("This card and its choices come in 4b. Today it offers no way out.")))];
+};
+
+// ---------------------------------------------------------------- 2. all tasks
+const tasks = () => {
+  const body = h("div", {});
+  let only = "All";
+  const ORDER = ["Failed", "In review", "Building", "Waiting", "Merged"];
+  const draw = () => {
+    const rows = TASKS.filter((t) => only === "All" || t.part === only).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
+    body.replaceChildren(
+      h("div", { class: "row filter", role: "group", "aria-label": "Part" }, h("span", { class: "quiet" }, "Part:"), ["All", ...new Set(TASKS.map((t) => t.part))].map((p) => h("button", { "class": "pill", "type": "button", "aria-pressed": String(p === only), "onclick": () => { only = p; draw(); } }, p))),
+      h("div", { class: "card", style: { marginTop: ".9rem" } }, table(["Task", "Part", "Behaviours", "Attempts", "Status"], rows.map((t) => [
+        link(t.state === "Failed" ? "#task-failed" : "#task", t.title), t.part,
+        onDemand(plural(t.behaviours.length, "behaviour"), h("ul", { class: "bullets" }, t.behaviours.map((b) => h("li", {}, b)))),
+        t.attempts === 0 ? "None yet" : `${t.attempts} of 3`, [st(t.state), t.now === undefined ? null : h("span", { class: "old" }, t.now)]]), "every")));
+  };
+  draw();
+  return page({ kind: `Tasks of the request`, title: REQUEST, text: "Maket divided the request into these tasks. One agent works on each task. A merged task is tested, and is part of the product." },
+    heading("All tasks", TASKS.length), sub("5 merged, 2 in work, 2 waiting, 1 failed."), body);
+};
+
+// ---------------------------------------------------------------- 3. one task
+const taskPage = (isFailed) => {
+  const t = TASKS.find((x) => x.id === (isFailed ? "offline-list" : "free-plots"));
+  const entry = (when, title, ...what) => h("li", {}, h("p", { class: "who quiet" }, when), h("div", { class: "what" }, h("p", {}, h("b", {}, title)), what));
+  const attempt = (n, result, look, cost, ...entries) => [h("h2", {}, `Attempt ${n}`, h("span", { class: "count" }, ", "), h("span", { class: `st ${look}` }, result)), sub(cost), h("div", { class: "card" }, h("ol", { class: "talk" }, entries))];
+  const files = (...names) => onDemand(`Show the ${names.length} changed files`, h("ul", { class: "bullets" }, names.map((n) => h("li", {}, h("code", { class: "in" }, n)))));
+  return page({ kind: "Task", title: t.title, chip: h("span", { class: `chip ${isFailed ? "bad" : "complete"}` }, t.state), back: ["#tasks", "Back to all tasks"] },
+    h("div", { class: "card", style: { marginTop: "1.25rem" } }, h("dl", { class: "facts" }, h("dt", {}, "Part"), h("dd", {}, there(t.part)), h("dt", {}, "Feature"), h("dd", {}, there(isFailed ? "Gardens nearby" : "Free plots")),
+      h("dt", {}, "Needs"), h("dd", {}, link("#task", isFailed ? "Show the gardens near you" : "List the gardens by distance")), h("dt", {}, "Attempts"), h("dd", {}, `${t.attempts} of 3`),
+      h("dt", {}, "Behaviours"), h("dd", {}, h("ul", { class: "bullets" }, t.behaviours.map((b) => h("li", {}, b)))))),
+    isFailed ? [
+      attempt(3, "Failed", "removed", "11 minutes, 0.71 dollars", entry("08:31", "An agent began the task", h("p", {}, "It got the reasons of attempts 1 and 2.")), entry("08:40", "The agent finished", files("ios/Sources/Nearby/LastList.swift", "ios/Tests/NearbyTests/LastListTests.swift")),
+        entry("08:42", "Maket ran the tests, and 1 of 14 failed", h("pre", { class: "output" }, "[gardens.near/6] The app says how old the list is\nExpectation failed: (label → \"1 hours ago\") == \"1 hour ago\""))),
+      attempt(2, "Failed", "removed", "9 minutes, 0.58 dollars", entry("08:20", "An agent began the task"), entry("08:29", "Maket ran the tests, and 1 of 14 failed", onDemand("Show the output", h("pre", { class: "output" }, "[gardens.near/6] The app says how old the list is\nExpectation failed: (label → \"60 minutes ago\") == \"1 hour ago\"")))),
+      attempt(1, "Failed", "removed", "12 minutes, 0.83 dollars", entry("08:07", "An agent began the task"), entry("08:19", "Maket refused the change", h("p", {}, "The agent changed a file outside its part: ", h("code", { class: "in" }, "service/src/gardens.ts"), ".")))]
+    : [
+      attempt(2, "Merged", "complete", "8 minutes, 0.49 dollars", entry("07:52", "An agent began the task", h("p", {}, "It got the reason of attempt 1.")), entry("07:57", "The agent finished", files("service/src/plots.ts", "service/test/plots.test.ts"), h("p", {}, "It decided itself: the plots are sorted by their number.")),
+        entry("07:58", "All 23 tests passed", h("p", {}, "The 2 new tests failed on the code from before, as they must.")), entry("08:00", "Two agents reviewed it, and found no mistake"), entry("08:01", "Merged", h("p", {}, "All tests passed again together with the other tasks."))),
+      attempt(1, "Failed", "removed", "7 minutes, 0.44 dollars", entry("07:44", "An agent began the task"), entry("07:51", "A review found a mistake", h("p", {}, "A plot that was taken a moment ago is still in the list, because the service keeps the answer for one minute.")))],
+    h("p", { class: "source" }, "In the terminal, you see the same with:"), command(`node packages/cli/src/main.ts trace ~/projects/gardens ${t.id}`));
+};
+
+// ---------------------------------------------------------------- 4. several documents in a proposal
+const DOUBTS = [["product.md, 266", "A member can report an entry in messages that is not polite.", "Dropped: “Another entry replaces it.”", "The reason names no entry that replaces it, so this requirement would be lost."]];
+const LEFT = {
+  Dropped: [["operations.md, 153", "A request for a plot that nobody answers ends after 14 days.", "operations.md, 503 replaces it with 21 days."]],
+  "Not a requirement": [["product.md, 1", "The idea came from a group of neighbours who shared one garden and a paper calendar.", "This is background. It asks for nothing."], ["product.md, 2", "Most gardens have between 10 and 60 plots.", "This describes the gardens of today."], ["content.md, 1", "The first interviews were held in two cities in autumn.", "This is background."], ["screens.md, 1", "The pictures of the first journey are in the folder design.", "It only says where the pictures are."]],
+};
+const LATER = [
+  ["product.md", 501, [["Waiting list", 20, "The first journey has no waiting list."], ["Payments", 20, "Asking for a plot costs nothing in this request."], ["Invoices", 20, "This belongs to payments."], ["Tool shed", 20, "This is a journey of its own for members."], ["22 more headings", 421, ""]]],
+  ["service.md", 500, [["Waiting list", 20, "The first journey has no waiting list."], ["Payments", 20, "Asking for a plot costs nothing in this request."], ["23 more headings", 460, ""]]],
+  ["screens.md", 500, [["25 headings", 500, ""]]], ["content.md", 500, [["25 headings", 500, ""]]], ["operations.md", 501, [["26 headings", 501, ""]]],
+];
+const IN = [["product.md, 3", "The app shows the gardens near the person, the nearest one first.", "Gardens nearby, behaviour 1"], ["product.md, 4", "Each garden in the list shows its name, its distance and how many plots are free.", "Gardens nearby, behaviour 2"], ["service.md, 1", "The app reads and writes data only through the service, over HTTP.", "Overview, rule 1"],
+  ["screens.md, 454", "Without a network, the list of gardens shows what was loaded last, and says how old it is.", "Gardens nearby, behaviours 5 and 6"], ["operations.md, 503", "A request for a plot that nobody answers ends after 21 days.", "Requests for plots, behaviour 7"], ["design/garden.png", "Picture", "Free plots, behaviours 3 to 6"]];
+const documents = () => {
+  const head = (last) => ["Entry", "What your document says", last];
+  const group = (title, n, ...content) => [h("h4", { class: "group" }, `${title} (${n})`), content];
+  const folded = ([name, n, headings]) => h("li", {}, onDemand(h("span", {}, name, h("span", { class: "quiet" }, `, ${n} entries`)), h("ul", { class: "inner" }, headings.map(([title, count, why]) => h("li", {},
+    onDemand(h("span", {}, title, h("span", { class: "quiet" }, `, ${count}${why === "" ? "" : `. ${why}`}`)), quiet("In the product, the single entries are here. The mock-up leaves them out.")))))));
+  return page({ kind: "Your documents in proposal 1", title: "17 of 2,525 entries are in this proposal", text: "5 documents and 3 pictures. This is the section of the approval that changes. Read the first three groups before you approve. If an entry is in the wrong group, request changes." },
+    h("div", { class: "card", style: { marginTop: "1.25rem" } },
+      group("Look at these first", DOUBTS.length, h("p", { class: "quiet" }, "A second agent read everything that is dropped or not a requirement, and doubts these."), table(["Entry", "What your document says", "In the proposal", "Why the second agent doubts it"], DOUBTS, "cover doubts")),
+      group("Dropped", LEFT.Dropped.length, table(head("Why"), LEFT.Dropped, "cover")),
+      group("Not a requirement", LEFT["Not a requirement"].length, table(head("Why"), LEFT["Not a requirement"], "cover")),
+      group("Later", "2,502", h("p", { class: "quiet" }, "These stay in Maket. A later request continues with them, and you do not send the documents again."), h("ul", { class: "fold" }, LATER.map(folded))),
+      h("div", { style: { marginTop: ".9rem" } }, onDemand("Show the entries that are in this proposal", h("div", { style: { height: ".5rem" } }), quiet("6 of 17, as an example."), table(head("Where it is"), IN.map(([n, t, w]) => [n, t, there(w)]), "cover")))),
+    heading("How you send them"), sub("In the terminal, with a file or a folder."),
+    command("node packages/cli/src/main.ts request ~/projects/gardens first-journey.md --source ~/gardens-documents"),
+    h("pre", { class: "output" }, "The request is sent, with 5 documents and 3 pictures.\n\n  product.md       510 entries\n  service.md       503 entries\n  screens.md       503 entries\n  content.md       502 entries\n  operations.md    504 entries\n  design/          3 pictures\n\nNot sent, because Maket can't read it: budget.docx. Save it as Markdown to send it."),
+    heading("How a later request continues"), command("node packages/cli/src/main.ts request ~/projects/gardens second-journey.md --continue"),
+    quiet("The agent gets the 2,502 entries that are “Later”, with the same numbers."));
+};
+
+// ---------------------------------------------------------------- 5. the guide
+const guide = () => {
+  let n = 0;
+  const step = (s) => { n += 1; return h("li", {}, h("span", { class: "n" }, String(n)), h("div", {}, h("div", { class: "do" }, h("b", {}, s.text), h("span", { class: `st ${s.person ? "person" : "complete"}` }, s.person ?? "Checked")),
+    s.run === undefined ? null : command(s.run), s.see === undefined ? null : h("div", { class: "see" }, h("span", { class: "quiet" }, "You should see"), h("pre", { class: "output" }, s.see)), s.note === undefined ? null : h("p", { class: "keeps" }, s.note))); };
+  const person = "Only a person can do this";
+  const chapter = (title, isNew, text, steps) => [h("h2", {}, title, isNew ? h("em", { class: "mark new beside" }, "New chapter") : null), text === null ? null : sub(text), h("div", { class: "card" }, h("ol", { class: "guide-steps" }, steps.map(step)))];
+  return page({ kind: "Guide", title: "Operate Gardens", chip: h("span", { class: "chip complete" }, "Checked"), text: "How to start the service and the app, update them, save the data and bring it back." },
+    h("p", { class: "problem" }, "Agents wrote the programs of this product. In your own account, they can read, change and send your files. Decide in which account you follow this guide."),
+    quiet("Maket ran the steps marked “Checked” on a clean copy of the project on 1 January 2027 at 14:20, with a home folder of their own."),
+    chapter("Start", false, null, [{ text: "Install the packages.", run: "pnpm install", see: "Done in" }, { text: "Start the service.", run: "node service/src/main.ts", see: "The service listens on http://127.0.0.1:4400", note: "This command keeps running. Leave its terminal window open." }, { text: "Open ios/Gardens.xcodeproj in Xcode and press Run.", person }]),
+    chapter("Update", true, "When Maket has completed a later request. Maket checked these steps from the version before.", [{ text: "Save the data first, as in “Back up”.", person: "See “Back up”" }, { text: "Press Ctrl+C in the terminal window of the service.", person }, { text: "Get the new version into your clone.", run: "git pull --ff-only maket main", person, note: "This step needs your clone. Maket replaces the files itself when it checks this chapter." }, { text: "Install new packages.", run: "pnpm install", see: "Done in" }, { text: "Change the data to the new form.", run: "node service/src/migrate.ts", see: "The data has version 2" }]),
+    chapter("Back up", true, "The data is in the file data/gardens.db. Nothing else must be saved.", [{ text: "Save the data. You can do this while the service runs.", run: "node service/src/backup.ts ../gardens-backup.db", see: "Saved 3 gardens" }]),
+    chapter("Restore", true, "Only when the product has data. Maket checked it with the backup from above.", [{ text: "Press Ctrl+C in the terminal window of the service.", person }, { text: "Bring the data back.", run: "node service/src/restore.ts ../gardens-backup.db", see: "Restored 3 gardens" }]),
+    chapter("Deploy", true, "Only when the product runs on another computer. Maket never runs these steps.", [{ text: "Copy the folder service to your server.", person }, { text: "Start the service there, with the key from “Keys”.", person }]),
+    h("h2", {}, "Keys", h("em", { class: "mark new beside" }, "New chapter")), sub("Only when the product needs keys. The guide never shows the key itself."), h("div", { class: "card" }, table(["Key", "What it is for", "Where you get it", "Where it goes"], [[h("code", { class: "in" }, "MAPS_KEY"), "The map in the app", "On the website of the map service, under “Keys”", h("span", {}, "In the file ", h("code", { class: "in" }, "service/.env"), ", which git ignores")]])),
+    chapter("Stop", false, null, [{ text: "Press Ctrl+C in the terminal window of the service.", person }]));
+};
+
+// ---------------------------------------------------------------- 6. a behaviour in two parts
+const twoParts = () => page({ kind: "Feature", title: "Requests for plots", chip: h("span", { class: "chip building" }, "Building"), text: "A person asks for a free plot, and the garden receives the request." },
+  heading("Behaviours", 3), sub("A behaviour that two apps must have stands here once. Each part has its own test and its own status."),
+  h("div", { class: "card" }, h("ol", { class: "rows both" },
+    h("li", {}, h("span", {}, "1. The app shows that the garden has received the request."), h("ul", {}, h("li", {}, there("iOS app"), h("span", { class: "st complete" }, "Complete")), h("li", {}, there("Android app"), h("span", { class: "st planned" }, "Planned")))),
+    h("li", {}, h("span", {}, "2. “Ask for this plot” is grey until the person chooses a plot."), h("ul", {}, h("li", {}, there("iOS app"), h("span", { class: "st complete" }, "Complete")), h("li", {}, there("Android app"), h("span", { class: "st building" }, "Building")))),
+    h("li", {}, h("span", {}, "3. The service refuses a second request of the same person for the same plot."), h("ul", {}, h("li", {}, there("Service"), h("span", { class: "st complete" }, "Complete")))))),
+  h("p", { class: "explain" }, "The feature is “Complete” when every behaviour is complete in each of its parts."));
+
+// ---------------------------------------------------------------- mock-up controls
+const VIEWS = {
+  "dashboard": ["1. Changed since you last looked", dashboard, "The new section stands below the request. Press “I have seen this”. The card of the request has the new link “Show all tasks”."],
+  "tasks": ["2. All tasks", tasks, "Your wish from the feedback on 3b. Press a part, a number of behaviours, or a task. What needs you stands first."],
+  "task": ["3a. A merged task", () => taskPage(false), "What `trace` shows today, as a page. The latest attempt stands first."],
+  "task-failed": ["3b. A failed task", () => taskPage(true), "The same page for a task that failed three times."],
+  "documents": ["4. Many documents", documents, "The numbers come from the experiment, with one doubt added as an example. Open “product.md” under “Later”."],
+  "guide": ["5. Guide", guide, "“Update” and “Back up” are in every guide. “Restore”, “Deploy” and “Keys” only when the product needs them."],
+  "two-parts": ["6. A behaviour in two parts", twoParts, "Needed for an app on two systems."],
+};
+const render = () => {
+  const id = location.hash.slice(1) in VIEWS ? location.hash.slice(1) : "dashboard";
+  document.getElementById("strip").replaceChildren(h("strong", {}, "Mock-up controls, not part of the product"),
+    h("div", {}, Object.entries(VIEWS).map(([to, [label]]) => h("a", { "href": `#${to}`, "aria-current": to === id ? "page" : null }, label))), h("p", { class: "quiet" }, rich(VIEWS[id][2])));
+  document.getElementById("page").replaceChildren(...VIEWS[id][1]().flat(Infinity).filter(Boolean));
+  scrollTo({ top: 0 });
+};
+addEventListener("hashchange", render);
+render();
+</script>
+</body>
+</html>
