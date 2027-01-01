@@ -104,7 +104,7 @@ const withLookup = (names: string[]) => (s: Sandbox): Sandbox => ({
 const own = (name: string): string => realpathSync(execFileSync("getconf", [name], { encoding: "utf8" }).trim());
 const SAVING = [join(own("DARWIN_USER_TEMP_DIR"), "TemporaryItems")];
 /** The new build system of Swift makes its temporary folders here, with these names. */
-const BUILDING = [join(own("DARWIN_USER_TEMP_DIR"), "swbuild.tmp.*"), join(own("DARWIN_USER_TEMP_DIR"), "swbuild.tmp.*/**")];
+const BUILDING = [join(own("DARWIN_USER_TEMP_DIR"), "swbuild.tmp.**")];
 const CACHE = own("DARWIN_USER_CACHE_DIR");
 const withFolders = (folders: string[], change = (s: Sandbox): Sandbox => s) => (s: Sandbox): Sandbox => {
   const changed = change(s);
@@ -131,6 +131,8 @@ const CASES: Record<string, { isOn: boolean; change: (s: Sandbox) => Sandbox; co
   // The test runner in the simulator talks to xcodebuild through a socket in a folder whose name changes at each start.
   socket: { isOn: true, change: withSocket("/private/var/tmp/com.apple.launchd.*", withFolders([own("DARWIN_USER_TEMP_DIR"), CACHE], withLookup(["com.apple.CoreSimulator.*"]))), commands: [SWIFT_OPEN, SIMULATOR_OPEN] },
   "socket-folder": { isOn: true, change: withSocket("/private/var/tmp", withFolders([own("DARWIN_USER_TEMP_DIR"), CACHE], withLookup(["com.apple.CoreSimulator.*"]))), commands: [SWIFT_OPEN, SIMULATOR_OPEN] },
+  /** The proposal: Swift tests in the sandbox, and only the simulator outside. */
+  chosen: { isOn: true, change: (s) => ({ ...withFolders([own("DARWIN_USER_TEMP_DIR")])(s), excludedCommands: ["xcodebuild *", "xcrun simctl *"] }), commands: [SWIFT_OPEN, SIMULATOR] },
   excluded: { isOn: true, change: (s) => ({ ...s, excludedCommands: ["xcodebuild *", "xcrun simctl *"] }), commands: [SWIFT_OPEN, SWIFT_NATIVE, SIMULATOR] },
   off: { isOn: false, change: (s) => s, commands: [SWIFT, SIMULATOR] },
 };

@@ -3,12 +3,20 @@
 - **Version:** Claude Code 2.1.358, Swift 6.4.4, Xcode 27.3, a simulator with iOS 27.3, on macOS
 - **Date:** 2027-01-01
 - **Model:** `haiku`, because only the sandbox is tested and not the agent
-- **Used:** 0.04 dollars of estimated cost, from 15 starts
+- **Used:** 0.05 dollars of estimated cost, from 21 starts
 - **Repeat it:** `node adapters/harness-claude-code/experiments/swift.ts <case>`. It starts the real program and costs money. It makes a simulator device with the name `maket-experiment`
 
-**Answer so far:** not with the sandbox as Maket sets it today. `swift test` can run inside the sandbox when it may write to one more folder. Tests in the simulator can't, because they need a pseudo terminal, and the documentation of Claude Code has no setting for it. They work when only `xcodebuild` runs outside the sandbox.
+**Answer:** yes, with two changes to the sandbox that Maket sets today:
 
-**Not finished:** the proposed setting was not repeated, and two tests at the same time on one device were not tried.
+1. The agent may also write to the temporary folder of the account (`getconf DARWIN_USER_TEMP_DIR`). Then `swift test --disable-sandbox` works inside the sandbox.
+2. `xcodebuild *` and `xcrun simctl *` run outside the sandbox (`excludedCommands`). Tests in the simulator can't run inside it, because they need a pseudo terminal, and the documentation of Claude Code has no setting for that.
+
+This was the case `chosen`. Both kinds of tests passed in 3 of 3 runs.
+
+**What this costs in safety:**
+
+- `xcodebuild` runs the code of the agent without limits. That is already true for the tests that Maket starts.
+- Maket keeps the reports of its tests in this temporary folder, so an agent could change the report of another task. Maket must keep them in another place before it allows the folder.
 
 ## The project
 
@@ -39,15 +47,21 @@ The limit for one command is 10 minutes, so there is enough time. A real app nee
 | `socket` | The same, and the socket with `*` in its path | Works | The same. `*` does not work in the path of a socket |
 | `socket-folder` | The same, and all sockets in `/private/var/tmp` | Works | The socket works. **The pseudo terminal is refused** |
 | `excluded` | `xcodebuild *` and `xcrun simctl *` run outside | Fails, as in `now` | **Works, 26 seconds** |
+| names of folders | `TemporaryItems` and `swbuild.tmp.**`, with the simulator excluded | Fails when it links, 3 of 3 runs | Works, 17 to 32 seconds, 3 of 3 runs |
+| **`chosen`** | The whole temporary folder of the account, with the simulator excluded | **Works, 6 to 8 seconds, 3 of 3 runs** | **Works, 17 to 25 seconds, 3 of 3 runs** |
 | `off` | No sandbox | Works, 6 seconds | Works, 18 seconds |
 
 **Why each part failed:**
 
 - **A sandbox inside a sandbox.** Swift and Xcode start a sandbox of their own for `Package.swift`, and macOS refuses that. `swift test` needs `--disable-sandbox`. `xcodebuild` needs `-IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1`, but only when it runs inside the sandbox.
 - **Saving a file.** The libraries of Apple write a file to `TemporaryItems` first, and then move it to its place. This folder is in the temporary folder of the account (`getconf DARWIN_USER_TEMP_DIR`). `TMPDIR` does not change it. So Swift can't even save in the folder of its own task.
-- **The new build system of Swift 6.4** also makes folders with names such as `swbuild.tmp.DFZkJb0y` there. The path `swbuild.tmp.*` was not enough.
+- **The new build system of Swift 6.4** also makes folders with names such as `swbuild.tmp.DFZkJb0y` there. Allowing these names was not enough, because the linker needs more. A list of names would also break with the next version of Swift, so the whole folder is allowed.
 
 **What the documentation says about excluded commands:** a command with a redirection, a `cd`, a subshell or a variable as its name stays in the sandbox. So the agent must be told to write `xcodebuild` at the start, and without `> file`. Read, not tried.
+
+## Two tests at the same time on one device
+
+Two copies of the project ran `xcodebuild test` on the same device at the same moment, without an agent. Both passed, each in 18 seconds. Tried once, with a package that has no app and no stored data. Two tests of a real app could disturb each other.
 
 ## Imports that are not declared
 
