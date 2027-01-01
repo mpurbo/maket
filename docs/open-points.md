@@ -12,7 +12,7 @@ The number in brackets is the task of the plan where the point came up. "1b", "2
 
 ## Questions for the owner
 
-1. **Should the guide also say how to update and how to back up the product?** The design asked for both. The plan of milestone 3b left them out, and its last task corrected the design to match the code. Until you answer, the guide covers start, check, stop, configuration and known problems. (3b, 12, final review)
+None at the moment.
 
 The decisions that its sessions made are in the last message of each session. Say in `docs/feedback/milestone-3b.md` when one of them is wrong.
 
@@ -27,6 +27,10 @@ These answers on milestone 1 still count for later milestones:
 5. **A review that fails does not count as a failed attempt of the task.** The review is repeated. Milestone 2 built this.
 6. **An agent can move every branch of the project, also `main`.** This stays an open point, see "The real agent". (2026-12-27)
 7. **One notification when the agent can't be started or nobody is signed in,** and none for a crash that solves itself. Milestone 2 built this. (2026-12-27)
+
+This answer is on milestone 3b:
+
+8. **The guide should also say how to update the product, and how to back it up.** This is not built yet, see "Milestone 4" below. (2027-01-01)
 
 ## Known limits
 
@@ -112,7 +116,7 @@ These answers on milestone 1 still count for later milestones:
 - **What a person writes by hand in `guide.md`, below the header, is lost** at the next request that builds something. (3b, plan)
 - **The check depends on a text in the output.** A program that says nothing when it is ready needs another step that proves it. (3b, plan)
 - The programs of a guide are ended at once, without a chance to clean up. A program that leaves its process group, or that starts containers through another program, keeps running. (3b, 10)
-- The guide does not say how to update or back up the product. See the question for the owner above. (3b, 12)
+- The guide does not say how to update or back up the product. The owner wants both, see answer 8. (3b, 12)
 - An agent that writes a proposal does not see the guide. (3b, 8)
 - The commands of the guide run on one computer, in one account, with what is installed there. A program that is missing on another computer is not noticed. (3b, 12)
 
@@ -191,6 +195,7 @@ These answers on milestone 1 still count for later milestones:
 ### Milestone 4: the full build loop
 
 - The table "Open points, later" in list 2 of the plan of milestone 3b names the known limits above that belong to this milestone.
+- The guide also says how to update the product and how to back it up. See answer 8. The design says now that both are not in it yet. (3b, 12)
 - The steps of a guide that need a person come into the queue of the human checks. (3b, plan)
 - The way out of a failed task. (3a, feedback 12)
 - The contract page `local-api` has more than 600 words, so `check` prints a note. It needs a detail page. (3b, 4)
