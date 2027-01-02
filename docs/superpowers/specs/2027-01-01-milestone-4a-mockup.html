@@ -511,12 +511,12 @@ const page = ({ kind, title, chip = null, text = null, back = ["#dashboard", `Ba
     h("div", { class: "titled" }, h("h1", {}, title), chip), text === null ? null : h("div", { class: "reading" }, h("p", {}, text))),
   h("main", {}, content)];
 
-// ---------------------------------------------------------------- 1. changed since you last looked
+// ---------------------------------------------------------------- 1. changes since last viewed
 const dashboard = () => {
   const changes = h("section", {});
   const item = (what, ...more) => h("li", {}, h("div", {}, h("b", {}, what), h("p", { class: "quiet" }, more)));
   const draw = (isSeen) => changes.replaceChildren(...(isSeen ? [] : [
-    h("h2", {}, "Changed since you last looked"), sub("Since yesterday, 21:40. Only what is different now. Something that changed and changed back is not in the list."),
+    h("h2", {}, "Changes since last viewed"), sub("Since yesterday, 21:40. Only what is different now. Something that changed and changed back is not in the list."),
     h("div", { class: "card since" }, h("ul", { class: "own one" },
       item("A task failed: Show the last list without a network", "It failed three times. ", link("#dashboard", "It is under “Action required”")),
       item("4 tasks were merged", link("#tasks", "Show all tasks")),
@@ -635,7 +635,7 @@ const twoParts = () => page({ kind: "Feature", title: "Requests for plots", chip
 
 // ---------------------------------------------------------------- mock-up controls
 const VIEWS = {
-  "dashboard": ["1. Changed since you last looked", dashboard, "The new section stands below the request. Press “I have seen this”. The card of the request has the new link “Show all tasks”."],
+  "dashboard": ["1. Changes since last viewed", dashboard, "The new section stands below the request. Press “I have seen this”. The card of the request has the new link “Show all tasks”."],
   "tasks": ["2. All tasks", tasks, "Your wish from the feedback on 3b. Press a part, a number of behaviours, or a task. What needs you stands first."],
   "task": ["3a. A merged task", () => taskPage(false), "What `trace` shows today, as a page. The latest attempt stands first."],
   "task-failed": ["3b. A failed task", () => taskPage(true), "The same page for a task that failed three times."],

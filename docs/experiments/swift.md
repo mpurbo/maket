@@ -84,4 +84,22 @@ Tried with Python 3.9.6, pytest 8.4.2 and import-linter 2.5.2.
 
 ## A home folder of its own, for the commands of a guide
 
-`HOME` was an empty folder. `swift test`, `python3 -m venv`, `pip install`, `pytest` and `npm install` work. They need to download their packages again. `xcodebuild` was not tried with it.
+`HOME` was an empty folder. `swift test`, `python3 -m venv`, `pip install`, `pytest` and `npm install` work. They need to download their packages again.
+
+Tried on 2027-01-02, without an agent:
+
+- **A program that uses the libraries of Apple ignores `HOME`.** It finds the real home folder, and uses the other one only when `CFFIXED_USER_HOME` is set too.
+- **`xcodebuild test` in the simulator works** with both variables set to an empty folder. All results were the same.
+
+## What the reports hold
+
+Tried on 2027-01-02 with one package that has tests of Swift Testing and of XCTest:
+
+| Command | `report.xml` | `report-swift-testing.xml` |
+|---|---|---|
+| `swift test --xunit-output <folder>/report.xml` | **Not written.** The results of XCTest are in no report | Swift Testing |
+| The same with `--parallel` | XCTest | Swift Testing |
+| The code does not compile | Not written, exit code 1 | Not written |
+
+- A test of Swift Testing that is turned off has `<skipped>` in the report.
+- The simulator can write to `<report>.xcresult`. Each test is a node with the `nodeType` "Test Case" and the `result` "Passed", "Failed" or "Skipped". The reason is in a child with the `nodeType` "Failure Message". The name has no backticks there.
