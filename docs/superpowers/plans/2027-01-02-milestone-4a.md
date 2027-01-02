@@ -2,31 +2,32 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task, one session of the table below at a time. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Maket builds parts in Swift, TypeScript and Python, takes a whole folder of documents and design files, writes a guide that also says how to update and back up, and gives the owner its commits, a list of all tasks, and the changes since they last viewed them.
+**Goal:** Maket builds parts in TypeScript, Swift, Python, Go, Rust, Kotlin and Flutter, takes a whole folder of documents and design files, writes a guide that also says how to update and back up, and gives the owner its commits, a list of all tasks, and the changes since they last viewed them.
 
-**Architecture:** The pure core stays as it is. A behaviour gets a list of parts, and a proof belongs to a behaviour in one part. Documents are kept beside the log, and the log holds only their names and counts. One scanner reads the imports of three languages. One new role, `coverage`, doubts what a proposal leaves out. The guide check uses one copy of the project for the new version, and one that is updated from the version before.
+**Architecture:** The pure core stays as it is. A behaviour gets a list of parts, and a proof belongs to a behaviour in one part. Documents are kept beside the log, and the log holds only their names and counts. One scanner reads the imports of all languages. One new role, `coverage`, doubts what a proposal leaves out. The guide check uses one copy of the project for the new version, and one that is updated from the version before.
 
 **Tech Stack:** As before: TypeScript run directly by Node 22, pnpm workspaces, `node:test`, zod 4, yaml 2, ajv 8, fast-xml-parser, es-module-lexer, and plain JavaScript in the browser. No new package from a registry, and no new part. The package `scanner-typescript` becomes `scanner-imports`.
 
 **Spec:** `docs/superpowers/specs/2026-12-24-maket-design.md`, called "the design" below, sections 4.1, 4.3, 6, 7, 8 and 14. The approved mock-ups are `docs/superpowers/specs/2027-01-01-milestone-4a-mockup.html`, called "the mock-ups". Open them in a browser before each task that changes the browser. **Their texts are exact:** use them word for word, except for the invented content. The views are `#dashboard`, `#tasks`, `#task`, `#task-failed`, `#documents`, `#guide` and `#two-parts`. The reviewed task list is `docs/superpowers/plans/2027-01-01-milestone-4.md`.
 
-## The three sessions
+## The four sessions
 
 | Session | Tasks | At the end |
 |---|---|---|
 | 1 | 2 to 4 | Maket can test and check parts in Swift, TypeScript and Python, and one behaviour can belong to two apps |
-| 2 | 5 to 8 | You can send a folder of documents and pictures, read what was left out, and continue with the rest in a later request |
-| 3 | 9 to 14 | The guide chapters, the history file, the task list, the changes, the second example, texts. Then the final review of the branch |
+| 2 | 15 and 16 | The same for Go, Rust, Kotlin and Flutter, without an emulator or a phone |
+| 3 | 5 to 8 | You can send a folder of documents and pictures, read what was left out, and continue with the rest in a later request |
+| 4 | 9 to 14 | The guide chapters, the history file, the task list, the changes, the second example, texts. Then the final review of the branch |
 
-Task 1, the experiment, is done. Its results are in `docs/experiments/swift.md` and `docs/experiments/documents.md`.
+Task 1, the experiment, is done. Its results are in `docs/experiments/swift.md`, `docs/experiments/languages.md` and `docs/experiments/documents.md`.
 
 ## For the owner
 
 | Question of the runbook (part 6, step 2) | Answer |
 |---|---|
-| What can I do at the end? | Send all your documents and design files at once. Build an iOS app, a service in TypeScript and a pipeline in Python. Open a list of all tasks. Follow a guide with "Update" and "Back up". Pull the commits into your own account |
+| What can I do at the end? | Send all your documents and design files at once. Build an iOS app, and parts in TypeScript, Python, Go, Rust, Kotlin and Flutter. Open a list of all tasks. Follow a guide with "Update" and "Back up". Pull the commits into your own account |
 | Which requirement moved to a later milestone? | None from 4a. The way out of a failed task is still in 4b, and the human checks in 4c |
-| How much may a real run spend? | While building: 1 dollar in task 2 and 3 dollars in task 9, and nothing in the other tasks. Your own trial gets a limit of 15 dollars |
+| How much may a real run spend? | While building: 1 dollar in task 2, 1 dollar in task 15 and 3 dollars in task 9, and nothing in the other tasks. Your own trial gets a limit of 15 dollars |
 | Does a part or a contract change? | No new part. `local-api` gets new addresses and changed content. The ports `Store`, `Workspace`, `Checks` and `Harness` change |
 
 ### What changed from the tasks that you reviewed
@@ -39,6 +40,7 @@ Task 1, the experiment, is done. Its results are in `docs/experiments/swift.md` 
 | "Update" is checked on the same version when there is no earlier guide that worked | A first request has no version before it |
 | `swift test` also needs `--parallel` | Found on 2027-01-02: without it, tests of XCTest are in no report, so a failure there has no name |
 | The separate home folder needs a second variable, `CFFIXED_USER_HOME` | Programs that use the libraries of Apple ignore `HOME` |
+| Go, Rust, Kotlin and Flutter are new, with a session of their own | You asked for it on 2027-01-02 |
 | The commands `tasks` and `seen` in the terminal | The terminal shows the same as the Build Dashboard |
 
 ### Decisions of this plan, open to correction
@@ -56,17 +58,21 @@ Task 1, the experiment, is done. Its results are in `docs/experiments/swift.md` 
 11. **The check command of a part runs after a merge only when the part has files.** A part that nobody has built yet can't stop a merge.
 12. **A part with code in a language that Maket can't read** says "imports not checked", also when its other files were read.
 
+13. **Rust and Kotlin write the id as a name,** such as `notes_add_3_refuses_long_text`, because a function there can't have brackets in its name.
+14. **Agents use a clone of Flutter,** so they can't change yours. Parts with Flutter get a weaker network protection, because its package tool can't work without it.
+15. **You install the programs of a language yourself,** in the account of Maket: for Rust also `cargo-nextest`, for Kotlin also `gradle`.
+
 ## List 1: requirements of the design that are not built yet
 
 | Requirement | Milestone |
 |---|---|
-| Documents in several files, ranges, second agent, continuing with "Later", design files, behaviours in several parts, import readers for Swift and Python, the new guide chapters and their checks, the history file, "Changes since last viewed", the list of all tasks, all checks after a merge | 4a, tasks 2 to 12 |
+| Documents in several files, ranges, second agent, continuing with "Later", design files, behaviours in several parts, import readers for six more languages, the new guide chapters and their checks, the history file, "Changes since last viewed", the list of all tasks, all checks after a merge | 4a, tasks 2 to 12, 15 and 16 |
 | Structural changes during a run, restart of tasks with an old text, merge groups, compatibility, `deployed` contracts, replay of examples, splitting, about 400 changed lines, completing without failed tasks, taking in the commits of the owner | 4b |
 | Sampled reviews, proofs for setup, restructuring and visual tasks, weakened tests, end-to-end tests when a feature is complete, human checks, comparing with earlier answers, approval of spending, release check | 4c |
 | Tests S1, S4, S8, and S5 at the latest | Part 10 |
 | Intake, the way in for a bug, defects traced to their task, test S2 | 5 |
 | Adopt, "observed" and "guessed", routes, events and tables, test S3 | 6 |
-| Kotlin | Before the request for the Android app |
+| Tests with the Android SDK or in an Android emulator, and Flutter on a phone or in a simulator | After an experiment of their own, before the first request that needs them. The owner must accept the licence of the Android SDK first |
 | Other harnesses, a second reviewer, Telegram, desktop app, maintain mode | After 6 |
 
 ## List 2: feedback, answers and open points
@@ -95,13 +101,14 @@ Earlier feedback is solved, except the failed task (4b) and test S5 (part 10).
 | The commands of a guide use the real home folder. The guide does not say how to update or back up | 9 |
 | A new title of a contract or a part is shown only on its own page | 12: the list names it once. The other pages show the new title without a mark, and that stays |
 | The notes on Swift, the simulator, Python, and a behaviour in two parts | 2, 3, 4 |
+| Kotlin was not tried, and Rust needs another way for the ids | 15 |
 | `local-api` has more than 600 words | 14 |
 
 **Open points, later**
 
 | Point | When |
 |---|---|
-| An agent can move `main`, the rough rule for "breaks", steps for tasks, "No record" and stopped requests, a refused merge builds everything again, packages of Swift and Python, lock files, `.npmrc`, 400 lines, a contract inside one part | 4b |
+| An agent can move `main`, the rough rule for "breaks", steps for tasks, "No record" and stopped requests, a refused merge builds everything again, new packages in all languages except TypeScript, lock files, `.npmrc`, 400 lines, a contract inside one part | 4b |
 | All points on tests that failed first, a test that does not compile, reviewers who do not know the other tasks, temporary solutions that were not replaced, imports that the scanner misses, the growing log, control characters in the terminal, guide steps for a person in the queue | 4c |
 | The first real plan limit, usage credits, the points on the reader check, the order of features, a page with all words, long flows, the real port of the product in the guide check | Part 10 |
 | One gate for all roles, notifications without an open tab | After 6 |
@@ -117,7 +124,7 @@ Earlier feedback is solved, except the failed task (4b) and test S5 (part 10).
 - Modules depend on `@maket/contracts` and never on each other. Only `runner`, `server` and `cli` connect modules. When a package gets a new import, its `package.json` and its page in `maket/description` change in the same task.
 - No new package from a registry, neither at run time nor for tests.
 - "The test files beside them" means `<name>.test.ts` beside each changed file. One that does not exist yet is created. The tests of the browser files are in `packages/web/test`.
-- **No automatic test starts a real agent.** Only tasks 2 and 9 start one, by hand, for at most 1 and 3 dollars. All experiments of milestone 4 together stop at 30 dollars, counted in the file that `experiments/swift.ts` uses.
+- **No automatic test starts a real agent.** Only tasks 2, 15 and 9 start one, by hand, for at most 1, 1 and 3 dollars. All experiments of milestone 4 together stop at 30 dollars, counted in the file that `experiments/swift.ts` and `experiments/languages.ts` use.
 - **Only `adapters/harness-claude-code`, `packages/cli/src/serve.ts` and `packages/cli/src/project.ts` may name Claude Code or Anthropic,** in code, texts and tests. `README.md`, `RUNBOOK.md` and `docs` may name it.
 - Never use `--dangerously-skip-permissions`, `--permission-mode bypassPermissions` or `--bare`.
 - The browser writes text only with `textContent`, never HTML. No `style` attribute: use `element.style`. Files in `packages/web/public` have flat names with letters, digits, `_` and `-`.
@@ -126,7 +133,7 @@ Earlier feedback is solved, except the failed task (4b) and test S5 (part 10).
 - **This repository is public.** No name of a person, a private product, an organisation or an account, no email address and no path of a home folder, in a file or a commit message. This counts for recorded output too.
 - Work in this directory on the branch `milestone-4a`, without a worktree. Commit after every task with the git identity that is already set. Do not push or merge.
 - After every task these three are green, called "the three checks" below: `pnpm test`, `pnpm types`, `node packages/cli/src/main.ts check .`
-- A test that needs `swift`, `xcrun` or `python3` is skipped with a reason when the program is missing. Tests that build Swift code run only with `MAKET_SWIFT_TESTS=1`, because they take minutes.
+- A test that needs a program of a language, such as `swift`, `python3`, `go` or `cargo`, is skipped with a reason when the program is missing. Tests that build Swift code run only with `MAKET_SWIFT_TESTS=1`, because they take minutes.
 - When a schema of the local API changes, write `maket/description/contracts/local-api/schema.json`, its examples and the table in `contract.md` again in the same task.
 - **A new role** needs an entry in each of these places: `RoleSchema`, `resultSchemas`, `schemas` in `packages/runner/src/session.ts`, `Ports.harness` in `serve.ts` and `memory.ts`, `results` in `memory.ts`, `nameOf` in `state.ts`, `sessionEnded` in `decide.ts`, `ALONE` in `hold.ts`, `tokensByRole` in `health.ts` with its row in `words.js` and in `text.ts`, `ROLES` in `harness-fake`, `FIELDS` in `replay.ts`, `models` in `settings.ts` and in `README.md`.
 
@@ -147,6 +154,7 @@ Earlier feedback is solved, except the failed task (4b) and test S5 (part 10).
 | `-resultBundlePath "$MAKET_REPORT.xcresult"` works. `xcrun xcresulttool get test-results tests --path <folder>` prints JSON with `testNodes`, each with `name`, `nodeType`, `result` and `children`. The names have no backticks | The same |
 | The report of Swift Testing has the function name with backticks and `()`, such as `` `[shop.prices/1] doubles`() ``. `behavioursIn` finds the id in it | The same |
 | `xcodebuild` and `swift` work with `HOME` and `CFFIXED_USER_HOME` set to an empty folder | The same |
+| Go, Rust, Kotlin without Android, and Flutter without a phone work in the sandbox with the chosen ways. 3 of 3 runs each | `docs/experiments/languages.md` |
 | One session covers 10,025 entries in ranges, without a gap | `docs/experiments/documents.md` |
 | `git clone -o maket -b main <file>.bundle` and later `git pull --ff-only maket main` work after the file was replaced. `git bundle list-heads` ends with 1 for a file that is no bundle | Tried on 2027-01-02 with small repositories, in one account |
 | `git checkout --force --detach <commit>` replaces changed files and keeps files that git ignores | The same |
@@ -176,10 +184,10 @@ packages/web/public/          tasks.js       new: all tasks, and one task
 packages/cli/src/             documents.ts   new: reads a file or a folder
                               main.ts text.ts serve.ts config.ts settings.ts                    changed
 packages/conformance/src/     store.ts workspace.ts                                            changed
-adapters/checks-local/src/    xcresult.ts    new    index.ts guide.ts                          changed
-adapters/scanner-imports/     renamed from scanner-typescript: index.ts files.ts typescript.ts swift.ts python.ts
+adapters/checks-local/src/    xcresult.ts json-lines.ts   new    index.ts guide.ts            changed
+adapters/scanner-imports/     renamed from scanner-typescript: index.ts files.ts typescript.ts swift.ts python.ts go.ts rust.ts kotlin.ts dart.ts
 adapters/store-file/src/index.ts, adapters/workspace-git/src/{index,copy}.ts                   changed
-adapters/harness-claude-code/src/arguments.ts                                                  changed
+adapters/harness-claude-code/src/   toolchains.ts   new    arguments.ts index.ts            changed
 examples/gardens/             new: three parts, documents, pictures, script
 ```
 
@@ -196,10 +204,10 @@ examples/gardens/             new: three parts, documents, pictures, script
 
 ```ts
 // ports.ts, SessionRequestSchema gets:
-/** What the test command of the part needs: Swift must write to the temporary folder of the account, and the simulator can't run in a sandbox. */
-toolchain: z.enum(["swift", "simulator"]).exactOptional()
+/** What the commands of the part need: Swift must write to the temporary folder of the account, and the simulator can't run in a sandbox. */
+toolchains: z.array(ToolchainSchema).exactOptional()          // Toolchain = "swift" | "simulator", and task 15 adds more
 // runner/src/toolchain.ts
-export const toolchainOf: (commands: (string | null)[]) => "swift" | "simulator" | null;
+export const toolchainsOf: (commands: (string | null)[]) => Toolchain[];
 // checks-local
 export const createLocalChecks: (o: { folder: string; env?: Record<string, string>; now?: () => number }) => Checks;   // `folder` holds the reports, and from task 9 the home folder
 export const readTestResults: (json: string) => { name: string; passed: boolean; reason: string }[] | null;             // null when it can't be read
@@ -209,8 +217,8 @@ export const readTestResults: (json: string) => { name: string; passed: boolean;
 **Rules:**
 
 - **First record the logs of 3b,** before any other change, as `milestone-3a-*` was recorded: the example with `--source examples/notes/requirements.md`, stopped before the decision, killed while two tasks are built, and complete. Replace each path by `/tmp/project`. `memory.ts` gets `milestone3bLog`, and `milestone-1.test.ts` uses it wherever it uses `milestone3aLog`.
-- `toolchainOf` gives `simulator` for a command with the word `xcodebuild`, else `swift` for `swift test`, `swift build` or `swift run`, else null. A build session gets it from the commands of its part. An end-to-end task gets the strongest of all parts. Sessions that can't write never get it.
-- `arguments.ts`, with the sandbox on and only on macOS: both values add the real path of `getconf DARWIN_USER_TEMP_DIR` to `allowWrite`. `simulator` also adds `excludedCommands: ["xcodebuild *", "xcrun simctl *"]`. Without `toolchain`, the settings are exactly those of today.
+- `toolchainsOf` gives `simulator` for a command with the word `xcodebuild`, and `swift` for `swift test`, `swift build` or `swift run`. A build session gets it from the commands of its part. An end-to-end task gets those of all parts. Sessions that can't write never get it.
+- `arguments.ts`, with the sandbox on and only on macOS: both values add the real path of `getconf DARWIN_USER_TEMP_DIR` to `allowWrite`. `simulator` also adds `excludedCommands: ["xcodebuild *", "xcrun simctl *"]`. Without `toolchains`, the settings are exactly those of today.
 - **Reports** go to a new folder below `checksDir/reports`, which is removed after the command. After a command, Maket reads every one of these that exists, and puts the tests together: `report.xml`, `report-swift-testing.xml`, `report.xml.xcresult`. The last one is read with `xcrun xcresulttool get test-results tests --path <folder>`.
 - In the JSON, each node with the `nodeType` "Test Case" is a test, at any depth. "Passed" and "Expected Failure" passed. "Skipped" is left out. Everything else failed, with the names of its "Failure Message" nodes as the reason.
 - A report folder that can't be read gives `finished: false`, with the output of `xcresulttool`. It never gives `isWithoutReport`.
@@ -248,9 +256,9 @@ def _ids_in_report(request, record_xml_attribute):
 
 ```ts
 // toolchain.test.ts
-const rows: [(string | null)[], "swift" | "simulator" | null][] = [
-  [["pnpm test", null], null], [["swift test --parallel", null], "swift"], [["swift test", "xcodebuild build -scheme A"], "simulator"],
-  [["cd ios && xcodebuild test"], "simulator"], [["node swift.js"], null],
+const rows: [(string | null)[], Toolchain[]][] = [
+  [["pnpm test", null], []], [["swift test --parallel", null], ["swift"]], [["swift test", "xcodebuild build -scheme A"], ["swift", "simulator"]],
+  [["cd ios && xcodebuild test"], ["simulator"]], [["node swift.js"], []],
 ];
 // arguments.test.ts
 test("without a toolchain the sandbox is the one of milestone 3b", …);                  // deepEqual with the object written out
@@ -271,7 +279,7 @@ test("a report folder that can't be read is not finished, and says why", …);  
 - [ ] **Step 3: Run** `node --test "packages/runner/src/*.test.ts" "adapters/checks-local/src/*.test.ts" "adapters/harness-claude-code/src/*.test.ts"`. Expected: FAIL.
 - [ ] **Step 4: Implement.**
 - [ ] **Step 5: Run** the three checks. Expected: PASS.
-- [ ] **Step 6: Try it with the real agent,** at most 1 dollar. `swift.ts` gets the case `folder`: the package of the experiment in the folder `ios`, the settings from `argumentsFor` with `toolchain: "simulator"`, and the commands `cd ios` and then `xcodebuild test …` in two calls. It must pass twice. When it does not, tell the agent to use `xcodebuild -workspace <folder>/.swiftpm/xcode/package.xcworkspace` from the project folder, and try that twice. Write the result into `docs/experiments/swift.md`.
+- [ ] **Step 6: Try it with the real agent,** at most 1 dollar. `swift.ts` gets the case `folder`: the package of the experiment in the folder `ios`, the settings from `argumentsFor` with `toolchains: ["simulator"]`, and the commands `cd ios` and then `xcodebuild test …` in two calls. It must pass twice. When it does not, tell the agent to use `xcodebuild -workspace <folder>/.swiftpm/xcode/package.xcworkspace` from the project folder, and try that twice. Write the result into `docs/experiments/swift.md`.
 - [ ] **Step 7: Try `conftest.py`** in a virtual environment with pytest 8.4.2, and keep the report as `recorded/pytest.xml` with a test in `junit.test.ts`.
 - [ ] **Step 8: Commit** `feat: tests in Swift, in the iOS simulator and in Python`
 
@@ -390,6 +398,119 @@ test("the recorded logs prove the same features as before", …);               
 ---
 
 # Session 2
+
+Tasks 15 and 16 are built before task 5. They have these numbers so that the other tasks keep theirs.
+
+### Task 15: Tests in Go, Rust, Kotlin and Flutter
+
+**Files:** Create `adapters/checks-local/src/json-lines.ts`, `adapters/checks-local/src/recorded/{go.jsonl,go-broken.jsonl,flutter.jsonl,flutter-broken.jsonl,nextest.xml,gradle.xml}`, `adapters/harness-claude-code/src/toolchains.ts`. Modify `packages/contracts/src/ports.ts`, `packages/runner/src/{toolchain,verify,effects,templates,prompts}.ts`, `packages/description/src/check.ts`, `adapters/checks-local/src/index.ts`, `adapters/harness-claude-code/src/{arguments,index}.ts`, `packages/cli/src/settings.ts`. Test: the test files beside them.
+
+**Interfaces:**
+- Consumes: `Toolchain`, `toolchainsOf` (task 2).
+- Produces:
+
+```ts
+// ports.ts: Toolchain = "swift" | "simulator" | "go" | "rust" | "kotlin" | "flutter"
+// runner/src/verify.ts
+/** `known` holds the ids of all behaviours. A name without brackets can begin with an id that is written as a name, such as notes_greet_1_greets. */
+export const behavioursIn: (name: string, known: string[]) => string[];
+// checks-local/src/json-lines.ts
+export const readGoTests: (text: string) => { name: string; passed: boolean; reason: string }[];
+export const readDartTests: (text: string) => { name: string; passed: boolean; reason: string }[];
+// harness-claude-code/src/toolchains.ts
+export type ToolchainRules = { hosts: string[]; env: Record<string, string>; weakerNetwork: boolean };
+export const rulesFor: (toolchains: Toolchain[], packages: string, path: string) => ToolchainRules;
+/** Writes the two files for Gradle, and clones Flutter when the clone is missing or has another version. */
+export const prepareToolchains: (toolchains: Toolchain[], packages: string) => Promise<void>;
+```
+
+**Rules:**
+
+- **Everything about the sandbox** is the chosen way of `docs/experiments/languages.md`. It counts only for an agent whose part needs it, as for Swift. Take the start script for Gradle and its properties from `experiments/languages.ts` word for word. `SSL_CERT_FILE` is set only on macOS.
+- `toolchainsOf`: the word `go` gives `go`, `cargo` gives `rust`, `gradle` or `gradlew` gives `kotlin`, `flutter` or `dart` gives `flutter`. Each counts only at the beginning of a command, also after `&&`, `;` or `cd <folder> &&`.
+- `JAVA_HOME`, `RUSTUP_HOME` and `ANDROID_HOME` are passed on to agents and to the commands of Maket, when they are set.
+- The clone is in `<packages>/flutter-<version>`, so that two versions can be used. It is made under another name and then renamed, because two agents can start at the same time. Flutter is found through `PATH`. When it is missing, the agent starts without it, and its command fails with its own message.
+- **Reports.** After a command, Maket also reads `report.xml.go.json`, `report.xml.dart.json` and every `.xml` in the folder `report.xml.d`, at any depth.
+  - Go: each `pass` or `fail` with a `Test` is a test, and its `output` lines are the reason. A `skip` is left out. A `build-fail` is a failed test with the name `<ImportPath> does not compile`, and the `build-output` lines are its reason.
+  - Flutter: each `testDone` that is not `hidden` is a test. A skipped one is left out. The `error` events are the reason.
+  - A last line that is not complete is left out, because a stopped command can leave one.
+- **Ids.** In brackets, `_` at the beginning of an id is removed, because Go writes it for a space. Without brackets, each word of the form `[A-Za-z0-9_]+` is compared with the known ids, written in small letters with `_` for each other character. The word must begin with such an id, followed by `_` or its end. The longest one counts. When the rest begins with another id, this one counts too.
+- `checkDescription`, only for a part with `cargo` or `gradle` in its test command: `The ids <a> and <b> look the same in the names of tests in this language. Give one of the features another name`.
+- **What the agents are told,** added to the list of task 2:
+
+````text
+- Go: `go test -json ./... > "$MAKET_REPORT.go.json"`. The id stands in the name of a subtest: t.Run("[shop.prices/1] doubles", …).
+- Rust: `rm -f target/nextest/maket/report.xml; cargo nextest run --no-fail-fast --no-tests=pass --profile maket; code=$?; cp target/nextest/maket/report.xml "$MAKET_REPORT"; exit $code`, with [profile.maket.junit] and path = "report.xml" in .config/nextest.toml. A name can't hold brackets, so the function is called shop_prices_1_doubles. Tests in comments are not in the report.
+- Kotlin: `gradle test --continue`. In the build file, each task of the type Test sets reports.junitXml.outputLocation to the folder "$MAKET_REPORT.d/<project>-<task>" when MAKET_REPORT is set. The function is called shop_prices_1_doubles. Use the installed `gradle`, and not `./gradlew`.
+- Flutter: `flutter test --file-reporter "json:$MAKET_REPORT.dart.json"`. Dart without Flutter: `dart test` with the same option. The id stands in the text of the test: test('[shop.prices/1] doubles', …).
+````
+
+- [ ] **Step 1: Record the reports** with the small projects of the experiment, and replace each path by `/tmp/project`.
+- [ ] **Step 2: Write the failing tests**
+
+```ts
+// json-lines.test.ts
+test("the tests of Go, with a reason and without the skipped one", …);
+test("Go code that does not compile is a failed test with the message of the compiler", …);
+test("the tests of Flutter, and a file that can't be loaded", …);
+test("a last line that is not complete is left out", …);
+// verify.test.ts
+const names: [string, string[]][] = [
+  ["TestA/[notes.greet/2,_notes.greet/3]_is_wrong", ["notes.greet/2", "notes.greet/3"]],
+  ["tests::notes_greet_1_greets", ["notes.greet/1"]], ["notes_greet_12_greets()", ["notes.greet/12"]],
+  ["notes_greet_1_notes_greet_2_both", ["notes.greet/1", "notes.greet/2"]], ["notes_greetings_1", []], ["my_notes_greet_1_x", []],
+];
+// check.test.ts: two ids that look the same, with `cargo` and with `node --test`
+// checks-local/src/index.test.ts: a folder with the reports of two test classes
+// arguments.test.ts
+test("a part in TypeScript gets no address and no variable of another language", …);
+test("only Flutter gets the weaker network isolation", …);
+// toolchains.test.ts, with a small folder in place of Flutter: cloned once, again for another version, and two at the same time
+```
+- [ ] **Step 3: Run** `node --test "packages/*/src/*.test.ts" "adapters/*/src/*.test.ts"`. Expected: FAIL.
+- [ ] **Step 4: Implement.**
+- [ ] **Step 5: Run** the three checks. Expected: PASS.
+- [ ] **Step 6: Try it with the real agent,** at most 1 dollar. `experiments/languages.ts` gets the case `maket`, which uses `argumentsFor` and `prepareToolchains` without any change. Each language must pass twice. This needs the programs of all four languages. When one is missing, ask the owner before you install it.
+- [ ] **Step 7: Commit** `feat: tests in Go, Rust, Kotlin and Flutter`
+
+---
+
+### Task 16: Import readers for Go, Rust, Kotlin and Dart
+
+**Files:** Create `adapters/scanner-imports/src/{go,rust,kotlin,dart}.ts`. Modify its `index.ts` and its page. Test: `adapters/scanner-imports/src/{go,rust,kotlin,dart,index}.test.ts`.
+
+**Interfaces:**
+- Consumes: `Project`, `Reader` (task 3).
+- Produces: `createScanner()` uses all seven readers. `.kt`, `.kts`, `.java`, `.go`, `.rs` and `.dart` leave the list of endings that Maket can't read.
+
+**Rules:**
+
+- The walk also leaves out `target`, `build`, `.gradle`, `.dart_tool` and `vendor`, but only beside a `Cargo.toml`, a Gradle file, a `pubspec.yaml` or a `go.mod`. A part may have a folder called `build`.
+- Each reader removes comments and texts first, as the one for Swift does. In Go and Dart, the text after `import` stays.
+- **Go:** `import "a/b"` and the form with parentheses, with any name before the path. The path begins with the `module` of a `go.mod`, and the rest is the folder.
+- **Rust:** a crate of the project counts when its name stands before `::`, or after `use` or `extern crate`, and when the `Cargo.toml` of the file names it. `-` becomes `_`. When two parts are in one crate, both are `notChecked`, because Rust needs no import between them. So is a part whose `Cargo.toml` gives a dependency another name with `package =`.
+- **Kotlin and Java:** the line `package a.b` says to which package a file belongs. Each place where the code names a known package, followed by `.`, is an import of it, also without the word `import`. The longest known package counts. A package with files of two parts makes both `notChecked`.
+- **Dart:** `import`, `export` and `part`, also the files after `if (…)`. `package:<name>/x.dart` is `lib/x.dart` beside the `pubspec.yaml` with this name. Every other path begins at the folder of the file.
+
+- [ ] **Step 1: Write the failing tests,** one table for each language, as in task 3:
+
+```ts
+const go = [[`import "example.com/notes/store"`, ["store"]], [`import (\n\ts "example.com/notes/store"\n\t"fmt"\n)`, ["store"]], [`// import "example.com/notes/store"`, []]];
+const rust = [["use notes_store::name;", ["store"]], ["fn f() { notes_store::name(); }", ["store"]], ["use serde::Serialize;", []], [`let t = "notes_store::x";`, []]];
+const kotlin = [["import notes.store.name", ["store"]], ["import notes.store.*", ["store"]], ["val n = notes.store.name()", ["store"]], ["import java.io.File", []]];
+const dart = [["import 'package:store/store.dart';", ["store"]], ["export '../../store/lib/store.dart';", ["store"]], ["import 'a.dart' if (dart.library.io) 'package:store/io.dart';", ["store"]], ["import 'dart:io';", []]];
+test("two parts in one crate, and in one package of Kotlin, are not checked", …);
+test("a folder called build in a part with TypeScript is still read", …);
+test("a forbidden import is refused in each of the seven languages", …);          // in packages/runner/src/runner.test.ts
+```
+- [ ] **Step 2: Run** `node --test "adapters/scanner-imports/src/*.test.ts"`. Expected: FAIL.
+- [ ] **Step 3: Implement.** In the test of task 3 with Swift and Kotlin code, C# takes the place of Kotlin.
+- [ ] **Step 4: Run** the three checks. Expected: PASS.
+- [ ] **Step 5: Commit** `feat: Maket reads the imports of Go, Rust, Kotlin and Dart`
+
+---
+
+# Session 3
 
 ### Task 5: Several documents, kept beside the log
 
@@ -626,7 +747,7 @@ test("a request of milestone 3b can be continued", …);                        
 
 ---
 
-# Session 3
+# Session 4
 
 ### Task 9: The guide says how to update and back up
 
@@ -899,9 +1020,9 @@ test("the gardens example goes from a folder of documents to a second request", 
 **Files:** Modify `docs/terms.md`, `README.md`, `RUNBOOK.md`, `docs/open-points.md`, the design, `maket/description/**`. Create `docs/feedback/milestone-4a.md`.
 
 - [ ] **Step 1: `docs/terms.md`.** "Source document" now means one or several files. Add "Design file", "Coverage check", "Shared folder", "Copy", "History file", "All tasks" and "Changes since last viewed", each with one meaning. "Update", "Back up", "Restore", "Deploy" and "Keys" are chapters of the guide.
-- [ ] **Step 2: `README.md`.** What can be sent, and how a later request continues. How the owner gets the commits: the clone, `origin`, the later pull, that the remote must be private because the history holds the documents, and that commits of the owner can't be taken in before 4b. What `xcodebuild` may do outside the sandbox. `models.coverage`. What to install for Swift and Python. The commands `tasks` and `seen`. Both examples.
+- [ ] **Step 2: `README.md`.** What can be sent, and how a later request continues. How the owner gets the commits: the clone, `origin`, the later pull, that the remote must be private because the history holds the documents, and that commits of the owner can't be taken in before 4b. What `xcodebuild` may do outside the sandbox. `models.coverage`. What to install for each language, in which account, and what the weaker network protection for Flutter means. The commands `tasks` and `seen`. Both examples.
 - [ ] **Step 3: `RUNBOOK.md`.** Part 9 becomes three parts of milestone 4, as in the overview plan, and gets a section "Try 4a" with at least these rows: the gardens example, the clone and the pull in the owner's own account, a folder of documents with the real agent and a limit of 15 dollars, and "Changes since last viewed" after a night. Part 10.3 says `--source <folder>`, and 10.7 says `--continue`.
-- [ ] **Step 4: `docs/open-points.md`.** Remove what list 2 calls solved. Move the rest as list 2 says. Add the new limits, at least these: Swift modules are found only through `Package.swift`, so a project with only an Xcode project finds no import inside it. Two simulator tests at the same time use one device. An excluded command runs code of the agent without limits. The commands of a guide download their packages again. A program that finds the home folder in another way can still use the real one. `importlib` and `NSClassFromString` are not seen. The history file grows with each design file. A log of 4a can't be opened with 3b.
+- [ ] **Step 4: `docs/open-points.md`.** Remove what list 2 calls solved. Move the rest as list 2 says. Add the new limits, at least these: Swift modules are found only through `Package.swift`, so a project with only an Xcode project finds no import inside it. Two simulator tests at the same time use one device. An excluded command runs code of the agent without limits. The commands of a guide download their packages again. A program that finds the home folder in another way can still use the real one. `importlib`, `NSClassFromString` and reflection in Java are not seen. Maket does not ask about new packages in any language except TypeScript before 4b, and Gradle and Cargo run code of packages while they build. `./gradlew` can't download Gradle in the sandbox. Android and Flutter on a phone were not tried. The history file grows with each design file. A log of 4a can't be opened with 3b.
 - [ ] **Step 5: Maket's own pages.** Divide the page `local-api` so that no page has more than 400 words, and no note is left in `check .`. New or changed features: documents, coverage, the guide, tasks, changes. Each behaviour has its id in a test, and `behaviours.test.ts` finds it.
 - [ ] **Step 6: The design.** Correct it where the code is different now, and say so in the commit message.
 - [ ] **Step 7: Prepare `docs/feedback/milestone-4a.md`** with the headings of the runbook, and nothing filled in.
