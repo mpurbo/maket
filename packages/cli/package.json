@@ -12,7 +12,7 @@
     "@maket/harness-claude-code": "workspace:*",
     "@maket/harness-fake": "workspace:*",
     "@maket/runner": "workspace:*",
-    "@maket/scanner-typescript": "workspace:*",
+    "@maket/scanner-imports": "workspace:*",
     "@maket/server": "workspace:*",
     "@maket/store-file": "workspace:*",
     "@maket/views": "workspace:*",

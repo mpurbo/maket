@@ -170,6 +170,6 @@ export const pagesSection = (isNew: boolean): string => [
   FIELDS,
   "Each page starts with its fields as YAML between two lines of ---. A test command writes a JUnit report to the file named in $MAKET_REPORT.",
   TEST_COMMANDS,
-  "Maket runs the test command of every part after each merge. For a part that has no files yet it must succeed without tests.",
+  "Maket runs the test command of every part after each merge. For a part that has no files yet it must succeed without tests. The check command of a part runs after each merge too, when the part has files.",
   ...Object.entries(TEMPLATES).map(([kind, { path, text }]) => `### ${path}\n\n\`\`\`\`\n${(kind === "overview" && isNew ? newOverview : text).trimEnd()}\n\`\`\`\``),
 ].join("\n\n");

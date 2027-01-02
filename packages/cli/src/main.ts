@@ -150,7 +150,7 @@ const commands: Record<string, (args: string[], io: Io) => Promise<number>> = {
   check: async (args, io) => {
     if (args.length !== 1) throw new WrongUse();
     const { problems, notes, notChecked } = await checkProject(resolve(args[0]!));
-    for (const part of notChecked) io.out(`Note: the imports of the part ${part} were not checked, because it has no code that Maket can read.`);
+    for (const part of notChecked) io.out(`Note: the imports of the part ${part} were not checked, because it has no code yet, or code that Maket can't read.`);
     for (const n of notes) io.out(`Note: ${n.where}: ${n.what}`);
     for (const p of problems) io.err(`${p.where}: ${p.what}`);
     if (problems.length === 0) io.out("No problems. The description can be read, and the code imports only what it allows.");

@@ -44,7 +44,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/conformance
 
-  adapters/scanner-typescript:
+  adapters/scanner-imports:
     dependencies:
       '@maket/contracts':
         specifier: workspace:*
@@ -111,9 +111,9 @@ importers:
       '@maket/runner':
         specifier: workspace:*
         version: link:../runner
-      '@maket/scanner-typescript':
+      '@maket/scanner-imports':
         specifier: workspace:*
-        version: link:../../adapters/scanner-typescript
+        version: link:../../adapters/scanner-imports
       '@maket/server':
         specifier: workspace:*
         version: link:../server

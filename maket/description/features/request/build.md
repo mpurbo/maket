@@ -9,8 +9,8 @@ steps:
     - { id: risk, text: "Does the task touch a risk area, such as code that deletes files?", no: merge }
     - { id: review, text: "Two other agents review the code." }
     - { id: both, text: "Do both approve?", no: third }
-    - { id: merge, text: "Maket adds the task to the branch of the request, and tests every part." }
-    - { id: green, text: "Do all tests pass?", no: third }
+    - { id: merge, text: "Maket adds the task to the branch of the request, and tests and checks every part." }
+    - { id: green, text: "Do all tests and checks pass?", no: third }
     - { id: done, text: "The task is complete.", end: complete }
     - { id: third, text: "Was this the third attempt?", no: write }
     - { id: failed, text: "The task has failed. Maket does not try it again.", end: failed }
@@ -25,6 +25,7 @@ behaviours:
   - { id: 8, part: runner, text: "A part that has no tests yet does not stop the merge of a task of another part." }
   - { id: 9, part: views, text: "The Build Dashboard shows what each agent does now, which attempt it is, and why the last attempt failed." }
   - { id: 10, part: runner, text: "What an agent reports about its work is only shown, and Maket stores it in no file." }
+  - { id: 11, part: runner, text: "If the check command of a part that has files fails after a merge, Maket refuses the merge and names the command." }
 ---
 
 One agent works on a task, in a folder of its own. Maket accepts the task only when its tests prove the new behaviour, and then merges it into the branch of the request.

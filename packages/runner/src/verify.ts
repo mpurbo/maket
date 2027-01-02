@@ -30,6 +30,8 @@ export const endOf = (output: string): string => (output.trim() === "" ? "It wro
 const howToRepeat = (dir: string, command: string): string =>
   `\nTo repeat it: ${commandLine("cd", dir)} && MAKET_REPORT="$(mktemp -d)/report.xml" ${commandLine("sh", "-c", command)}`;
 
+export const checkFailureOf = (command: string, output: string): string => `The check command failed: ${command}\n${endOf(output)}`;
+
 /** Why this run of the tests is not a success, or null. `dir` is null when the tested files are gone afterwards. */
 export const failureOf = (command: string, run: TestRun, dir: string | null): string | null => {
   const failed = run.tests.filter((t) => !t.passed).map((t) => t.name);
@@ -87,7 +89,7 @@ export const verifyTask = async (i: VerifyInput): Promise<VerifyReport> => {
   const early = withTests === null ? [] : await stillTooEarly(tooEarly(task.behaviours, base, withTests));
 
   const outside = outsidePaths(task, i.changed).map((where) => ({ where, what: "The task changed this file, which is outside its paths" }));
-  const failedCheck = check === null || check.ok ? [] : [{ where: task.id, what: `The check command failed: ${commands.check}\n${endOf(check.output)}${howToRepeat(i.headDir, commands.check!)}` }];
+  const failedCheck = check === null || check.ok ? [] : [{ where: task.id, what: `${checkFailureOf(commands.check!, check.output)}${howToRepeat(i.headDir, commands.check!)}` }];
   const failure = failureOf(commands.test, head, i.headDir);
   const failedTests = failure === null ? [] : [{ where: task.id, what: failure }];
 

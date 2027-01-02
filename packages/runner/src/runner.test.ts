@@ -1346,6 +1346,55 @@ test("a merge is refused when a part imports from a part that its page does not 
   assert.equal(phase(runner), "closed");
 });
 
+/** The example with these check commands, and with files for the parts in `built`. Gives every check command that ran on the merged files, and the refused merges. */
+const withChecks = async (commands: Record<string, string>, built: string[], run: (command: string) => boolean = () => true) => {
+  const files = shaped.files.map((f) => {
+    const command = commands[/^parts\/(.*)\/part\.md$/.exec(f.path)?.[1] ?? ""];
+    return command === undefined ? f : { ...f, text: f.text.replace(/^( +)(test: .*)$/m, `$1$2\n$1check: ${command}`) };
+  });
+  const ran: string[] = [];
+  const m = memory({
+    answer: answers({ "shape:1:1": { ...shaped, files } }),
+    ports: ({ ports: { checks }, changeDir }) => ({
+      checks: {
+        ...checks,
+        run: async (i) => {
+          if (i.dir !== changeDir) return { ok: true, output: "" };
+          ran.push(i.command);
+          return run(i.command) ? { ok: true, output: "" } : { ok: false, output: "a.ts: wrong type" };
+        },
+      },
+    }),
+  });
+  for (const part of built) {
+    mkdirSync(join(m.changeDir, part), { recursive: true });
+    writeFileSync(join(m.changeDir, part, "main.ts"), "");
+  }
+  const runner = await complete(m);
+  return { ran, runner, refused: runner.events(0).flatMap((e) => (e.data.kind === "merge-refused" ? [e.data.problems] : [])) };
+};
+
+test("[request.build/11] a check command that fails after the merge refuses the merge", async () => {
+  let runs = 0;
+  const { refused, runner } = await withChecks({ service: "lint-service" }, ["service"], () => ++runs > 1);
+  assert.deepEqual(refused, [[{ where: "service", what: "The check command failed: lint-service\na.ts: wrong type" }]]);
+  assert.equal(phase(runner), "closed");
+});
+
+test("the check command of a part without files does not run", async () => {
+  const { ran } = await withChecks({ service: "lint-service", cli: "lint-cli" }, ["cli"]);
+  assert.deepEqual([...new Set(ran)], ["lint-cli"]);
+});
+
+test("two parts with the same check command run it once", async () => {
+  const merges = 3;
+  const { ran, refused } = await withChecks({ service: "lint", cli: "lint" }, ["service", "cli"]);
+  assert.deepEqual([ran, refused], [Array(merges).fill("lint"), []]);
+  let runs = 0;
+  const failed = await withChecks({ service: "lint", cli: "lint" }, ["service", "cli"], () => ++runs > 1);
+  assert.deepEqual(failed.refused.map((problems) => problems.map((p) => p.where)), [["cli, service"]]);
+});
+
 test("a merge records the parts whose imports could not be checked", async () => {
   const m = memory({ ports: () => ({ scanner: { scan: async () => ({ imports: [], notChecked: ["service"] }) } }) });
   const runner = await complete(m);

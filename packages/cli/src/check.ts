@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { Files, Problem } from "@maket/contracts";
 import { checkDescription, checkForm, compareWithCode, parseDescription } from "@maket/description";
-import { createTypeScriptScanner } from "@maket/scanner-typescript";
+import { createScanner } from "@maket/scanner-imports";
 
 const DESCRIPTION = "maket/description";
 
@@ -32,6 +32,6 @@ export const checkProject = async (project: string): Promise<Checked> => {
   const parsed = parseDescription(files);
   if (!parsed.ok) return { problems: parsed.problems, notes: [], notChecked: [] };
   const { problems, warnings } = checkForm(files, parsed.value);
-  const scan = await createTypeScriptScanner().scan(project, parsed.value.parts);
+  const scan = await createScanner().scan(project, parsed.value.parts);
   return { problems: [...checkDescription(parsed.value), ...compareWithCode(parsed.value, scan)], notes: [...problems, ...warnings], notChecked: scan.notChecked };
 };

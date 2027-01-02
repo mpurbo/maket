@@ -21,7 +21,7 @@ import type { ReaderPage } from "./reader.ts";
 import { runSession } from "./session.ts";
 import type { Running } from "./session.ts";
 import { commandsFor, toolchainsOf } from "./toolchain.ts";
-import { failureOf, verifyTask } from "./verify.ts";
+import { checkFailureOf, failureOf, verifyTask } from "./verify.ts";
 
 /** `harness` is set per role, so that another harness can review. */
 export type Ports = { harness: Record<Role, Harness>; workspace: Workspace; checks: Checks; store: Store; scanner: Scanner; notifier: Notifier; computer: Computer };
@@ -306,8 +306,9 @@ const verify = async (s: Shell, e: EffectOf<"verify-task">): Promise<Fact> => {
   };
 };
 
-const hasFiles = async (dir: string, patterns: string[]): Promise<boolean> =>
-  (await readdir(dir, { recursive: true })).some((file) => patterns.some((pattern) => matches(file, pattern)));
+const isAnyIn = (files: string[], patterns: string[]): boolean => files.some((file) => patterns.some((pattern) => matches(file, pattern)));
+
+const hasFiles = async (dir: string, patterns: string[]): Promise<boolean> => isAnyIn(await readdir(dir, { recursive: true }), patterns);
 
 /**
  * `files` holds the patterns of the test files. While none exists, a command that succeeds needs no report: a part can be merged before another one is built.
@@ -321,16 +322,29 @@ const runTests = async (s: Shell, i: { dir: string; command: string; files: stri
   return what === null ? [] : [{ where, what }];
 };
 
-/** Runs the tests of every part, and compares the imports in the code with the description. `notChecked` holds the parts whose imports can't be read. */
+/** Runs each different check command once. A part that nobody has built yet has no files, and can't stop a merge. `files` is what was there before any command ran. */
+const runChecks = async (s: Shell, dir: string, parts: PartPage[], files: string[]): Promise<Problem[]> => {
+  const problems: Problem[] = [];
+  const built = parts.filter((p) => p.commands.check !== null && isAnyIn(files, p.paths));
+  for (const command of new Set(built.map((p) => p.commands.check!))) {
+    const { ok, output } = await s.ports.checks.run({ dir, command, timeLimitMs: s.limits.commandMs });
+    if (!ok) problems.push({ where: built.filter((p) => p.commands.check === command).map((p) => p.id).join(", "), what: checkFailureOf(command, output) });
+  }
+  return problems;
+};
+
+/** Runs the tests and the check commands of every part, and compares the imports in the code with the description. `notChecked` holds the parts whose imports can't be read. */
 const checkMerged = async (s: Shell, dir: string): Promise<{ problems: Problem[]; notChecked: string[] }> => {
   const description = await descriptionOfChange(s);
   const commands = [...new Set(description.parts.map((p) => p.commands.test))];
   const problems: Problem[] = [];
+  const before = await readdir(dir, { recursive: true });
   // One after the other, because two parts may use the same port or file.
   for (const command of commands) {
     const parts = description.parts.filter((p) => p.commands.test === command);
     problems.push(...await runTests(s, { dir, command, files: parts.flatMap((p) => p.tests), where: parts.map((p) => p.id).join(", "), isKept: false }));
   }
+  problems.push(...await runChecks(s, dir, description.parts, before));
   const scan = await s.ports.scanner.scan(dir, description.parts);
   return { problems: [...problems, ...compareWithCode(description, scan)], notChecked: scan.notChecked };
 };

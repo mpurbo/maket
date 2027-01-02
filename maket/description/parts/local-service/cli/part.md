@@ -17,7 +17,7 @@ uses:
   - store-file
   - workspace-git
   - checks-local
-  - scanner-typescript
+  - scanner-imports
 commands:
   test: 'node --test --test-reporter=junit --test-reporter-destination="$MAKET_REPORT" "packages/cli/**/*.test.ts"'
 ---

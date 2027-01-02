@@ -10,7 +10,7 @@ import type { ClaudeCodeSettings } from "@maket/harness-claude-code";
 import { createFakeHarness } from "@maket/harness-fake";
 import type { FakeStep } from "@maket/harness-fake";
 import { createRunner } from "@maket/runner";
-import { createTypeScriptScanner } from "@maket/scanner-typescript";
+import { createScanner } from "@maket/scanner-imports";
 import { createEventNotifier, startServer } from "@maket/server";
 import { createFileStore } from "@maket/store-file";
 import { traceParent } from "@maket/views";
@@ -94,7 +94,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       limits: Number.isNaN(afterResetMs) ? {} : { afterResetMs },
       ports: {
         harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness, guide: harness },
-        workspace, store, checks: createLocalChecks({ folder: data.checksDir, env: { ...PACKAGE_RULES, ...checkEnv } }), scanner: createTypeScriptScanner(), notifier: notifications,
+        workspace, store, checks: createLocalChecks({ folder: data.checksDir, env: { ...PACKAGE_RULES, ...checkEnv } }), scanner: createScanner(), notifier: notifications,
         computer: createComputer({ env: o.env }),
       },
       batteryPercent: async () => {

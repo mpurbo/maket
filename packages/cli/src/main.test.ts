@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { notesFiles } from "../../description/src/fixture.ts";
 import { dataHome, ensureToken, projectData } from "./config.ts";
 import { API_KEY, commandsIn, emptyProject, EXAMPLE, finishedProject, folder, git, MAIN, maket, root, serve, serveAgent, serveWith, shell, statusWith, until, useAgent, write } from "./project.ts";
 import type { Engine } from "./project.ts";
@@ -31,6 +32,22 @@ test("`check` exits with 1 and names the file, when the command line tool import
   const { code, out } = await maket(root, "check", project);
   assert.equal(code, 1, out);
   assert.match(out, /cli\/src\/main\.ts: cli imports from service/);
+});
+
+test("`check` refuses a forbidden import in each language", async () => {
+  const languages: [string, string, string][] = [
+    ["cli/src/old.ts", `import "../../service/src/store.ts";`, "service/src/store.ts"],
+    ["cli/Sources/Tool/Main.swift", "import Shelf", "service/Sources/Shelf/Shelf.swift"],
+    ["cli/main.py", "import service.store", "service/store.py"],
+  ];
+  for (const [file, text, target] of languages) {
+    const project = folder("language");
+    for (const [path, page] of Object.entries(notesFiles)) write(project, join("maket/description", path), page);
+    for (const path of ["cli/Package.swift", "service/Package.swift", target]) write(project, path, "");
+    write(project, file, `${text}\n`);
+    const { code, out } = await maket(root, "check", project);
+    assert.deepEqual([code, out.split("\n").filter((line) => line.startsWith(`${file}: `)).length], [1, 1], out);
+  }
 });
 
 test("`check` names the page whose header can't be read", async () => {
