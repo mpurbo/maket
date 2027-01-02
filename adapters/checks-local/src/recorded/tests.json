@@ -1,0 +1,104 @@
+{
+  "devices" : [
+    {
+      "architecture" : "arm64",
+      "deviceId" : "00000000-0000-0000-0000-000000000000",
+      "deviceName" : "maket-experiment",
+      "modelName" : "iPhone 17e",
+      "osBuildNumber" : "24C64",
+      "osVersion" : "27.3",
+      "platform" : "iOS Simulator"
+    }
+  ],
+  "testNodes" : [
+    {
+      "children" : [
+        {
+          "children" : [
+            {
+              "children" : [
+                {
+                  "name" : "Test skipped: later",
+                  "nodeType" : "Skip Message"
+                }
+              ],
+              "name" : "[shop.prices/3] is turned off",
+              "nodeIdentifier" : "`[shop.prices/3] is turned off`()",
+              "nodeIdentifierURL" : "test://com.apple.xcode/Shop/ShopTests/%60%5Bshop.prices/3%5D%20is%20turned%20off%60()",
+              "nodeType" : "Test Case",
+              "result" : "Skipped"
+            },
+            {
+              "duration" : "0,000061s",
+              "durationInSeconds" : 6.103515625e-05,
+              "name" : "[shop.prices/1] doubles",
+              "nodeIdentifier" : "`[shop.prices/1] doubles`()",
+              "nodeIdentifierURL" : "test://com.apple.xcode/Shop/ShopTests/%60%5Bshop.prices/1%5D%20doubles%60()",
+              "nodeType" : "Test Case",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "name" : "Expectation failed: double(2) == 5\ndouble(2) → 4",
+                  "nodeType" : "Failure Message",
+                  "sourceLocation" : {
+                    "filePath" : "/tmp/project/Tests/ShopTests/ShopTests.swift",
+                    "lineNumber" : 6
+                  }
+                }
+              ],
+              "duration" : "0,0089s",
+              "durationInSeconds" : 0.008926153182983398,
+              "name" : "[shop.prices/2] is wrong on purpose",
+              "nodeIdentifier" : "`[shop.prices/2] is wrong on purpose`()",
+              "nodeIdentifierURL" : "test://com.apple.xcode/Shop/ShopTests/%60%5Bshop.prices/2%5D%20is%20wrong%20on%20purpose%60()",
+              "nodeType" : "Test Case",
+              "result" : "Failed"
+            },
+            {
+              "children" : [
+                {
+                  "children" : [
+                    {
+                      "name" : "XCTAssertEqual failed: (\"6\") is not equal to (\"7\")",
+                      "nodeType" : "Failure Message",
+                      "sourceLocation" : {
+                        "filePath" : "/tmp/project/Tests/ShopTests/ShopTests.swift",
+                        "lineNumber" : 10
+                      }
+                    }
+                  ],
+                  "duration" : "1s",
+                  "durationInSeconds" : 1.311722993850708,
+                  "name" : "test_old()",
+                  "nodeIdentifier" : "OldTests/test_old()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/Shop/ShopTests/OldTests/test_old",
+                  "nodeType" : "Test Case",
+                  "result" : "Failed"
+                }
+              ],
+              "name" : "OldTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/Shop/ShopTests/OldTests",
+              "nodeType" : "Test Suite",
+              "result" : "Failed"
+            }
+          ],
+          "name" : "ShopTests",
+          "nodeIdentifierURL" : "test://com.apple.xcode/Shop/ShopTests",
+          "nodeType" : "Unit test bundle",
+          "result" : "Failed"
+        }
+      ],
+      "name" : "Shop",
+      "nodeType" : "Test Plan",
+      "result" : "Failed"
+    }
+  ],
+  "testPlanConfigurations" : [
+    {
+      "configurationId" : "1",
+      "configurationName" : "Test Scheme Action"
+    }
+  ]
+}

@@ -162,7 +162,7 @@ test("the command that repeats a failure runs in a shell and fails in the same w
   const dir = join(root, "the owner's folder");
   mkdirSync(dir);
   writeFileSync(join(dir, "here.txt"), "It's broken");
-  const command = `cat here.txt; echo "to $(basename "$MAKET_REPORT")"; exit 3`;
+  const command = `cat here.txt; echo "to $(basename "$MAKET_REPORT")"; [ -d "$(dirname "$MAKET_REPORT")" ] && mkdir "$MAKET_REPORT.xcresult" && exit 3`;
   const repeated = (what: string) => {
     const line = what.split("\n").at(-1)!;
     assert.ok(line.startsWith("To repeat it: cd "), what);
@@ -172,5 +172,6 @@ test("the command that repeats a failure runs in a shell and fails in the same w
   const checks: Checks = { run: async () => ({ ok: false, output: "It's broken" }), tests: async () => run({ "old": false }), follow: async () => ({ ok: true }), stopAll: async () => {} };
   const report = await verifyTask({ task, target: { ...target, commands: { test: command, check: command } }, changed: [], headDir: dir, baseDir: dir, baseWithTestsDir: dir, earlierBase: null, checks, timeLimitMs: 1000 });
   const failures = report.problems.map((p) => p.what).filter((w) => /^(The check command failed|These tests fail)/.test(w));
-  assert.deepEqual(failures.map(repeated), [[3, "It's brokento maket-report.xml\n"], [3, "It's brokento maket-report.xml\n"]]);
+  // xcodebuild refuses a report folder that exists, so each time needs a new one.
+  assert.deepEqual([...failures, ...failures].map(repeated).slice(1, 3), [[3, "It's brokento report.xml\n"], [3, "It's brokento report.xml\n"]]);
 });

@@ -16,7 +16,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 type Step = Parameters<Checks["follow"]>[0]["steps"][number];
 const step = (run: string, expect: string | null = null): Step => ({ run, expect, stays: false });
 const stays = (run: string, expect: string | null = null): Step => ({ run, expect, stays: true });
-const follow = (steps: Step[], timeLimitMs = 20_000, checks = createLocalChecks()): Promise<Followed> => checks.follow({ dir, steps, timeLimitMs });
+const follow = (steps: Step[], timeLimitMs = 20_000, checks = createLocalChecks({ folder: join(dir, "checks") })): Promise<Followed> => checks.follow({ dir, steps, timeLimitMs });
 
 /** A port that nothing uses now. */
 const freePort = async (): Promise<number> => {
@@ -96,12 +96,12 @@ test("when a later step fails, the output also has what the service printed sinc
 
 test("a command of a guide sees the variables that are given, and not those of Maket", async () => {
   process.env["MAKET_TEST_SECRET"] = "secret";
-  const checks = createLocalChecks({ env: { GIVEN: "yes" } });
+  const checks = createLocalChecks({ folder: join(dir, "checks"), env: { GIVEN: "yes" } });
   assert.deepEqual(await follow([step(`echo "$GIVEN-$MAKET_TEST_SECRET."`, "yes-."), stays(`echo "$GIVEN-$MAKET_TEST_SECRET."; sleep 60`, "yes-.")], 20_000, checks), { ok: true });
 });
 
 test("a folder that does not exist gives the reason", async () => {
-  const result = await createLocalChecks().follow({ dir: join(dir, "missing"), steps: [stays("sleep 1", "x")], timeLimitMs: 1000 });
+  const result = await createLocalChecks({ folder: join(dir, "checks") }).follow({ dir: join(dir, "missing"), steps: [stays("sleep 1", "x")], timeLimitMs: 1000 });
   assert.ok(!result.ok);
   assert.match(result.output, /missing/);
 });
@@ -110,7 +110,7 @@ test("[guide/4] when the process that called follow is killed, the service ends 
   const port = await freePort();
   const caller = join(dir, "caller.ts");
   writeFileSync(caller, `import { createLocalChecks } from ${JSON.stringify(join(import.meta.dirname, "index.ts"))};
-void createLocalChecks().follow({ dir: ${JSON.stringify(dir)}, steps: [{ run: "node service.mjs ${port}", expect: "listens", stays: true }, { run: "touch begun.txt; sleep 60", expect: null, stays: false }], timeLimitMs: 60000 });
+void createLocalChecks({ folder: ${JSON.stringify(join(dir, "checks"))} }).follow({ dir: ${JSON.stringify(dir)}, steps: [{ run: "node service.mjs ${port}", expect: "listens", stays: true }, { run: "touch begun.txt; sleep 60", expect: null, stays: false }], timeLimitMs: 60000 });
 `);
   const child = spawn(process.execPath, [caller], { stdio: "ignore" });
   while (!existsSync(join(dir, "begun.txt"))) await pause(20);
@@ -123,7 +123,7 @@ test("[guide/4] when the process that called follow is killed, a command that wo
   const port = await freePort();
   const caller = join(dir, "caller-of-a-test.ts");
   writeFileSync(caller, `import { createLocalChecks } from ${JSON.stringify(join(import.meta.dirname, "index.ts"))};
-void createLocalChecks().follow({ dir: ${JSON.stringify(dir)}, steps: [{ run: "node service.mjs ${port}", expect: "listens", stays: false }], timeLimitMs: 60000 });
+void createLocalChecks({ folder: ${JSON.stringify(join(dir, "checks"))} }).follow({ dir: ${JSON.stringify(dir)}, steps: [{ run: "node service.mjs ${port}", expect: "listens", stays: false }], timeLimitMs: 60000 });
 `);
   const child = spawn(process.execPath, [caller], { stdio: "ignore" });
   while (!(await isOpen(port))) await pause(20);
@@ -133,7 +133,7 @@ void createLocalChecks().follow({ dir: ${JSON.stringify(dir)}, steps: [{ run: "n
 
 test("stopAll ends a service", async () => {
   const port = await freePort();
-  const checks = createLocalChecks();
+  const checks = createLocalChecks({ folder: join(dir, "checks") });
   const running = follow([service(port), step("echo $$ > stop.txt; sleep 60")], 60_000, checks);
   while (!existsSync(join(dir, "stop.txt")) || readFileSync(join(dir, "stop.txt"), "utf8") === "") await pause(20);
   await checks.stopAll();

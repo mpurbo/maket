@@ -3,7 +3,7 @@
 - **Version:** Claude Code 2.1.358, Swift 6.4.4, Xcode 27.3, a simulator with iOS 27.3, on macOS
 - **Date:** 2027-01-01
 - **Model:** `haiku`, because only the sandbox is tested and not the agent
-- **Used:** 0.05 dollars of estimated cost, from 21 starts
+- **Used:** less than 0.06 dollars of estimated cost, from 23 starts
 - **Repeat it:** `node adapters/harness-claude-code/experiments/swift.ts <case>`. It starts the real program and costs money. It makes a simulator device with the name `maket-experiment`
 
 **Answer:** yes, with two changes to the sandbox that Maket sets today:
@@ -59,6 +59,16 @@ The limit for one command is 10 minutes, so there is enough time. A real app nee
 
 **What the documentation says about excluded commands:** a command with a redirection, a `cd`, a subshell or a variable as its name stays in the sandbox. So the agent must be told to write `xcodebuild` at the start, and without `> file`. Read, not tried.
 
+## A package in a folder
+
+Tried on 2027-01-02 with the case `folder`, which uses the settings that Maket makes itself. The package was in the folder `ios`.
+
+The agent ran `cd ios` in one call, and `xcodebuild test …` in the next. **The tests in the simulator passed in 2 of 2 runs,** in 26 and 18 seconds. So the second command runs outside the sandbox, and in the folder of the first one.
+
+## Through the checks of Maket
+
+Tried on 2027-01-02, without an agent, with a package that has tests of Swift Testing and of XCTest. Maket read all tests with their reasons, from `swift test` and from the simulator. With the name of a device that does not exist, the run counted as not finished, and the output showed the list of devices.
+
 ## Two tests at the same time on one device
 
 Two copies of the project ran `xcodebuild test` on the same device at the same moment, without an agent. Both passed, each in 18 seconds. Tried once, with a package that has no app and no stored data. Two tests of a real app could disturb each other.
@@ -80,6 +90,7 @@ So the compiler is no reliable check, and Maket needs its own reader of imports.
 Tried with Python 3.9.6, pytest 8.4.2 and import-linter 2.5.2.
 
 - A fixture in `conftest.py` puts the id into the name in the report: `[shop.prices/1] test_doubles`.
+- The `conftest.py` that an agent gets from Maket was tried on 2027-01-02. A test with two ids has both in its name.
 - **One test file that can't be imported stops the whole run,** and the report holds only this file. With `--continue-on-collection-errors` the other tests run too, and the file counts as failed.
 
 ## A home folder of its own, for the commands of a guide

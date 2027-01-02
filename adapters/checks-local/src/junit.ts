@@ -1,11 +1,11 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import type { TestRun } from "@maket/contracts";
+import type { TestResult } from "./xcresult.ts";
 
 const TEXT = "#text";
 
 // With preserveOrder, each element is an object with its name as the key and its content as a list.
 type Element = Record<string, unknown> & { ":@"?: Record<string, unknown> };
-type Case = { name: string; passed: boolean; reason: string };
 
 const parser = new XMLParser({
   preserveOrder: true,
@@ -33,7 +33,7 @@ const reasonOf = (e: Element): string => {
   return text === "" ? attribute(e, "message") : decode(text);
 };
 
-const casesBelow = (elements: Element[]): Case[] =>
+const casesBelow = (elements: Element[]): TestResult[] =>
   elements.flatMap((e) => {
     const [tag, children] = childrenOf(e);
     if (tag !== "testcase") return casesBelow(children);
@@ -42,12 +42,9 @@ const casesBelow = (elements: Element[]): Case[] =>
     return [{ name: attribute(e, "name"), passed: failures.length === 0, reason: failures.map(reasonOf).join("\n") }];
   });
 
-const casesIn = (xml: string): Case[] =>
+/** The tests of a JUnit report, with the reason of each failure. A skipped test is left out. A report that is not complete gives none. */
+export const testsIn = (xml: string): TestResult[] =>
   xml.trim() === "" || XMLValidator.validate(xml) !== true ? [] : casesBelow(parser.parse(xml) as Element[]);
 
-/** The tests of a JUnit report. A skipped test is left out. A report that is not complete gives none. */
-export const parseJUnit = (xml: string): TestRun["tests"] => casesIn(xml).map(({ name, passed }) => ({ name, passed }));
-
-/** Why each failed test of a JUnit report failed. */
-export const failuresIn = (xml: string): { name: string; reason: string }[] =>
-  casesIn(xml).filter((c) => !c.passed).map(({ name, reason }) => ({ name, reason }));
+/** The same tests without the reasons. */
+export const parseJUnit = (xml: string): TestRun["tests"] => testsIn(xml).map(({ name, passed }) => ({ name, passed }));

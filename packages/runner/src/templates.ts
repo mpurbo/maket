@@ -151,6 +151,14 @@ const FIELDS = `- Replace each placeholder between {{ and }}. Leave out a field 
 - \`risks\` in the overview names areas such as sign-in, payments or personal data, with the paths of their code.
 - \`words.yaml\` has no lines of ---. Write it only when the project has words of its own, or words that must not be used.`;
 
+/** Each of these was tried. See docs/experiments/swift.md. */
+const TEST_COMMANDS = `The name of each test in the report must hold the id of the behaviour in brackets. These commands were tried:
+
+- Node: \`node --test --test-reporter=junit --test-reporter-destination="$MAKET_REPORT" "<files>"\`
+- Swift without a simulator: \`swift test --disable-sandbox --parallel --xunit-output "$MAKET_REPORT"\`. For a package in a folder, add \`--package-path <folder>\`. The id stands in the name of the function: @Test func \`[shop.prices/1] doubles\`().
+- iOS simulator: \`xcodebuild test -scheme <scheme> -destination 'platform=iOS Simulator,name=<device>' -derivedDataPath .derived -resultBundlePath "$MAKET_REPORT.xcresult"\`. For a package in a folder, put \`cd <folder> && \` before it. Write \`xcodebuild\` into the command itself, and not into a script. A Swift package needs no Xcode project, and its scheme has the name of the package.
+- Python: \`python3 -m pytest --continue-on-collection-errors -o junit_family=xunit1 --junitxml="$MAKET_REPORT"\`, with the file \`conftest.py\` that puts the ids of a marker into the names.`;
+
 /** The template of the overview, with the default rules in place of the placeholder for a rule. */
 const newOverview = TEMPLATES.overview.text.replace(RULES, `rules:\n${DEFAULT_RULES.map(([id, text]) => `  - { id: ${id}, text: "${text}" }\n`).join("")}`);
 
@@ -160,6 +168,8 @@ export const pagesSection = (isNew: boolean): string => [
   INSTRUCTIONS,
   "## The templates of the pages",
   FIELDS,
-  "Each page starts with its fields as YAML between two lines of ---. A test command writes a JUnit report to the file named in $MAKET_REPORT. Maket runs the test command of every part after each merge. For a part that has no files yet it must succeed without tests.",
+  "Each page starts with its fields as YAML between two lines of ---. A test command writes a JUnit report to the file named in $MAKET_REPORT.",
+  TEST_COMMANDS,
+  "Maket runs the test command of every part after each merge. For a part that has no files yet it must succeed without tests.",
   ...Object.entries(TEMPLATES).map(([kind, { path, text }]) => `### ${path}\n\n\`\`\`\`\n${(kind === "overview" && isNew ? newOverview : text).trimEnd()}\n\`\`\`\``),
 ].join("\n\n");

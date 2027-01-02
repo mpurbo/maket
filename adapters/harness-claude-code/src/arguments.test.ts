@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { test } from "node:test";
 import { resultSchemas } from "@maket/contracts";
-import type { SessionRequest } from "@maket/contracts";
+import type { SessionRequest, Toolchain } from "@maket/contracts";
 import { argumentsFor, environmentFor, PACKAGES } from "./arguments.ts";
 import type { ClaudeCodeSettings } from "./arguments.ts";
 
@@ -12,7 +14,8 @@ const request: SessionRequest = {
 };
 const plain: ClaudeCodeSettings = { program: null, sandbox: true, tools: [], hosts: [], models: {}, apiKey: false, traceUrl: null };
 const after = (args: string[], name: string): string | undefined => args[args.indexOf(name) + 1];
-const sandboxOf = (s: ClaudeCodeSettings) => JSON.parse(after(argumentsFor(request, s, { id, isNew: true }), "--settings")!).sandbox;
+const sandboxOf = (s: ClaudeCodeSettings, toolchains?: Toolchain[]) =>
+  JSON.parse(after(argumentsFor({ ...request, ...(toolchains === undefined ? {} : { toolchains }) }, s, { id, isNew: true }), "--settings")!).sandbox;
 
 test("only a building session can write, and nobody skips the permission checks", () => {
   const [read, write] = [false, true].map((canWrite) => argumentsFor({ ...request, canWrite }, { ...plain, tools: ["WebFetch"] }, { id, isNew: true }));
@@ -69,6 +72,35 @@ test("package managers keep their files in a folder of Maket that the sandbox al
   assert.match(allowWrite[1], /\/pnpm-store-operation-locks-\d+$/);
   const env = environmentFor({ PATH: "/bin" }, plain, {});
   for (const name of ["npm_config_cache", "pnpm_config_store_dir"]) assert.ok(env[name]?.startsWith(`${PACKAGES}/`), name);
+});
+
+test("without a toolchain the sandbox is the one of milestone 3b", () => {
+  const user = process.getuid?.() ?? 0;
+  const expected = {
+    enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false,
+    filesystem: { denyRead: ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains"], allowWrite: [PACKAGES, `${realpathSync("/tmp")}/pnpm-store-operation-locks-${user}`] },
+    network: { allowedDomains: ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "index.crates.io", "static.crates.io"], allowLocalBinding: true },
+  };
+  assert.deepEqual(sandboxOf(plain), expected);
+  assert.deepEqual(sandboxOf(plain, []), expected);
+});
+
+const onlyOnMac = process.platform === "darwin" ? {} : { skip: "Swift and the simulator get more only on macOS" };
+const temporary = (): string => realpathSync(execFileSync("getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).trim());
+
+test("swift may write to the temporary folder of the account, and runs nothing outside", onlyOnMac, () => {
+  const now = sandboxOf(plain);
+  assert.deepEqual(sandboxOf(plain, ["swift"]), { ...now, filesystem: { ...now.filesystem, allowWrite: [...now.filesystem.allowWrite, temporary()] } });
+});
+
+test("the simulator also has the two excluded commands", onlyOnMac, () => {
+  const expected = { ...sandboxOf(plain, ["swift"]), excludedCommands: ["xcodebuild *", "xcrun simctl *"] };
+  assert.deepEqual(sandboxOf(plain, ["simulator"]), expected);
+  assert.deepEqual(sandboxOf(plain, ["swift", "simulator"]), expected);
+});
+
+test("a toolchain changes nothing when the sandbox is off", () => {
+  assert.deepEqual(sandboxOf({ ...plain, sandbox: false }, ["swift", "simulator"]), { enabled: false });
 });
 
 test("a setting turns the sandbox off", () => {

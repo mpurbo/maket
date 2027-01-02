@@ -13,6 +13,10 @@ export const ReadinessSchema = z.discriminatedUnion("ready", [
 ]);
 export type Readiness = z.infer<typeof ReadinessSchema>;
 
+/** Programs that need more than the usual sandbox: Swift must write to the temporary folder of the account, and the iOS simulator can't be used from a sandbox. */
+export const ToolchainSchema = z.enum(["swift", "simulator"]);
+export type Toolchain = z.infer<typeof ToolchainSchema>;
+
 export const SessionRequestSchema = z.strictObject({
   id: z.string(),
   role: RoleSchema,
@@ -24,6 +28,8 @@ export const SessionRequestSchema = z.strictObject({
   canWrite: z.boolean(),
   /** With false, the session gets no tools at all. Without this field it can read the files in its folder. */
   canRead: z.boolean().exactOptional(),
+  /** What the commands of the part need. Only a session that can write has it. */
+  toolchains: z.array(ToolchainSchema).exactOptional(),
   timeLimitMs: z.number(),
   /** The most that this start of the session may cost. */
   budgetUsd: z.number().exactOptional(),

@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createLocalChecks } from "./index.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "maket-checks-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-const checks = createLocalChecks();
+/** Where Maket keeps the reports. The name has a space, as the folder for run data on macOS. */
+const home = join(dir, "run data", "checks");
+const checks = createLocalChecks({ folder: home });
 const timeLimitMs = 20_000;
 const isAlive = (pid: number): boolean => {
   try {
@@ -36,7 +39,7 @@ test("the environment of Maket is not visible to a command", async () => {
 });
 
 test("a variable that is given on purpose is visible to a command", async () => {
-  assert.equal((await createLocalChecks({ env: { PORT: "1" } }).run({ dir, command: "printf $PORT", timeLimitMs })).output, "1");
+  assert.equal((await createLocalChecks({ folder: home, env: { PORT: "1" } }).run({ dir, command: "printf $PORT", timeLimitMs })).output, "1");
 });
 
 test("a command that never ends is stopped with its children", async () => {
@@ -49,7 +52,7 @@ test("a command that never ends is stopped with its children", async () => {
 });
 
 test("stopping ends the running commands with their children, and no command starts later", async () => {
-  const local = createLocalChecks();
+  const local = createLocalChecks({ folder: home });
   const running = local.run({ dir, command: "sleep 60 & echo $! > stop-child.txt; wait", timeLimitMs });
   while (!existsSync(join(dir, "stop-child.txt")) || pidIn("stop-child.txt") === 0) await new Promise((done) => setTimeout(done, 10));
   // This one has not started its process yet.
@@ -61,7 +64,7 @@ test("stopping ends the running commands with their children, and no command sta
 
 test("a command is not stopped for time asleep", async () => {
   let asleep = 0;
-  const local = createLocalChecks({ now: () => Date.now() + asleep });
+  const local = createLocalChecks({ folder: home, now: () => Date.now() + asleep });
   setTimeout(() => { asleep = 3_600_000; }, 100);
   assert.deepEqual(await local.run({ dir, command: "sleep 0.6; echo done", timeLimitMs: 2000 }), { ok: true, output: "done\n" });
 });
@@ -70,7 +73,7 @@ test("the time limit of a command counts the time of the clock", async () => {
   let clock = 0;
   const began = performance.now();
   // This clock moves faster than time: one second for each look at it.
-  const { ok, output } = await createLocalChecks({ now: () => (clock += 1000) }).run({ dir, command: "sleep 30", timeLimitMs: 4000 });
+  const { ok, output } = await createLocalChecks({ folder: home, now: () => (clock += 1000) }).run({ dir, command: "sleep 30", timeLimitMs: 4000 });
   assert.deepEqual([ok, output], [false, "The command was stopped after 4 seconds.\n"]);
   assert.ok(performance.now() - began < 3000);
 });
@@ -131,4 +134,89 @@ test("a test command that succeeds and writes no report says so, and one that fa
 test("the output says why a test failed, also when the command writes that only to the report", async () => {
   const project = inProject("reasons", `test("a", () => { throw new Error("Expected 2 lines"); });`);
   assert.match((await checks.tests({ dir: project, command, timeLimitMs })).output, /a[\s\S]*Expected 2 lines/);
+});
+
+// The reports of Swift. The commands copy recorded reports, and `xcrun` is a small program in place of the real one.
+
+const recorded = (name: string): string => fileURLToPath(new URL(`./recorded/${name}`, import.meta.url));
+/** Checks that find this program as `xcrun`. */
+const withXcrun = (name: string, lines: string): ReturnType<typeof createLocalChecks> => {
+  const bin = join(dir, name);
+  mkdirSync(bin);
+  writeFileSync(join(bin, "xcrun"), `#!/bin/sh\n${lines}\n`);
+  chmodSync(join(bin, "xcrun"), 0o755);
+  return createLocalChecks({ folder: home, env: { PATH: `${bin}:${process.env["PATH"]}` } });
+};
+const both = `cp '${recorded("xctest.xml")}' "$MAKET_REPORT"; cp '${recorded("swift-testing.xml")}' "$(dirname "$MAKET_REPORT")/report-swift-testing.xml"`;
+
+test("the reports of XCTest and Swift Testing are put together", async () => {
+  const { finished, tests, output } = await checks.tests({ dir, command: `${both}; exit 1`, timeLimitMs });
+  assert.equal(finished, true);
+  assert.deepEqual(tests, [{ name: "test_old", passed: false }, { name: "`[shop.prices/1] doubles`()", passed: true }, { name: "`[shop.prices/2] is wrong on purpose`()", passed: false }]);
+  assert.match(output, /Expectation failed: double\(2\) == 5/);
+});
+
+test("one of the two reports of Swift is enough", async () => {
+  const { finished, tests } = await checks.tests({ dir, command: `cp '${recorded("swift-testing.xml")}' "$(dirname "$MAKET_REPORT")/report-swift-testing.xml"; exit 1`, timeLimitMs });
+  assert.deepEqual([finished, tests.length], [true, 2]);
+});
+
+test("the report folder of the simulator is read with xcresulttool", async () => {
+  const local = withXcrun("good-xcrun", `[ "$1 $2 $3 $4 $5" = "xcresulttool get test-results tests --path" ] && [ -d "$6" ] && cat '${recorded("tests.json")}'`);
+  const { finished, tests, output } = await local.tests({ dir, command: `mkdir "$MAKET_REPORT.xcresult"; exit 65`, timeLimitMs });
+  assert.equal(finished, true);
+  assert.deepEqual(tests.map((t) => t.passed), [true, false, false]);
+  assert.match(output, /XCTAssertEqual failed/);
+});
+
+test("a report folder that can't be read is not finished, and says why", async () => {
+  const command = (exit: number): string => `echo "The simulator did not start"; mkdir "$MAKET_REPORT.xcresult"; exit ${exit}`;
+  for (const [name, lines] of [["bad-xcrun", "echo 'Error: The folder is damaged' >&2; exit 64"], ["odd-xcrun", "echo 'The folder is damaged'"]] as const) {
+    const local = withXcrun(name, lines);
+    for (const exit of [0, 65]) {
+      const run = await local.tests({ dir, command: command(exit), timeLimitMs });
+      assert.deepEqual([run.finished, run.isWithoutReport], [false, undefined], `${name}, ${exit}`);
+      assert.match(run.output, /The simulator did not start[\s\S]*The folder is damaged/, name);
+    }
+  }
+});
+
+test("a report folder that can't be read is not finished, also when another report has a failed test", async () => {
+  const run = await withXcrun("third-xcrun", "exit 1").tests({ dir, command: `${both}; mkdir "$MAKET_REPORT.xcresult"; exit 1`, timeLimitMs });
+  assert.equal(run.finished, false);
+});
+
+test("a check command that leaves a report folder succeeds without reading it", async () => {
+  const run = await withXcrun("unused-xcrun", "exit 1").run({ dir, command: `mkdir "$MAKET_REPORT.xcresult"; echo built`, timeLimitMs });
+  assert.deepEqual(run, { ok: true, output: "built\n" });
+});
+
+test("no report lies in the temporary folder of the account, and none stays", async () => {
+  const { output } = await checks.tests({ dir, command: `${both}; printf %s "$MAKET_REPORT"`, timeLimitMs });
+  assert.ok(output.startsWith(`${join(home, "reports")}/`), output);
+  assert.ok(output.includes("/report.xml"), output);
+  assert.deepEqual(readdirSync(join(home, "reports")), []);
+});
+
+const withSwift = process.env["MAKET_SWIFT_TESTS"] === "1" ? {} : { skip: "It builds Swift code, which takes minutes. MAKET_SWIFT_TESTS=1 runs it" };
+
+test("the tests of a real Swift package are read", withSwift, async () => {
+  const project = join(dir, "shop");
+  const files: Record<string, string> = {
+    "Package.swift": `// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "Shop", targets: [.target(name: "Shop"), .testTarget(name: "ShopTests", dependencies: ["Shop"])])\n`,
+    "Sources/Shop/Shop.swift": "public func double(_ n: Int) -> Int { n * 2 }\n",
+    "Tests/ShopTests/ShopTests.swift": "import Testing\nimport XCTest\n@testable import Shop\n@Test func `[shop.prices/1] doubles`() { #expect(double(2) == 4) }\nfinal class OldTests: XCTestCase { func test_old() { XCTAssertEqual(double(3), 7) } }\n",
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(project, path)), { recursive: true });
+    writeFileSync(join(project, path), text);
+  }
+  const swift = (): ReturnType<typeof checks.tests> => checks.tests({ dir: project, command: 'swift test --disable-sandbox --parallel --xunit-output "$MAKET_REPORT"', timeLimitMs: 600_000 });
+  const run = await swift();
+  assert.deepEqual([run.finished, run.tests], [true, [{ name: "test_old", passed: false }, { name: "`[shop.prices/1] doubles`()", passed: true }]], run.output);
+
+  writeFileSync(join(project, "Sources/Shop/Shop.swift"), "public func double(_ n: Int) -> Int { missing }\n");
+  const broken = await swift();
+  assert.deepEqual([broken.finished, broken.isWithoutReport, broken.tests], [false, undefined, []]);
+  assert.match(broken.output, /cannot find 'missing' in scope/);
 });

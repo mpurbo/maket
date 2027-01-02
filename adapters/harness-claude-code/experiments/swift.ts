@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Toolchain } from "@maket/contracts";
 import { argumentsFor, environmentFor } from "../src/arguments.ts";
 import type { ClaudeCodeSettings } from "../src/arguments.ts";
 
@@ -63,13 +64,14 @@ import UIKit
 
 const git = (dir: string, ...args: string[]): void => { execFileSync("git", ["-c", "user.name=probe", "-c", "user.email=", ...args], { cwd: dir }); };
 
-/** A worktree of a small Swift project, as a task of Maket has one. */
-const project = (name: string): string => {
+/** A worktree of a small Swift project, as a task of Maket has one. The package is in `folder`, or at the top. */
+const project = (name: string, folder = "."): string => {
   const dir = mkdtempSync(join(home, `swift-${name}-`));
   const repo = join(dir, "repo");
   for (const [path, text] of Object.entries(FILES)) {
-    mkdirSync(dirname(join(repo, path)), { recursive: true });
-    writeFileSync(join(repo, path), text);
+    const file = join(repo, path === ".gitignore" ? "." : folder, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
   }
   git(repo, "init", "-q", "-b", "main");
   git(repo, "add", "-A");
@@ -117,7 +119,7 @@ const withSocket = (path: string, change: (s: Sandbox) => Sandbox) => (s: Sandbo
 };
 
 /** What each case changes in the settings that Maket uses today, and the commands that the agent runs. */
-const CASES: Record<string, { isOn: boolean; change: (s: Sandbox) => Sandbox; commands: string[] }> = {
+const CASES: Record<string, { isOn: boolean; change: (s: Sandbox) => Sandbox; commands: string[]; folder?: string; toolchains?: Toolchain[] }> = {
   now: { isOn: true, change: (s) => s, commands: [SWIFT, SWIFT_OPEN, SWIFT_NATIVE, SIMULATOR] },
   lookup: { isOn: true, change: withLookup(["com.apple.CoreSimulator.*"]), commands: [SWIFT_OPEN, SWIFT_NATIVE, SIMULATOR] },
   "lookup-all": { isOn: true, change: withLookup(["*"]), commands: [SWIFT_OPEN, SWIFT_NATIVE, SIMULATOR] },
@@ -134,6 +136,8 @@ const CASES: Record<string, { isOn: boolean; change: (s: Sandbox) => Sandbox; co
   /** The proposal: Swift tests in the sandbox, and only the simulator outside. */
   chosen: { isOn: true, change: (s) => ({ ...withFolders([own("DARWIN_USER_TEMP_DIR")])(s), excludedCommands: ["xcodebuild *", "xcrun simctl *"] }), commands: [SWIFT_OPEN, SIMULATOR] },
   excluded: { isOn: true, change: (s) => ({ ...s, excludedCommands: ["xcodebuild *", "xcrun simctl *"] }), commands: [SWIFT_OPEN, SWIFT_NATIVE, SIMULATOR] },
+  /** What Maket sets since milestone 4a, with the package in a folder. The agent changes the folder in a call of its own. */
+  folder: { isOn: true, change: (s) => s, commands: ["cd ios", SIMULATOR], folder: "ios", toolchains: ["simulator"] },
   off: { isOn: false, change: (s) => s, commands: [SWIFT, SIMULATOR] },
 };
 
@@ -143,10 +147,10 @@ const run = async (name: string): Promise<void> => {
   const one = CASES[name];
   if (one === undefined) throw new Error(`The cases are: ${Object.keys(CASES).join(", ")}.`);
   if (spent() > MOST_USD) throw new Error(`The experiments have used ${spent().toFixed(2)} dollars. No more starts.`);
-  const cwd = project(name);
+  const cwd = project(name, one.folder);
   const settings: ClaudeCodeSettings = { program: null, sandbox: one.isOn, tools: [], hosts: [], models: { build: "haiku" }, apiKey: false, traceUrl: null };
   const schema = { type: "object", properties: { done: { type: "boolean" } }, required: ["done"], additionalProperties: false };
-  const args = argumentsFor({ role: "build", canWrite: true, cwd, prompt: "", resultSchema: schema, budgetUsd: BUDGET_USD } as unknown as Parameters<typeof argumentsFor>[0], settings, { id: randomUUID(), isNew: true });
+  const args = argumentsFor({ role: "build", canWrite: true, cwd, prompt: "", resultSchema: schema, budgetUsd: BUDGET_USD, ...(one.toolchains === undefined ? {} : { toolchains: one.toolchains }) } as unknown as Parameters<typeof argumentsFor>[0], settings, { id: randomUUID(), isNew: true });
   const at = args.indexOf("--settings") + 1;
   const { sandbox } = JSON.parse(args[at]!) as { sandbox: Sandbox };
   args[at] = JSON.stringify({ sandbox: one.change(sandbox) });

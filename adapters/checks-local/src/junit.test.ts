@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { failuresIn, parseJUnit } from "./junit.ts";
+import { parseJUnit, testsIn } from "./junit.ts";
 
 const report = (inside: string): string => `<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n${inside}\n</testsuites>\n`;
 
@@ -44,5 +45,15 @@ test("a long failure text with many entities does not stop the reading", () => {
 
 test("the reason of each failed test is read as text", () => {
   const xml = report(`<testcase name="a"/><testsuite name="s"><testcase name="b"><failure message="short">\n1 !== 2 &lt;here> &amp;amp;\n</failure></testcase></testsuite><testcase name="c"><error message="gone &quot;x&quot;"/></testcase>`);
-  assert.deepEqual(failuresIn(xml), [{ name: "b", reason: "1 !== 2 <here> &amp;" }, { name: "c", reason: `gone "x"` }]);
+  assert.deepEqual(testsIn(xml).filter((t) => !t.passed).map(({ name, reason }) => ({ name, reason })), [{ name: "b", reason: "1 !== 2 <here> &amp;" }, { name: "c", reason: `gone "x"` }]);
+});
+
+// Recorded with pytest 8.4.2 and the conftest.py that an agent gets.
+test("the report of pytest holds the ids of the marker, and a file that can't be imported is a failed test", () => {
+  assert.deepEqual(testsIn(readFileSync(new URL("./recorded/pytest.xml", import.meta.url), "utf8")).map((t) => [t.name, t.passed, t.reason.split("\n").at(-1)]), [
+    ["tests.test_broken", false, "E   ModuleNotFoundError: No module named 'missing_module'"],
+    ["[shop.prices/1] test_doubles", true, ""],
+    ["[shop.prices/2, shop.prices/3] test_is_wrong_on_purpose", false, "tests/test_prices.py:11: AssertionError"],
+    ["test_old", true, ""],
+  ]);
 });

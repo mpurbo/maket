@@ -20,6 +20,7 @@ import { plainPage, readPrompt } from "./reader.ts";
 import type { ReaderPage } from "./reader.ts";
 import { runSession } from "./session.ts";
 import type { Running } from "./session.ts";
+import { commandsFor, toolchainsOf } from "./toolchain.ts";
 import { failureOf, verifyTask } from "./verify.ts";
 
 /** `harness` is set per role, so that another harness can review. */
@@ -131,7 +132,7 @@ const pagesToRead = async (s: Shell): Promise<ReaderPage[]> => {
   });
 };
 
-const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ cwd: string; prompt: string }> => {
+const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<Pick<SessionRequest, "cwd" | "prompt" | "toolchains">> => {
   const { workspace } = s.ports;
   const { notes } = e;
   if (e.role === "shape") {
@@ -155,7 +156,8 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<{ c
   const cwd = await workspace.taskDir(e.task);
   if (e.role === "review") return { cwd, prompt: reviewPrompt({ ...input, diff: await workspace.taskDiff(e.task) }) };
   const others = s.state().tasks.filter((t) => t.id !== e.task).flatMap((t) => t.behaviours);
-  return { cwd, prompt: buildPrompt({ ...input, standIns: s.state().standIns, others }) };
+  const toolchains = toolchainsOf(commandsFor(input.task, description));
+  return { cwd, prompt: buildPrompt({ ...input, standIns: s.state().standIns, others }), ...(toolchains.length === 0 ? {} : { toolchains }) };
 };
 
 /** After a wait for the battery, the level must be this much higher. Otherwise the next agent would make it low again soon. */
@@ -187,13 +189,13 @@ const session = async (s: Shell, e: EffectOf<"run-session">): Promise<Fact> => {
   if (await needsLimit(s, e)) return { effect: e.id, kind: "session-ended", outcome: "interrupted", cause: "budget", result: null, reason: "Each use is paid now, so the request gets a spending limit first.", tokens: 0 };
   const low = await lowBattery(s);
   if (low !== null) return { effect: e.id, kind: "session-ended", outcome: "interrupted", cause: "battery", result: null, reason: low, tokens: 0 };
-  const { cwd, prompt } = await prepareSession(s, e);
+  const { cwd, prompt, ...needs } = await prepareSession(s, e);
   const files = buildFolder(s.repo);
   const resume = e.resume === undefined ? null : { session: e.resume.session, message: continueMessage(e.resume.because) };
   // The file holds what the agent receives now.
   await files.context(e.id, resume?.message ?? prompt);
   const end = await runSession(s.ports.harness[e.role], {
-    id: e.id, role: e.role, task: e.task, attempt: e.attempt, cwd, prompt, canWrite: e.role === "build", ...(e.role === "read" ? { canRead: false } : {}), timeLimitMs: s.limits.sessionMs,
+    id: e.id, role: e.role, task: e.task, attempt: e.attempt, cwd, prompt, canWrite: e.role === "build", ...needs, ...(e.role === "read" ? { canRead: false } : {}), timeLimitMs: s.limits.sessionMs,
     ...(e.budgetUsd === undefined ? {} : { budgetUsd: e.budgetUsd }), ...s.traceParent(e.id),
   }, resume, s, ({ session: id, command }) => s.tell({ effect: e.id, kind: "session-started", session: id, ...(command === undefined ? {} : { command }) }));
   await files.result(e.id, end);

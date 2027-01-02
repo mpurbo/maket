@@ -26,9 +26,9 @@ export const behavioursIn = (name: string): string[] =>
 /** What a command wrote, short enough for the notes of the next attempt. */
 export const endOf = (output: string): string => (output.trim() === "" ? "It wrote nothing." : output.slice(-MAX_OUTPUT).trim());
 
-/** A line that a person can copy into a shell. The command writes its report to a file, as it does for Maket. */
+/** A line that a person can copy into a shell. The command writes its report to a new folder, because xcodebuild refuses a report that exists. */
 const howToRepeat = (dir: string, command: string): string =>
-  `\nTo repeat it: ${commandLine("cd", dir)} && ${commandLine("MAKET_REPORT=/tmp/maket-report.xml", "sh", "-c", command)}`;
+  `\nTo repeat it: ${commandLine("cd", dir)} && MAKET_REPORT="$(mktemp -d)/report.xml" ${commandLine("sh", "-c", command)}`;
 
 /** Why this run of the tests is not a success, or null. `dir` is null when the tested files are gone afterwards. */
 export const failureOf = (command: string, run: TestRun, dir: string | null): string | null => {

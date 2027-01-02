@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PACKAGE_RULES } from "@maket/contracts";
-import type { Role, SessionRequest } from "@maket/contracts";
+import type { Role, SessionRequest, Toolchain } from "@maket/contracts";
 
 export type ClaudeCodeSettings = {
   /** Null: "claude", found through PATH. */
@@ -34,13 +35,30 @@ export const PACKAGES = join(realpathSync(tmpdir()), `maket-packages-${user}`);
 /** pnpm always keeps its lock here. */
 const PNPM_LOCKS = `${realpathSync("/tmp")}/pnpm-store-operation-locks-${user}`;
 
-const sandbox = (s: ClaudeCodeSettings): object => (s.sandbox
-  ? {
-    enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false,
-    filesystem: { denyRead: KEYS, allowWrite: [PACKAGES, PNPM_LOCKS] },
+/**
+ * The folder that macOS gives each account for temporary files. TMPDIR does not change it.
+ * The libraries of Apple write a file there before they move it to its place, so Swift can't save anything without it.
+ */
+const accountTemporary = (): string => realpathSync(execFileSync("getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).trim());
+
+/** These can't work in a sandbox, because tests in the simulator need a pseudo terminal. See docs/experiments/swift.md. */
+const SIMULATOR_COMMANDS = ["xcodebuild *", "xcrun simctl *"];
+
+/** What an agent gets in addition, because the commands of its part need it. */
+const extrasFor = (toolchains: Toolchain[]): { folders: string[]; outside: object } => {
+  if (process.platform !== "darwin" || toolchains.length === 0) return { folders: [], outside: {} };
+  return { folders: [accountTemporary()], outside: toolchains.includes("simulator") ? { excludedCommands: SIMULATOR_COMMANDS } : {} };
+};
+
+const sandbox = (s: ClaudeCodeSettings, toolchains: Toolchain[]): object => {
+  if (!s.sandbox) return { enabled: false };
+  const { folders, outside } = extrasFor(toolchains);
+  return {
+    enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, ...outside,
+    filesystem: { denyRead: KEYS, allowWrite: [PACKAGES, PNPM_LOCKS, ...folders] },
     network: { allowedDomains: [...HOSTS, ...s.hosts], allowLocalBinding: true },
-  }
-  : { enabled: false });
+  };
+};
 
 /** Claude Code refuses a schema that names the standard it follows. */
 const withoutStandard = (schema: unknown): unknown => {
@@ -60,7 +78,7 @@ export const argumentsFor = (r: SessionRequest, s: ClaudeCodeSettings, session: 
     "--json-schema", JSON.stringify(withoutStandard(r.resultSchema)),
     "--tools", (r.canWrite ? [...READ, ...WRITE, ...s.tools] : r.canRead === false ? [] : READ).join(","),
     ...(r.canWrite ? ["--allowedTools", ...ALLOWED, ...s.tools] : []),
-    "--settings", JSON.stringify({ sandbox: sandbox(s) }),
+    "--settings", JSON.stringify({ sandbox: sandbox(s, r.toolchains ?? []) }),
     ...(model === undefined ? [] : ["--model", model]),
     ...(r.budgetUsd === undefined ? [] : ["--max-budget-usd", String(r.budgetUsd)]),
   ];

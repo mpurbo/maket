@@ -3,6 +3,7 @@ import { rulesFor } from "@maket/description";
 import { buildContext, MAX_STEPS } from "@maket/planning";
 import { withoutGuide } from "./pages.ts";
 import { pagesSection } from "./templates.ts";
+import { commandsFor, toolchainsOf } from "./toolchain.ts";
 
 export const paragraphs = (...parts: string[]): string => `${parts.filter((p) => p !== "").join("\n\n")}\n`;
 const list = (items: string[]): string => items.map((i) => `- ${i}`).join("\n");
@@ -105,6 +106,39 @@ Other tasks of this request build these behaviours. Do not build them, and write
 
 ${list(d.features.flatMap((f) => f.behaviours).filter((b) => ids.includes(b.id)).map((b) => `[${b.id}] ${b.text}`))}`);
 
+/** How an agent reaches the iOS simulator. Only a command in this form runs outside the sandbox. */
+const SIMULATOR = `## The iOS simulator
+
+Run \`xcodebuild\` and \`xcrun simctl\` as commands of their own: first change the folder in one call, then run the program in the next. With \`cd\`, a redirection or a script in the same call, they can't reach the simulator. Leave out \`-resultBundlePath\` when you run the tests yourself. Git must ignore \`.derived\`.`;
+
+const PYTEST = `## The names of tests in Python
+
+The name of a function can't hold brackets. So write this file as \`conftest.py\` into the folder of the tests, when it is not there yet. Then mark each test with the ids of the behaviours that it proves, such as \`@pytest.mark.behaviour("notes.add/1")\`. The report then has the ids in the names.
+
+\`\`\`python
+import pytest
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "behaviour(*ids): the behaviours that the test proves")
+
+
+@pytest.fixture(autouse=True)
+def _ids_in_report(request, record_xml_attribute):
+    marker = request.node.get_closest_marker("behaviour")
+    if marker is not None:
+        record_xml_attribute("name", f"[{', '.join(marker.args)}] {request.node.name}")
+\`\`\``;
+
+/** What an agent must know about the programs that test its part. */
+const toolchainSections = (task: Task, d: Description): string[] => {
+  const own = task.part === null ? d.system.endToEnd : d.parts.find((p) => p.id === task.part);
+  return [
+    toolchainsOf(commandsFor(task, d)).includes("simulator") ? SIMULATOR : "",
+    /\bpytest\b/.test(own?.commands.test ?? "") ? PYTEST : "",
+  ];
+};
+
 /** `others` holds the ids of the behaviours that belong to the other tasks of the request. */
 export const buildPrompt = (i: { task: Task; description: Description; notes: string[]; standIns: StandIn[]; others: string[] }): string => paragraphs(
   "Build the task below in this folder.",
@@ -124,6 +158,7 @@ When your task makes one of them unnecessary, remove it and put its id in \`repl
 - When something can't be built here, such as an account or a sound, build a temporary solution behind the same interface and list it in \`standIns\`. Give it a title and an effect: one sentence each, for a person who does not read code.
 - When you can't continue because a program, an internet address or an ability is missing, stop. List each in \`missing\`, with what is missing and why the task needs it. Do not list what you can solve inside this folder.
 - You need not commit.`,
+  ...toolchainSections(i.task, i.description),
 );
 
 /** The longest diff that a reviewer gets, in characters. */

@@ -1423,7 +1423,7 @@ test("[request.build/7] the change is not closed when the end-to-end tests fail"
   assert.equal(phase(runner), "waiting-for-owner");
   assert.ok(!m.calls.includes("closeChange"));
   assert.match(runner.snapshot().items.at(-1)!.text, /adds/);
-  assert.ok(runner.snapshot().items.at(-1)!.text.includes(`\nTo repeat it: cd ${m.changeDir} && MAKET_REPORT=/tmp/maket-report.xml sh -c `));
+  assert.ok(runner.snapshot().items.at(-1)!.text.includes(`\nTo repeat it: cd ${m.changeDir} && MAKET_REPORT="$(mktemp -d)/report.xml" sh -c `));
 });
 
 test("main is copied to the shared folder when the request is complete, and only when the owner has set one", async () => {

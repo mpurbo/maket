@@ -30,6 +30,8 @@ export type ProjectData = {
   startFile: string;
   /** Holds the id of the project that this data belongs to. */
   idFile: string;
+  /** What the tests that Maket runs need for a short time, such as their reports. No agent can write there. */
+  checksDir: string;
   /** Holds the message about run data that was moved, until the first request. */
   noticeFile: string;
 };
@@ -63,7 +65,7 @@ export const projectData = async (project: string, env: Env): Promise<ProjectDat
   const dir = join(dataHome(env), `${name}-${createHash("sha256").update(path).digest("hex").slice(0, 8)}`);
   return {
     dir, log: join(dir, "log.jsonl"), tokenFile: join(dir, "token"), addressFile: join(dir, "address"), lockFile: join(dir, "lock"), startFile: join(dir, "start.json"),
-    idFile: join(dir, "project-id"), noticeFile: join(dir, "notice"),
+    idFile: join(dir, "project-id"), noticeFile: join(dir, "notice"), checksDir: join(dir, "checks"),
   };
 };
 

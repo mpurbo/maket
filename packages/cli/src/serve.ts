@@ -94,7 +94,7 @@ export const serve = async (o: ServeOptions): Promise<void> => {
       limits: Number.isNaN(afterResetMs) ? {} : { afterResetMs },
       ports: {
         harness: { shape: harness, read: harness, plan: harness, build: harness, review: harness, answer: harness, guide: harness },
-        workspace, store, checks: createLocalChecks({ env: { ...PACKAGE_RULES, ...checkEnv } }), scanner: createTypeScriptScanner(), notifier: notifications,
+        workspace, store, checks: createLocalChecks({ folder: data.checksDir, env: { ...PACKAGE_RULES, ...checkEnv } }), scanner: createTypeScriptScanner(), notifier: notifications,
         computer: createComputer({ env: o.env }),
       },
       batteryPercent: async () => {

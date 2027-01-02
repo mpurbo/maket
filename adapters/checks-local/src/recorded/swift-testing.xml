@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="TestResults" errors="0" tests="2" failures="1" skipped="1" time="0.001739125">
+    <testcase classname="ShopTests" name="`[shop.prices/1] doubles`()" time="0.0001175" />
+    <testcase classname="ShopTests" name="`[shop.prices/2] is wrong on purpose`()" time="0.001517333" >
+      <failure message="Expectation failed: double(2) == 5 (error)" />
+    </testcase>
+    <testcase classname="ShopTests" name="`[shop.prices/3] is turned off`()" >
+      <skipped>later</skipped>
+    </testcase>
+  </testsuite>
+</testsuites>
