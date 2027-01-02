@@ -1,5 +1,5 @@
 import type { ContractPage, ContractRow, Description, FeaturePage, FeatureRow, PartPage, Ref, Snapshot } from "@maket/contracts";
-import { statusOf } from "./status.ts";
+import { proofsOf, statusOf } from "./status.ts";
 import { addressOf } from "./text.ts";
 
 // The files, addresses and rows of the pages. The module that reads pages has the same rules for the files, but this one may not import it.
@@ -30,7 +30,7 @@ export const contractRow = (d: Description, c: ContractPage): ContractRow =>
 /** The page and its detail pages. */
 export const withDetails = (d: Description, f: FeaturePage): FeaturePage[] => [f, ...d.features.filter((other) => other.parent === f.id)];
 
-/** `required` holds the behaviours that the open request must build. */
+/** `required` names what the open request must build. */
 export type Progress = { snapshot: Snapshot; required: string[] };
 
 /** A feature has the status of all behaviours on its page and below it. */
@@ -38,7 +38,7 @@ export const featureRows = ({ snapshot, required }: Progress, d: Description, li
   const behaviours = withDetails(d, f).flatMap((page) => page.behaviours);
   return {
     ...featureRef(f),
-    parts: d.parts.filter((p) => behaviours.some((b) => b.part === p.id)).map((p) => partRef(d, p.id)!),
-    status: behaviours.length === 0 ? null : statusOf(behaviours.map((b) => b.id), snapshot, required),
+    parts: d.parts.filter((p) => behaviours.some((b) => b.parts.includes(p.id))).map((p) => partRef(d, p.id)!),
+    status: behaviours.length === 0 ? null : statusOf(behaviours.flatMap(proofsOf), snapshot, required),
   };
 });

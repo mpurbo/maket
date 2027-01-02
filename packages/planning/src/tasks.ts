@@ -1,3 +1,4 @@
+import { isNamed, proofOf } from "@maket/contracts";
 import type { Description, Problem, Task, TaskStatus } from "@maket/contracts";
 import { isInside, matches } from "./paths.ts";
 
@@ -18,17 +19,20 @@ const checkIds = (tasks: Task[]): Problem[] => {
 
 const checkBehaviours = (tasks: Task[], d: Description, required: string[]): Problem[] => {
   const known = new Map(d.features.flatMap((f) => f.behaviours).map((b) => [b.id, b]));
-  const covered = [...new Set(tasks.flatMap((t) => t.behaviours))];
-  const tasksOf = (behaviour: string): string[] => tasks.filter((t) => t.behaviours.includes(behaviour)).map((t) => t.id);
+  const proofs = [...known.values()].flatMap(({ id, parts }) => (parts.length === 0 ? [null] : parts).map((part) => ({ id, part, isOnly: parts.length < 2, words: part === null ? id : `${id} for ${part}` })));
+  const tasksOf = (id: string, part: string | null): string[] => tasks.filter((t) => t.part === part && t.behaviours.includes(id)).map((t) => t.id);
+  // A behaviour of one part that stands in a task of another part has that problem only.
+  const isMisplaced = (id: string): boolean => tasks.some((t) => t.behaviours.includes(id));
   return [
-    ...required.filter((b) => !covered.includes(b))
-      .map((b) => ({ where: b, what: `No task builds the behaviour ${b}` })),
-    ...covered.filter((b) => tasksOf(b).length > 1)
-      .map((b) => ({ where: b, what: `The behaviour ${b} is in more than one task: ${tasksOf(b).join(", ")}` })),
+    ...proofs.filter((p) => isNamed(required, proofOf(p.id, p.part)) && tasksOf(p.id, p.part).length === 0 && !(p.isOnly && isMisplaced(p.id)))
+      .map((p) => ({ where: p.id, what: `No task builds the behaviour ${p.words}` })),
+    ...proofs.filter((p) => tasksOf(p.id, p.part).length > 1)
+      .map((p) => ({ where: p.id, what: `The behaviour ${p.id} is in more than one task${p.part === null ? "" : ` for ${p.part}`}: ${tasksOf(p.id, p.part).join(", ")}` })),
     ...tasks.flatMap((t) => t.behaviours.flatMap((id) => {
       const behaviour = known.get(id);
       if (behaviour === undefined) return [{ where: t.id, what: `The behaviour ${id} does not exist` }];
-      return behaviour.part === t.part ? [] : [{ where: t.id, what: `The behaviour ${id} belongs to ${partName(behaviour.part)}, but the task belongs to ${partName(t.part)}` }];
+      const isIts = t.part === null ? behaviour.parts.length === 0 : behaviour.parts.includes(t.part);
+      return isIts ? [] : [{ where: t.id, what: `The behaviour ${id} belongs to ${behaviour.parts.length === 0 ? partName(null) : behaviour.parts.join(" and ")}, but the task belongs to ${partName(t.part)}` }];
     })),
   ];
 };
@@ -65,7 +69,7 @@ const checkNeeds = (tasks: Task[]): Problem[] => {
   ];
 };
 
-/** `required` holds the ids of the new or changed behaviours. Each of them needs exactly one task. */
+/** `required` names what is new or changed: the id of a behaviour, or its proof in one part. Each part of a behaviour needs exactly one task. */
 export const checkTasks = (tasks: Task[], d: Description, required: string[]): Problem[] => [
   ...checkIds(tasks),
   ...checkBehaviours(tasks, d, required),

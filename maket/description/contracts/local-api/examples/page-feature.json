@@ -105,6 +105,7 @@
   "rules": [],
   "behaviours": [
     {
+      "number": "1",
       "text": [
         {
           "text": "If the text is not empty, the service saves the note and answers 201 with its id.",
@@ -112,10 +113,15 @@
           "to": null
         }
       ],
-      "part": {
-        "title": "Notes service",
-        "to": "#/part/service"
-      },
+      "parts": [
+        {
+          "part": {
+            "title": "Notes service",
+            "to": "#/part/service"
+          },
+          "status": "Temporary solution"
+        }
+      ],
       "feature": {
         "title": "Add a note",
         "to": "#/feature/notes.add"
@@ -125,6 +131,7 @@
       "before": null
     },
     {
+      "number": "2",
       "text": [
         {
           "text": "If the text is empty, the service answers 400 and saves nothing.",
@@ -132,10 +139,15 @@
           "to": null
         }
       ],
-      "part": {
-        "title": "Notes service",
-        "to": "#/part/service"
-      },
+      "parts": [
+        {
+          "part": {
+            "title": "Notes service",
+            "to": "#/part/service"
+          },
+          "status": "Complete"
+        }
+      ],
       "feature": {
         "title": "Add a note",
         "to": "#/feature/notes.add"
@@ -145,6 +157,7 @@
       "before": null
     },
     {
+      "number": "3",
       "text": [
         {
           "text": "notes add <text>",
@@ -157,10 +170,15 @@
           "to": null
         }
       ],
-      "part": {
-        "title": "Command line tool",
-        "to": "#/part/cli"
-      },
+      "parts": [
+        {
+          "part": {
+            "title": "Command line tool",
+            "to": "#/part/cli"
+          },
+          "status": "Complete"
+        }
+      ],
       "feature": {
         "title": "Add a note",
         "to": "#/feature/notes.add"
@@ -170,6 +188,7 @@
       "before": null
     },
     {
+      "number": "4",
       "text": [
         {
           "text": "A note added from the terminal appears in the list.",
@@ -177,7 +196,7 @@
           "to": null
         }
       ],
-      "part": null,
+      "parts": [],
       "feature": {
         "title": "Add a note",
         "to": "#/feature/notes.add"

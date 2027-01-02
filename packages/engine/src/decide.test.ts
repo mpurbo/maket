@@ -52,7 +52,7 @@ test("change-requested, a change is active: the command is refused and the activ
 test("change-requested after a change has closed: a new change starts, and what was proven stays proven", () => {
   const p = step(play(happy), { ...request, change: "c2" } as EventData);
   assert.deepEqual([snapshot(p.state).change?.id, phase(p), snapshot(p.state).tasks], ["c2", "shaping", []]);
-  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1", "notes.add/3", "notes.add/4"]);
+  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1@service", "notes.add/3@cli", "notes.add/4"]);
   assert.equal(phase(playOn(p, happy)), "closed");
 });
 
@@ -70,7 +70,7 @@ test("the parts whose imports the last merge could not check stay known, also in
 test("a behaviour that the next change alters is not proven until it is built again", () => {
   const second = step(play(happy), { ...request, change: "c2" } as EventData);
   const p = playOn(second, (s, e) => (e.kind === "commit-proposal" ? { kind: "proposal-committed", effect: e.id, commit: "c9", behaviours: ["notes.add/3"] } : e.kind === "run-session" && e.role === "plan" ? null : happy(s, e)));
-  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1", "notes.add/4"]);
+  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1@service", "notes.add/4"]);
 });
 
 test("the shape session finished: its proposal is checked", () => {
@@ -442,8 +442,8 @@ test("task-merged: its behaviours are proven, and each new stand-in is queued on
     "verify:cli-notes:1": (e) => verified(e, { standIns: [{ ...standIn, behaviours: ["notes.add/3"] }] }),
     "prepare:e2e-notes:1": null,
   }));
-  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1", "notes.add/3"]);
-  assert.deepEqual(snapshot(p.state).standIns, [{ ...standIn, behaviours: ["notes.add/1", "notes.add/3"] }]);
+  assert.deepEqual(snapshot(p.state).proven, ["notes.add/1@service", "notes.add/3@cli"]);
+  assert.deepEqual(snapshot(p.state).standIns, [{ ...standIn, behaviours: ["notes.add/1@service", "notes.add/3@cli"] }]);
   assert.deepEqual(snapshot(p.state).items.map((i) => [i.id, i.kind, i.blocks]), [["stand-in:memory-store", "stand-in", false]]);
   assert.equal(snapshot(p.state).items[0]!.text, "Temporary solution: used instead of a file store. To replace it: Write a file store");
   assert.equal(count(p, "item-queued"), 1);

@@ -690,9 +690,9 @@ test("the prompt of a build session names the behaviours of all other tasks, and
     assert.ok(others !== undefined, task.id);
     const section = others.split("\n## ")[0]!;
     assert.match(section, /Do not build them, and write no tests for them\./);
-    for (const id of tasks.flatMap((t) => t.behaviours)) {
+    for (const { id, part } of tasks.flatMap((t) => t.behaviours.map((id) => ({ id, part: t.part })))) {
       const isOwn = task.behaviours.includes(id);
-      assert.deepEqual([own.includes(`- [${id}] `), section.includes(`- [${id}] `)], [isOwn, !isOwn], `${task.id}: ${id}`);
+      assert.deepEqual([own.includes(`- [${id}] `), section.includes(`- [${id}] ${part === null ? "end to end" : `in ${part}`}: `)], [isOwn, !isOwn], `${task.id}: ${id}`);
     }
   }
 });

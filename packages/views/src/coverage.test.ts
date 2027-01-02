@@ -4,10 +4,10 @@ import { CoverageViewSchema } from "@maket/contracts";
 import type { Covered, Description, Snapshot, Source } from "@maket/contracts";
 import { coverageView } from "./coverage.ts";
 import { decisionView } from "./decision.ts";
-import { approval, coverage, example, inPhase, inputOf, requirements, standIn, waitsFor } from "./fixture.ts";
+import { approval, coverage, example, inPhase, inputOf, proofsIn, requirements, standIn, waitsFor } from "./fixture.ts";
 import { requestView } from "./request.ts";
 
-const all = example.features.flatMap((f) => f.behaviours).map((b) => b.id);
+const all = proofsIn(example);
 const complete = inPhase("closed", { source: requirements, coverage, proven: all, standIns: [{ ...standIn, behaviours: ["notes.add/1", "notes.list/1"] }] });
 const waits = (o: Partial<Snapshot> = {}): Snapshot => waitsFor([approval], [], { source: requirements, coverage, ...o });
 const viewOf = (snapshot: Snapshot, shown: Description = example, required: string[] = []) => coverageView(inputOf({ shown, snapshot, required }));

@@ -142,7 +142,7 @@ test("HTML in a text stays unchanged", () => {
 });
 
 test("the features and contracts are listed, without the features that only lead to detail pages", () => {
-  const d = view(snapshot({ proven: ["notes.list/1", "notes.list/2"] }), { main: example, shown: example, required: ["notes.add/1"] });
+  const d = view(snapshot({ proven: ["notes.list/1@service", "notes.list/2@cli"] }), { main: example, shown: example, required: ["notes.add/1"] });
   const [cli, service] = [{ title: "Command line tool", to: "#/part/cli" }, { title: "Notes service", to: "#/part/service" }];
   assert.deepEqual(d.features, [
     { title: "Add a note", to: "#/feature/notes.add", parts: [cli, service], status: "Planned" }, { title: "List all notes", to: "#/feature/notes.list", parts: [cli, service], status: "Complete" },
@@ -168,4 +168,11 @@ test("a description that can't be read gives problems, and not a purpose with pr
 test("parts whose imports are not checked are named", () => {
   assert.deepEqual(view(snapshot({ notChecked: ["service", "gone"] })).notChecked, ["The service"]);
   assert.deepEqual([view(snapshot({ notChecked: [] })).notChecked, view(snapshot()).notChecked], [[], []]);
+});
+
+test("a temporary solution of a behaviour in two parts names only the part in which it is used", () => {
+  const shown: Description = { ...notes, features: notes.features.map((f) => ({ ...f, behaviours: f.behaviours.map((b) => (b.id === "notes.add/1" ? { ...b, parts: ["cli", "service"] } : b)) })) };
+  const partsOf = (...behaviours: string[]) => view(snapshot({ standIns: [{ ...standIn, behaviours }] }), { shown }).temporary[0]!.parts;
+  assert.deepEqual(partsOf("notes.add/1@cli"), ["The cli"]);
+  assert.deepEqual(partsOf("notes.add/1"), ["The cli", "The service"]);
 });

@@ -1,4 +1,5 @@
 import type { Behaviour, ChangedPage, ContractPage, Description, Glossary, Inline, Mark, Rule, Steps } from "@maket/contracts";
+import { listed } from "./coverage.ts";
 import type { DashboardInput } from "./dashboard.ts";
 import { flow } from "./flow.ts";
 import { contractFile, featureFile, partFile, partTitle, SYSTEM } from "./refs.ts";
@@ -127,10 +128,13 @@ const compareLists = <T>(
 
 type Version<T> = { item: T; d: Description; file: string };
 
+/** Whether both lists hold the same parts, in any order. */
+const isSame = (now: string[], before: string[]): boolean => now.length === before.length && now.every((id) => before.includes(id));
+
 /** What a behaviour says now, and what it said before. Null when nothing changed. */
 export const behaviourChange = (now: Version<Behaviour>, before: Version<Behaviour>): { text: Inline[]; before: Inline[] } | null => {
-  const builder = ({ item, d }: Version<Behaviour>): string => `Built by: ${item.part === null ? "all parts together" : partTitle(d, item.part)}.`;
-  const [isOther, isMoved] = [now.item.text !== before.item.text, now.item.part !== before.item.part];
+  const builder = ({ item, d }: Version<Behaviour>): string => `Built by: ${item.parts.length === 0 ? "all parts together" : listed(item.parts.map((id) => partTitle(d, id)))}.`;
+  const [isOther, isMoved] = [now.item.text !== before.item.text, !isSame(now.item.parts, before.item.parts)];
   if (!isOther && !isMoved) return null;
   const text = inline(now.item.text, now.file);
   const earlier = isOther ? inline(before.item.text, before.file) : [];

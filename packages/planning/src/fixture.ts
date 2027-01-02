@@ -17,17 +17,17 @@ export const notes: Description = {
     {
       id: "notes.add", title: "Add a note", parent: null, contracts: ["notes-api"], rules: [], body: "",
       behaviours: [
-        { id: "notes.add/1", part: "service", text: "The service saves the note and answers 201 with its id." },
-        { id: "notes.add/2", part: "service", text: "If the text is empty, the service answers 400 and saves nothing." },
-        { id: "notes.add/3", part: "cli", text: "`notes add <text>` sends the text to the service and prints the new id." },
-        { id: "notes.add/4", part: null, text: "A note added from the terminal appears in the list." },
+        { id: "notes.add/1", parts: ["service"], text: "The service saves the note and answers 201 with its id." },
+        { id: "notes.add/2", parts: ["service"], text: "If the text is empty, the service answers 400 and saves nothing." },
+        { id: "notes.add/3", parts: ["cli"], text: "`notes add <text>` sends the text to the service and prints the new id." },
+        { id: "notes.add/4", parts: [], text: "A note added from the terminal appears in the list." },
       ],
     },
     {
       id: "notes.list", title: "List all notes", parent: null, contracts: ["notes-api"], rules: [], body: "",
       behaviours: [
-        { id: "notes.list/1", part: "service", text: "The service answers 200 with all notes, oldest first." },
-        { id: "notes.list/2", part: "cli", text: "`notes list` prints one note per line." },
+        { id: "notes.list/1", parts: ["service"], text: "The service answers 200 with all notes, oldest first." },
+        { id: "notes.list/2", parts: ["cli"], text: "`notes list` prints one note per line." },
       ],
     },
   ],

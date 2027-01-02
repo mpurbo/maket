@@ -1,6 +1,7 @@
 import type { Behaviour, ContractPage, Covered, Description, Event, EventData, FeaturePage, GuidePage, GuideResult, Item, OwnerDecision, OwnerQuestion, PartPage, ProposedDecision, Snapshot, Source, StandIn, Steps, StructuralChange, Task, TaskStatus } from "@maket/contracts";
-
+import { proofOf } from "@maket/contracts";
 import type { DashboardInput } from "./dashboard.ts";
+import { proofsOf } from "./status.ts";
 
 // Written out as data, because this module may not import the module that reads pages.
 export const part = (id: string, parent: string | null = null): PartPage => ({
@@ -11,7 +12,7 @@ export const contract = (o: Partial<ContractPage> = {}): ContractPage => ({
 });
 const feature = (id: string, title: string, behaviours: [string, string | null][]): FeaturePage => ({
   id, title, parent: "notes", contracts: ["notes-api"], rules: [], body: "",
-  behaviours: behaviours.map(([n, p]): Behaviour => ({ id: `${id}/${n}`, part: p, text: "It works." })),
+  behaviours: behaviours.map(([n, p]): Behaviour => ({ id: `${id}/${n}`, parts: p === null ? [] : [p], text: "It works." })),
 });
 
 export const notes: Description = {
@@ -47,17 +48,17 @@ export const example: Description = {
     {
       id: "notes.add", title: "Add a note", parent: "notes", contracts: ["notes-api"], rules: [], body: "A person saves a short note from the terminal.\n\n1. A person runs `notes add \"Buy milk\"`.\n2. The command line tool sends the text to the notes service.\n3. The notes service saves the note, and answers with its id.\n4. The command line tool prints the id.",
       behaviours: [
-        { id: "notes.add/1", part: "service", text: "If the text is not empty, the service saves the note and answers 201 with its id." },
-        { id: "notes.add/2", part: "service", text: "If the text is empty, the service answers 400 and saves nothing." },
-        { id: "notes.add/3", part: "cli", text: "`notes add <text>` sends the text to the service and prints the new id." },
-        { id: "notes.add/4", part: null, text: "A note added from the terminal appears in the list." },
+        { id: "notes.add/1", parts: ["service"], text: "If the text is not empty, the service saves the note and answers 201 with its id." },
+        { id: "notes.add/2", parts: ["service"], text: "If the text is empty, the service answers 400 and saves nothing." },
+        { id: "notes.add/3", parts: ["cli"], text: "`notes add <text>` sends the text to the service and prints the new id." },
+        { id: "notes.add/4", parts: [], text: "A note added from the terminal appears in the list." },
       ],
     },
     {
       id: "notes.list", title: "List all notes", parent: "notes", contracts: ["notes-api"], rules: [], body: "A person sees all saved notes in the terminal.\n\n1. A person runs `notes list`.\n2. The command line tool asks the notes service for all notes.\n3. The notes service answers with all notes, oldest first.\n4. The command line tool prints one note per line.",
       behaviours: [
-        { id: "notes.list/1", part: "service", text: "The service answers 200 with all notes, oldest first." },
-        { id: "notes.list/2", part: "cli", text: "`notes list` prints one note per line." },
+        { id: "notes.list/1", parts: ["service"], text: "The service answers 200 with all notes, oldest first." },
+        { id: "notes.list/2", parts: ["cli"], text: "`notes list` prints one note per line." },
       ],
     },
   ],
@@ -164,13 +165,16 @@ export const buildTask: Extract<Steps, { diagram: "flow" }> = {
 export const titleOfPart = (id: string): string => ({ web: "Build Dashboard", server: "Server", runner: "Runner", description: "Description" })[id] ?? id;
 
 /** What the views get. Without other values, it is the small description, and nothing has happened. */
+/** The names of all proofs of a description, as they are in `proven` when everything is merged. */
+export const proofsIn = (d: Description): string[] => d.features.flatMap((f) => f.behaviours).flatMap(proofsOf).map((p) => proofOf(p.id, p.part));
+
 export const inputOf = (o: Partial<DashboardInput> = {}): DashboardInput => ({
   main: notes, shown: notes, required: [], snapshot: snapshot(), live: [], sessionMs: 45 * 60_000, warnings: [], problems: [], isSimulated: true, notice: null, program: "/opt/maket/main.ts", project: "/tmp/my notes",
   now: "2026-12-27T10:00:00.000Z", events: [], readiness: null, ...o,
 });
 
-export const task = (id: string, behaviours: string[], status: TaskStatus): Snapshot["tasks"][number] =>
-  ({ id, title: id, part: null, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [], decisions: [] });
+export const task = (id: string, behaviours: string[], status: TaskStatus, part: string | null = null): Snapshot["tasks"][number] =>
+  ({ id, title: id, part, behaviours, needs: [], status, attempts: 1, notes: [], earlierNotes: [], decisions: [] });
 
 export const snapshot = (o: Partial<Snapshot> = {}): Snapshot =>
   ({ change: { id: "c1", text: "Save notes", phase: "building" }, round: 1, decisions: [], proposal: null, stopped: null, failures: [], tasks: [], items: [], proven: [], standIns: [], structure: [], notChecked: null, lookedAt: 0, tokens: [], wait: null, isWorking: true, cost: { usd: 0, limitUsd: null }, ownerQuestions: [], source: null, coverage: null, decided: [], feedback: [], guide: null, ...o });

@@ -10,8 +10,8 @@ export type Problem = z.infer<typeof ProblemSchema>;
 export const RuleSchema = z.strictObject({ id: z.string(), text: z.string() });
 export type Rule = z.infer<typeof RuleSchema>;
 
-/** `part: null` marks an end-to-end behaviour. */
-export const BehaviourSchema = z.strictObject({ id: z.string(), part: z.string().nullable(), text: z.string() });
+/** Each part has its own test. No part means all parts together, end to end. */
+export const BehaviourSchema = z.strictObject({ id: z.string(), parts: z.array(z.string()), text: z.string() });
 export type Behaviour = z.infer<typeof BehaviourSchema>;
 
 export const CommandsSchema = z.strictObject({ test: z.string(), check: z.string().nullable() });

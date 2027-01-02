@@ -87,7 +87,7 @@ test("a field without a value before or after is new or removed, and another val
 test("behaviours, rules and paragraphs are compared one by one, in the order of the groups", () => {
   const before = { ...full.features[0]!, body: "One.\n\nTwo.\n\n- A\n- B" };
   const [first, second, ...rest] = before.behaviours;
-  const after = { ...before, rules: [], behaviours: [{ ...first!, text: "Better." }, { ...second!, part: "cli" }, ...rest.slice(0, 1), { id: "add/9", part: null, text: "It is new." }], body: "One.\n\nThree.\n\n- A\n- C" };
+  const after = { ...before, rules: [], behaviours: [{ ...first!, text: "Better." }, { ...second!, parts: ["cli"] }, ...rest.slice(0, 1), { id: "add/9", parts: [], text: "It is new." }], body: "One.\n\nThree.\n\n- A\n- C" };
   const page = only(pagesOf({ ...full, features: [before] }, { ...full, features: [after] }));
   assert.deepEqual(page.groups.map((g) => g.title), ["Behaviours", "Rules", "Text"]);
   assert.deepEqual(groupsOf(page), {
@@ -252,4 +252,12 @@ test("a proposal that has only questions shows its pages too, and nothing is sho
 test("a new title of a page does not change the pages that name it", () => {
   const shown = { ...full, parts: full.parts.map((p) => (p.id === "service" ? { ...p, title: "Better" } : p)), contracts: full.contracts.map((c) => ({ ...c, title: "Better" })) };
   assert.deepEqual(pagesOf(full, shown).map((p) => [p.kind, p.counts]), [["Contract", "1 changed field"], ["Part", "1 changed field"]]);
+});
+
+test("a behaviour that gets another part says who builds it now, and another order of its parts is no change", () => {
+  const before = { ...full.features[0]!, rules: [] };
+  const [first, ...rest] = before.behaviours;
+  const pagesWith = (...parts: string[]) => pagesOf({ ...full, features: [{ ...before, behaviours: [{ ...first!, parts: ["service", "cli"] }, ...rest] }] }, { ...full, features: [{ ...before, behaviours: [{ ...first!, parts }, ...rest] }] });
+  assert.deepEqual(groupsOf(only(pagesWith("service"))), { "Behaviours": [["Changed", `${first!.text} Built by: Notes service.`, "Built by: Notes service and Command line tool."]] });
+  assert.deepEqual(pagesWith("cli", "service"), []);
 });

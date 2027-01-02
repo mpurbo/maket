@@ -1,3 +1,4 @@
+import { isNamed, proofOf } from "@maket/contracts";
 import type { Behaviour, BehaviourRow, ContractPage, Description, FeaturePage, PageView, PartPage, Rule, Inline } from "@maket/contracts";
 import { behaviourChange, changesOf, diagramOf, exampleTitle } from "./changes.ts";
 import { temporaryOf } from "./dashboard.ts";
@@ -5,7 +6,7 @@ import type { DashboardInput } from "./dashboard.ts";
 import { modules } from "./modules.ts";
 import { contractFile, contractRow, featureFile, featureRef, featureRows, partFile, partRef, SYSTEM, withDetails } from "./refs.ts";
 import { versionOf } from "./request.ts";
-import { isInside, partStatus, statusOf } from "./status.ts";
+import { isInside, partStatus, proofsOf, statusOf } from "./status.ts";
 import { structure } from "./structure.ts";
 import { inline, readText } from "./text.ts";
 
@@ -34,10 +35,19 @@ const lines = (rules: Rule[], file: string): Inline[][] => rules.map((r) => inli
 type Built = { b: Behaviour; f: FeaturePage };
 const behavioursIn = (pages: FeaturePage[], isHere: (b: Behaviour) => boolean = () => true): Built[] => pages.flatMap((f) => f.behaviours.filter(isHere).map((b) => ({ b, f })));
 
-/** The behaviours of a page, and after them those that the proposal removes from it. */
-const behaviourRows = ({ i, d, before }: Around, now: Built[], earlier: Built[]): BehaviourRow[] => {
-  const row = (own: Description, { b, f }: Built): Omit<BehaviourRow, "mark" | "before"> =>
-    ({ text: inline(b.text, featureFile(f)), part: partRef(own, b.part), feature: featureRef(f), status: statusOf([b.id], i.snapshot, i.required) });
+/** The behaviours of a page, and after them those that the proposal removes from it. On the page of a part, only what is inside `part` counts. */
+const behaviourRows = ({ i, d, before }: Around, now: Built[], earlier: Built[], part: string | null = null): BehaviourRow[] => {
+  const row = (own: Description, { b, f }: Built): Omit<BehaviourRow, "mark" | "before"> => {
+    const proofs = proofsOf(b).filter((p) => part === null || isInside(own, p.part, part));
+    const status = (of: typeof proofs) => statusOf(of, i.snapshot, i.required);
+    return {
+      number: b.id.split("/").at(-1)!, text: inline(b.text, featureFile(f)), feature: featureRef(f), status: status(proofs),
+      parts: proofs.flatMap((p) => {
+        const ref = partRef(own, p.part);
+        return ref === null ? [] : [{ part: ref, status: status([p]) }];
+      }),
+    };
+  };
   const known = before === null ? [] : behavioursIn(before.features);
   return [
     ...now.map((n): BehaviourRow => {
@@ -71,8 +81,8 @@ const feature = (a: Around, f: FeaturePage): PageView => {
   const file = featureFile(f);
   const old = before?.features.find((o) => o.id === f.id);
   const parent = d.features.find((o) => o.id === f.parent);
-  const ids = withDetails(d, f).flatMap((page) => page.behaviours).map((b) => b.id);
-  const inUse = i.snapshot.standIns.filter((s) => s.behaviours.some((b) => ids.includes(b))).map((s) => s.id);
+  const proofs = withDetails(d, f).flatMap((page) => page.behaviours).flatMap(proofsOf).map((p) => proofOf(p.id, p.part));
+  const inUse = i.snapshot.standIns.filter((s) => proofs.some((proof) => isNamed(s.behaviours, proof))).map((s) => s.id);
   return {
     kind: "Feature", ...commonOf(a, file, f.body), title: f.title,
     status: featureRows(i, d, [f])[0]!.status,
@@ -129,13 +139,13 @@ const importsOf = ({ i, mark }: Around, p: PartPage): string => {
 const part = (a: Around, p: PartPage): PageView => {
   const { i, d, before } = a;
   const file = partFile(d, p);
-  const isHere = (own: Description) => (b: Behaviour): boolean => isInside(own, b.part, p.id);
+  const isHere = (own: Description) => (b: Behaviour): boolean => b.parts.some((id) => isInside(own, id, p.id));
   const { kind: status, words } = partStatus(d, p.id, i.snapshot, i.required);
   return {
     kind: "Part", ...commonOf(a, file, p.body), title: p.title, status, words,
     parent: partRef(d, p.parent),
     rules: lines(p.rules, file),
-    behaviours: behaviourRows(a, behavioursIn(d.features, isHere(d)), before === null ? [] : behavioursIn(before.features, isHere(before))),
+    behaviours: behaviourRows(a, behavioursIn(d.features, isHere(d)), before === null ? [] : behavioursIn(before.features, isHere(before)), p.id),
     contracts: d.contracts.filter((c) => [c.producer, ...c.consumers].some((id) => isInside(d, id, p.id))).map((c) => contractRow(d, c)),
     modules: modules(d, p.id),
     stack: p.stack,

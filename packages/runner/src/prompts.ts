@@ -1,3 +1,4 @@
+import { isNamed, proofOf } from "@maket/contracts";
 import type { Covered, Description, Files, ShapeResult, Source, SourceEntry, StandIn, Task } from "@maket/contracts";
 import { rulesFor } from "@maket/description";
 import { buildContext, MAX_STEPS } from "@maket/planning";
@@ -79,10 +80,14 @@ export const shapePrompt = (i: { request: string; files: Files; notes: string[];
 
 export const planPrompt = (i: { description: Description; behaviours: string[]; notes: string[] }): string => {
   const { features, parts, system } = i.description;
-  const wanted = features.flatMap((f) => f.behaviours).filter((b) => i.behaviours.includes(b.id));
+  const wanted = features.flatMap((f) => f.behaviours).flatMap((b) => {
+    if (b.parts.length === 0) return isNamed(i.behaviours, b.id) ? [{ ...b, where: "end to end" }] : [];
+    const parts = b.parts.filter((p) => isNamed(i.behaviours, proofOf(b.id, p)));
+    return parts.length === 0 ? [] : [{ ...b, where: parts.join(", ") }];
+  });
   return paragraphs(
     "Split the behaviours below into tasks. Another agent builds each task. You write no code.",
-    `## Behaviours to build\n\n${list(wanted.map((b) => `[${b.id}] (${b.part ?? "end to end"}) ${b.text}`))}`,
+    `## Behaviours to build\n\n${list(wanted.map((b) => `[${b.id}] (${b.where}) ${b.text}`))}`,
     `## Parts\n\n${list([
       ...parts.map((p) => `${p.id}: ${p.title}. Paths: ${p.paths.join(", ")}`),
       ...(system.endToEnd === null ? [] : [`End to end (part null). Paths: ${system.endToEnd.paths.join(", ")}`]),
@@ -90,7 +95,8 @@ export const planPrompt = (i: { description: Description; behaviours: string[]; 
     notesSection("Problems of the last attempt", i.notes),
     `## Rules for tasks
 
-- Each behaviour is in exactly one task, and the task has the same part as the behaviour.
+- A behaviour with several parts needs one task for each of them. Each of these tasks names the behaviour.
+- Every other behaviour is in exactly one task, and the task has the same part as the behaviour.
 - A task changes one part only. \`paths\` holds what it may change, inside the paths of its part.
 - \`needs\` holds the ids of the tasks that must be merged first. An end-to-end task needs the tasks whose behaviour it tests.
 - A task has at most ${MAX_STEPS} steps.
@@ -100,11 +106,20 @@ export const planPrompt = (i: { description: Description; behaviours: string[]; 
 
 const contextOf = (task: Task, d: Description): string => buildContext(task, d, rulesFor(d, task)).trimEnd();
 
-const othersSection = (ids: string[], d: Description): string => (ids.length === 0 ? "" : `## Behaviours of other tasks
+/** A behaviour that another task builds, and the part of that task. */
+export type OtherBehaviour = { id: string; part: string | null };
+
+const othersSection = (others: OtherBehaviour[], task: Task, d: Description): string => {
+  const textOf = new Map(d.features.flatMap((f) => f.behaviours).map((b) => [b.id, b.text]));
+  const both = [...new Set(others.map((o) => o.id))].filter((id) => task.behaviours.includes(id));
+  return others.length === 0 ? "" : `## Behaviours of other tasks
 
 Other tasks of this request build these behaviours. Do not build them, and write no tests for them. When one of them works already, leave its code and its tests as they are.
 
-${list(d.features.flatMap((f) => f.behaviours).filter((b) => ids.includes(b.id)).map((b) => `[${b.id}] ${b.text}`))}`);
+${list(others.map(({ id, part }) => `[${id}] ${part === null ? "end to end" : `in ${part}`}: ${textOf.get(id) ?? ""}`))}${both.length === 0 ? "" : `
+
+Your own task builds ${both.map((id) => `[${id}]`).join(", ")} too, but only in ${task.part}.`}`;
+};
 
 /** How an agent reaches the iOS simulator. Only a command in this form runs outside the sandbox. */
 const SIMULATOR = `## The iOS simulator
@@ -139,11 +154,10 @@ const toolchainSections = (task: Task, d: Description): string[] => {
   ];
 };
 
-/** `others` holds the ids of the behaviours that belong to the other tasks of the request. */
-export const buildPrompt = (i: { task: Task; description: Description; notes: string[]; standIns: StandIn[]; others: string[] }): string => paragraphs(
+export const buildPrompt = (i: { task: Task; description: Description; notes: string[]; standIns: StandIn[]; others: OtherBehaviour[] }): string => paragraphs(
   "Build the task below in this folder.",
   contextOf(i.task, i.description),
-  othersSection(i.others, i.description),
+  othersSection(i.others, i.task, i.description),
   i.standIns.length === 0 ? "" : `## Temporary solutions in use
 
 ${list(i.standIns.map((s) => `[${s.id}] ${s.title ?? `Used instead of ${s.insteadOf}`}. To replace it: ${s.todo}`))}

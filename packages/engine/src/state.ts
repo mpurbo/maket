@@ -1,4 +1,4 @@
-import { AnswerResultSchema, BuildResultSchema, GuideResultSchema, MAX_ATTEMPTS, PlanResultSchema, ReadResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
+import { AnswerResultSchema, BuildResultSchema, GuideResultSchema, isNamed, MAX_ATTEMPTS, PlanResultSchema, proofOf, ReadResultSchema, ReviewResultSchema, ShapeResultSchema } from "@maket/contracts";
 import type { Command, Covered, Effect, EventData, Fact, GuideResult, Item, NewItem, OwnerDecision, OwnerQuestion, Phase, Problem, ProposedDecision, Result, ShapeResult, Snapshot, Source, StandIn, Stopped, StructuralChange, Task, TaskDecision, TaskStatus, Unclear, Wait } from "@maket/contracts";
 
 export type Session = Extract<Effect, { kind: "run-session" }>;
@@ -94,6 +94,7 @@ export type State = {
    * `last` is what an agent returned last, `from` the attempt that did, and `saw` where it failed. `isDone` means that no agent writes a guide any more.
    */
   guide: { attempts: number; failed: number; reasons: string[]; isEachByStep: boolean; last: GuideResult | null; from: number | null; saw: { step: number | null; saw: string } | null; isDone: boolean };
+  /** The names of the proofs, each for one behaviour in one part. */
   proven: string[];
   standIns: StandIn[];
   structure: Snapshot["structure"];
@@ -529,7 +530,7 @@ const fact = (s: State, f: Fact): State => {
           },
         };
     case "proposal-committed":
-      return { ...next, proposal: null, decided: s.proposal?.decisions ?? [], failures: [], proven: next.proven.filter((b) => !f.behaviours.includes(b)) };
+      return { ...next, proposal: null, decided: s.proposal?.decisions ?? [], failures: [], proven: next.proven.filter((proof) => !isNamed(f.behaviours, proof)) };
     case "task-merged":
       return { ...next, notChecked: f.notChecked ?? s.notChecked };
     case "task-verified":
@@ -545,6 +546,9 @@ const addStandIns = (known: StandIn[], added: StandIn[]): StandIn[] =>
     return old === undefined ? [...all, s] : all.map((o) => (o === old ? { ...s, behaviours: [...new Set([...old.behaviours, ...s.behaviours])] } : o));
   }, known);
 
+/** A temporary solution is used in the part of its task. When the task does not build the behaviour, nobody knows where, and it counts in all parts. */
+const usedIn = (task: TaskState, i: StandIn): StandIn => ({ ...i, behaviours: i.behaviours.map((b) => (task.behaviours.includes(b) ? proofOf(b, task.part) : b)) });
+
 const taskChanged = (s: State, { task: id, status, notes, isRepeat }: Extract<EventData, { kind: "task-changed" }>): State => {
   const changed = updateTask(s, id, (t) => ({
     ...t, status, notes,
@@ -555,8 +559,8 @@ const taskChanged = (s: State, { task: id, status, notes, isRepeat }: Extract<Ev
   const task = changed.tasks.find((t) => t.id === id);
   return status !== "merged" || task === undefined ? changed : {
     ...changed,
-    proven: [...new Set([...changed.proven, ...task.behaviours])],
-    standIns: addStandIns(changed.standIns.filter((i) => !task.replaced.includes(i.id)), task.standIns),
+    proven: [...new Set([...changed.proven, ...task.behaviours.map((b) => proofOf(b, task.part))])],
+    standIns: addStandIns(changed.standIns.filter((i) => !task.replaced.includes(i.id)), task.standIns.map((i) => usedIn(task, i))),
     items: changed.items.filter((i) => !task.replaced.some((r) => i.id === `stand-in:${r}`)),
   };
 };

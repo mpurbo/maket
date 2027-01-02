@@ -28,6 +28,21 @@ export const temporaryCards = (temporary) => temporary.map((t) => {
 const behaviourRows = (rows, third) => h("ul", { class: "card rows" }, rows.map((b) => h("li", {},
   h("span", {}, markNode(b.mark), rich(b.text), beforeNode(b.before)), h("span", { class: "quiet" }, third(b)), statusNode(b.status))));
 
+/** Each behaviour with its number, and beside it a line for each part with the status there. */
+const sharedRows = (rows) => h("ol", { class: "card rows both" }, rows.map((b) => h("li", {},
+  h("span", {}, markNode(b.mark), `${b.number}. `, rich(b.text), beforeNode(b.before)),
+  h("ul", {}, b.parts.length === 0
+    ? h("li", {}, h("span", { class: "quiet" }, "All parts together"), statusNode(b.status))
+    : b.parts.map((p) => h("li", {}, link(p.part), statusNode(p.status)))))));
+
+/** The behaviours of a feature. A page without a shared behaviour needs only one line for each. */
+const featureBehaviours = (rows) => (rows.every((b) => b.parts.length < 2)
+  ? list("Behaviours", rows, (all) => behaviourRows(all, (b) => (b.parts.length === 0 ? "All parts together" : link(b.parts[0].part))), "Maket proves each of these sentences with tests.")
+  : [
+    list("Behaviours", rows, sharedRows, "A behaviour that two apps must have stands here once. Each part has its own test and its own status."),
+    h("p", { class: "explain" }, "The feature is “Complete” when every behaviour is complete in each of its parts."),
+  ]);
+
 const ruleNodes = (rules) => list("Rules", rules, (all) => h("ul", { class: "card rows single" }, all.map((r) => h("li", {}, h("span", {}, rich(r))))));
 
 const stepNodes = (view) => (view === null ? null : [heading("What happens"), h("div", { class: "card" }, diagram(view))]);
@@ -54,7 +69,7 @@ const CONTENT = {
   Feature: (v) => [
     stepNodes(v.diagram),
     ruleNodes(v.rules),
-    list("Behaviours", v.behaviours, (all) => behaviourRows(all, (b) => (b.part === null ? "All parts together" : link(b.part))), "Maket proves each of these sentences with tests."),
+    featureBehaviours(v.behaviours),
     list("Detail pages", v.details, featureRows),
     list("Temporary solutions", v.temporary, temporaryCards),
     contractNodes(v.contracts),

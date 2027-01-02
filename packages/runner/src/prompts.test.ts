@@ -4,7 +4,7 @@ import type { Description } from "@maket/contracts";
 import { parseDescription } from "@maket/description";
 import { notesFiles } from "../../description/src/fixture.ts";
 import { answers, memory, runnerFor, shaped, tasks } from "./memory.ts";
-import { buildPrompt } from "./prompts.ts";
+import { buildPrompt, planPrompt } from "./prompts.ts";
 import { pagesSection } from "./templates.ts";
 
 const PART = "parts/service/part.md";
@@ -56,4 +56,39 @@ test("only a build session says which toolchains it needs, and an end-to-end tas
   assert.equal(runner.snapshot().change?.phase, "closed");
   const given = Object.fromEntries(m.requests.filter((r) => r.toolchains !== undefined).map((r) => [r.id, r.toolchains]));
   assert.deepEqual(given, { "build:service-notes:1": ["simulator"], "build:e2e-notes:1": ["simulator"] });
+});
+
+/** The example, in which the first behaviour belongs to both parts. */
+const inBoth: Description = (() => {
+  const d = described("node --test");
+  return { ...d, features: d.features.map((f) => ({ ...f, behaviours: f.behaviours.map((b) => (b.id === "notes.add/1" ? { ...b, parts: ["service", "cli"] } : b)) })) };
+})();
+
+test("the agent of the plan sees the parts of each behaviour, and learns that each part needs a task", () => {
+  const prompt = planPrompt({ description: inBoth, behaviours: ["notes.add/1", "notes.add/3", "notes.add/4"], notes: [] });
+  assert.match(prompt, /^- \[notes\.add\/1\] \(service, cli\) If the text is not empty/m);
+  assert.match(prompt, /^- \[notes\.add\/3\] \(cli\) /m);
+  assert.match(prompt, /^- \[notes\.add\/4\] \(end to end\) /m);
+  assert.match(prompt, /^- A behaviour with several parts needs one task for each of them\./m);
+});
+
+test("the agent of the plan gets only the new part of a behaviour that has others already", () => {
+  const prompt = planPrompt({ description: inBoth, behaviours: ["notes.add/1@cli"], notes: [] });
+  assert.match(prompt, /^- \[notes\.add\/1\] \(cli\) If the text is not empty/m);
+  assert.doesNotMatch(prompt, /\(service/);
+});
+
+test("the agent of a task reads in which part another task builds a behaviour, also when it builds the same one", () => {
+  const [service, , endToEnd] = tasks;
+  const prompt = buildPrompt({ task: service!, description: inBoth, notes: [], standIns: [], others: [{ id: "notes.add/1", part: "cli" }, { id: endToEnd!.behaviours[0]!, part: null }] });
+  const section = prompt.split("## Behaviours of other tasks\n")[1]!.split("\n## ")[0]!;
+  assert.match(section, /^- \[notes\.add\/1\] in cli: If the text is not empty/m);
+  assert.match(section, /^- \[notes\.add\/4\] end to end: A note added/m);
+  assert.match(section, /Your own task builds \[notes\.add\/1\] too, but only in service\./);
+});
+
+test("an agent that writes pages learns that two apps can share a behaviour", () => {
+  for (const isNew of [true, false]) {
+    assert.ok(pagesSection(isNew).includes("When two apps must do the same, write the behaviour once, with all its parts: `part: [ios, android]`. Each of them gets its own test."));
+  }
 });

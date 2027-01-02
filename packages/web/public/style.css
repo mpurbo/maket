@@ -238,6 +238,8 @@ ol.bullets { list-style: decimal; }
 .rows li > * { min-width: 0; overflow-wrap: anywhere; }
 .rows.wide li { grid-template-columns: minmax(0, 1fr) 19rem 17rem; }
 .rows.single li { grid-template-columns: minmax(0, 1fr); }
+.rows.both li { grid-template-columns: minmax(0, 1fr) 17rem; }
+.rows.both ul li { display: flex; justify-content: space-between; gap: 1rem; padding: .1rem 0; border: 0; }
 .health { width: 100%; border-collapse: collapse; }
 .health th, .health td { padding: .6rem 1.5rem .6rem 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .health tr:first-child > * { border-top: 0; }
@@ -385,7 +387,7 @@ summary .mark { font-size: .9rem; }
 @media (max-width: 48rem) {
   /* The text of a step can be read without scrolling, and the arrows follow on the right. */
   .sequence { --say: 17rem; }
-  .rows li, .rows.wide li, .exchange, .marked li, .talk > li, .live > li, .own > li { grid-template-columns: minmax(0, 1fr); }
+  .rows li, .rows.wide li, .exchange, .marked li, .talk > li, .live > li, .own > li, .rows.both > li { grid-template-columns: minmax(0, 1fr); }
   .own .say-so { justify-content: start; text-align: left; }
   .guide-steps .see { grid-template-columns: minmax(0, 1fr); }
   .health tr, .health th, .health td { display: block; width: auto; }

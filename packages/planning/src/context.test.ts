@@ -59,3 +59,10 @@ test("a decision about something else does not", () => {
     assert.ok(!buildContext(cliNotes, decisionAbout(about), []).includes("A browser needs it."), about);
   }
 });
+
+test("the context says in which part a task builds a behaviour that belongs to several", () => {
+  const d = { ...notes, features: notes.features.map((f) => ({ ...f, behaviours: f.behaviours.map((b) => (b.id === "notes.add/3" ? { ...b, parts: ["cli", "service"] } : b)) })) };
+  const line = (context: string) => context.split("\n").find((l) => l.startsWith("- [notes.add/3]"));
+  assert.equal(line(buildContext(cliNotes, d, [])), "- [notes.add/3] `notes add <text>` sends the text to the service and prints the new id. (It belongs to cli and service. This task builds and tests it only in cli.)");
+  assert.equal(line(buildContext(cliNotes, notes, [])), "- [notes.add/3] `notes add <text>` sends the text to the service and prints the new id.");
+});

@@ -1,4 +1,4 @@
-import { commandLine, WITHOUT_GUIDE } from "@maket/contracts";
+import { commandLine, isNamed, proofOf, WITHOUT_GUIDE } from "@maket/contracts";
 import type { Dashboard, Description, Item, LiveWork, Problem, Snapshot } from "@maket/contracts";
 import { agentsView } from "./agents.ts";
 import { decisionView } from "./decision.ts";
@@ -7,7 +7,7 @@ import { decidedAlone, subject } from "./origins.ts";
 import { contractRow, featureRows } from "./refs.ts";
 import { isLimitReached, openRetries, requestView, titleOf, versionOf } from "./request.ts";
 import type { Around } from "./request.ts";
-import { topOf } from "./status.ts";
+import { proofsOf, topOf } from "./status.ts";
 import { structure } from "./structure.ts";
 
 export type DashboardInput = Around & {
@@ -15,7 +15,7 @@ export type DashboardInput = Around & {
   main: Description | null;
   /** The description to show: that of the proposal, of the open request, or of main. */
   shown: Description;
-  /** The behaviours that the open request must build. */
+  /** What the open request must build: ids of behaviours, and proofs in one part. */
   required: string[];
   snapshot: Snapshot;
   /** What runs now, and how long an agent may work. */
@@ -107,9 +107,9 @@ const failedOf = ({ tasks }: Snapshot): Dashboard["failed"] => {
 };
 
 export const temporaryOf = (d: Description, s: Snapshot): Dashboard["temporary"] => {
-  const partOf = new Map(d.features.flatMap((f) => f.behaviours).map((b) => [b.id, b.part]));
+  const proofs = d.features.flatMap((f) => f.behaviours).flatMap(proofsOf);
   return s.standIns.map((i) => {
-    const parts = new Set(i.behaviours.flatMap((b) => partOf.get(b) ?? []).map((id) => topOf(d, id)));
+    const parts = new Set(proofs.flatMap(({ id, part }) => (part !== null && isNamed(i.behaviours, proofOf(id, part)) ? [topOf(d, part)] : [])));
     return { id: i.id, title: titleOf(i), effect: i.effect ?? null, parts: d.parts.filter((p) => parts.has(p.id)).map((p) => p.title), todo: i.todo };
   });
 };

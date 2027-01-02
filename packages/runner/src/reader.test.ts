@@ -136,3 +136,8 @@ The page:
 > # Notes in memory
 `), prompt);
 });
+
+test("a behaviour of two parts names both", () => {
+  const files = { ...notesFiles, "features/notes/add.md": notesFiles["features/notes/add.md"]!.replace("id: 3, part: cli", "id: 3, part: [cli, service]") };
+  assert.match(textOf(files, "features/notes/add.md"), /^- `notes add <text>` sends the text to the service and prints the new id\. \(Command line tool and Notes service\)$/m);
+});

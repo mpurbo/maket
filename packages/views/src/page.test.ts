@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PageViewSchema } from "@maket/contracts";
 import type { Description, PageView } from "@maket/contracts";
-import { approval, buildTask, contract, example, getProposal, inPhase, inputOf, part, proposalOf, snapshot, standIn, waitsFor } from "./fixture.ts";
+import { approval, buildTask, contract, example, getProposal, inPhase, inputOf, part, proofsIn, proposalOf, snapshot, standIn, task, waitsFor } from "./fixture.ts";
 import type { DashboardInput } from "./dashboard.ts";
 import { pageView } from "./index.ts";
 
-const all = example.features.flatMap((f) => f.behaviours).map((b) => b.id);
+const all = proofsIn(example);
 const input = inputOf({ main: example, shown: example, snapshot: snapshot({ change: null, proven: all, standIns: [standIn], notChecked: ["service"] }) });
 type Kind = PageView["kind"];
 const viewOf = <K extends Kind>(kind: K, id: string, i: DashboardInput = input): Extract<PageView, { kind: K }> => {
@@ -23,7 +23,9 @@ const api = { title: "Notes API", to: "#/contract/notes-api", provider: service,
 test("a feature shows its behaviours, their parts and their status", () => {
   const view = viewOf("Feature", "feature:notes.add");
   assert.deepEqual([view.title, view.project, view.mark, view.file, view.status], ["Add a note", "Notes", null, "maket/description/features/notes/add.md", "Temporary solution"]);
-  assert.deepEqual(view.behaviours.map((b) => [b.part, b.status]), [[service, "Temporary solution"], [service, "Complete"], [cli, "Complete"], [null, "Complete"]]);
+  assert.deepEqual(view.behaviours.map((b) => [b.number, b.parts, b.status]), [
+    ["1", [{ part: service, status: "Temporary solution" }], "Temporary solution"], ["2", [{ part: service, status: "Complete" }], "Complete"], ["3", [{ part: cli, status: "Complete" }], "Complete"], ["4", [], "Complete"],
+  ]);
   assert.deepEqual(view.behaviours[2]!.text[0], { text: "notes add <text>", look: "code", to: null });
   assert.ok(view.behaviours.every((b) => b.feature.to === add.to && b.mark === null && b.before === null));
   assert.deepEqual([view.parent, view.contracts, view.temporary.map((t) => t.id), view.details, view.diagram], [{ title: "Notes", to: "#/feature/notes" }, [api], ["memory-store"], [], null]);
@@ -75,13 +77,13 @@ test("a part says whether its imports are checked", () => {
 test("a module has its own behaviours and status, and its part shows both", () => {
   const d: Description = {
     ...example, parts: [part("backend"), { ...part("service", "backend"), uses: ["store"] }, part("store", "backend"), part("cli")],
-    features: example.features.map((f) => ({ ...f, behaviours: f.behaviours.map((b) => (b.id === "notes.list/1" ? { ...b, part: "store" } : b)) })),
+    features: example.features.map((f) => ({ ...f, behaviours: f.behaviours.map((b) => (b.id === "notes.list/1" ? { ...b, parts: ["store"] } : b)) })),
   };
-  const i = { ...input, main: d, shown: d };
+  const i = { ...input, main: d, shown: d, snapshot: { ...input.snapshot, proven: proofsIn(d) } };
   const [backend, store] = [viewOf("Part", "part:backend", i), viewOf("Part", "part:store", i)];
   assert.deepEqual([backend.behaviours.length, backend.status, backend.modules?.boxes.length, backend.modules?.lines.length, backend.contracts.length], [3, "Temporary solution", 2, 1, 1]);
   assert.deepEqual([store.behaviours.length, store.status, store.parent, store.modules, store.file], [1, "Complete", { title: "The backend", to: "#/part/backend" }, null, "maket/description/parts/backend/store/part.md"]);
-  assert.equal(viewOf("Feature", "feature:notes.list", i).behaviours[0]!.part!.title, "The store");
+  assert.equal(viewOf("Feature", "feature:notes.list", i).behaviours[0]!.parts[0]!.part.title, "The store");
 });
 
 test("the steps of a page are drawn, with the names of its parts", () => {
@@ -99,7 +101,7 @@ const proposed: Description = {
   ...example, contracts: [], parts: [...example.parts, part("docs")],
   features: [notesPage!, {
     ...addPage!, contracts: [], steps: getProposal,
-    behaviours: [{ ...addPage!.behaviours[0]!, text: "Better." }, ...addPage!.behaviours.slice(1, 3), { id: "notes.add/5", part: "docs", text: "It is new." }],
+    behaviours: [{ ...addPage!.behaviours[0]!, text: "Better." }, ...addPage!.behaviours.slice(1, 3), { id: "notes.add/5", parts: ["docs"], text: "It is new." }],
   }],
 };
 const waiting: DashboardInput = { ...input, shown: proposed, required: ["notes.add/1", "notes.add/5"], snapshot: waitsFor([approval], [{ kind: "contract-removed", id: "notes-api", breaks: true }], { proven: all }) };
@@ -157,4 +159,40 @@ test("the overview shows its text, its rules and the decisions", () => {
 test("a wrong id has no page", () => {
   for (const id of ["feature:nothing", "x", "part:", "feature:__proto__", "", "overview:x", "Feature:notes", "toString"]) assert.equal(pageView(input, id), null, id);
   assert.equal(pageView({ ...input, problems: ["system.md: The title is missing"] }, "overview"), null);
+});
+
+/** The example of the mock-up: two apps that must do the same, and a service. */
+const plots: Description = {
+  ...example, contracts: [], parts: [part("ios"), part("android"), part("service")].map((p, i) => ({ ...p, title: ["iOS app", "Android app", "Service"][i]! })),
+  features: [{ ...addPage!, id: "plots", title: "Requests for plots", parent: null, contracts: [], behaviours: [
+    { id: "plots/1", parts: ["ios", "android"], text: "The app shows that the garden has received the request." },
+    { id: "plots/2", parts: ["ios", "android"], text: "“Ask for this plot” is grey until the person chooses a plot." },
+    { id: "plots/3", parts: ["service"], text: "The service refuses a second request of the same person for the same plot." },
+  ] }],
+};
+const plotsInput: DashboardInput = { ...input, main: plots, shown: plots, required: ["plots/1", "plots/2", "plots/3"], snapshot: snapshot({
+  proven: ["plots/1@ios", "plots/2@ios", "plots/3@service"], tasks: [task("first", ["plots/1"], "waiting", "android"), task("second", ["plots/2"], "building", "android")],
+}) };
+
+test("a behaviour of two parts stands on the page once, with a status for each part", () => {
+  const view = viewOf("Feature", "feature:plots", plotsInput);
+  const in_ = (title: string, id: string, status: string) => ({ part: { title, to: `#/part/${id}` }, status });
+  assert.equal(view.status, "Building");
+  assert.deepEqual(view.behaviours.map((b) => [b.number, b.status, b.parts]), [
+    ["1", "Building", [in_("iOS app", "ios", "Complete"), in_("Android app", "android", "Planned")]],
+    ["2", "Building", [in_("iOS app", "ios", "Complete"), in_("Android app", "android", "Building")]],
+    ["3", "Complete", [in_("Service", "service", "Complete")]],
+  ]);
+});
+
+test("the page of a part shows the status of a behaviour in this part", () => {
+  const rows = (id: string) => viewOf("Part", `part:${id}`, plotsInput).behaviours.map((b) => [b.number, b.status, b.parts.map((p) => p.part.title)]);
+  assert.deepEqual(rows("ios"), [["1", "Complete", ["iOS app"]], ["2", "Complete", ["iOS app"]]]);
+  assert.deepEqual(rows("android"), [["1", "Planned", ["Android app"]], ["2", "Building", ["Android app"]]]);
+});
+
+test("a page shows a temporary solution that counts only in one part of a behaviour", () => {
+  const i = { ...plotsInput, snapshot: snapshot({ proven: proofsIn(plots), standIns: [{ ...standIn, behaviours: ["plots/1@android"] }] }) };
+  const view = viewOf("Feature", "feature:plots", i);
+  assert.deepEqual([view.status, view.temporary.map((t) => t.parts), view.behaviours[0]!.parts.map((p) => p.status)], ["Temporary solution", [["Android app"]], ["Complete", "Temporary solution"]]);
 });

@@ -7,6 +7,10 @@ import { featurePath, partPath } from "./tree.ts";
 const repeated = <T>(items: T[], id: (item: T) => string): T[] =>
   items.filter((item, i) => items.findIndex((other) => id(other) === id(item)) < i);
 
+/** The groups of these parts that are tested with one command. */
+const sameCommand = (d: Description, parts: string[]): string[][] =>
+  [...Map.groupBy(parts.filter((id) => d.parts.some((p) => p.id === id)), (id) => d.parts.find((p) => p.id === id)!.commands.test.trim()).values()].filter((same) => same.length > 1);
+
 const checkFeatures = (d: Description): Problem[] => {
   const parts = new Set(d.parts.map((p) => p.id));
   const contracts = new Set(d.contracts.map((c) => c.id));
@@ -19,9 +23,11 @@ const checkFeatures = (d: Description): Problem[] => {
     ...d.features.flatMap((f) => f.contracts
       .filter((c) => !contracts.has(c))
       .map((c) => ({ where: featurePath(f), what: `The page names the contract ${c}, which does not exist` }))),
-    ...behaviours
-      .filter((b) => b.part !== null && !parts.has(b.part))
-      .map((b) => ({ where: b.where, what: `The behaviour ${b.id} names the part ${b.part}, which does not exist` })),
+    ...behaviours.flatMap((b) => b.parts
+      .filter((p) => !parts.has(p))
+      .map((p) => ({ where: b.where, what: `The behaviour ${b.id} names the part ${p}, which does not exist` }))),
+    ...behaviours.flatMap((b) => sameCommand(d, b.parts)
+      .map((same) => ({ where: b.where, what: `The behaviour ${b.id} belongs to ${same.join(" and ")}, which have the same test command. Maket can't tell their tests apart, so each needs its own` }))),
     ...repeated(behaviours, (b) => b.id)
       .map((b) => ({ where: b.where, what: `Two behaviours have the id ${b.id}` })),
   ];

@@ -3159,18 +3159,30 @@
     "__schema24": {
       "type": "object",
       "properties": {
+        "number": {
+          "type": "string"
+        },
         "text": {
           "$ref": "#/$defs/__schema5"
         },
-        "part": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/__schema7"
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "$ref": "#/$defs/__schema7"
+              },
+              "status": {
+                "$ref": "#/$defs/__schema15"
+              }
             },
-            {
-              "type": "null"
-            }
-          ]
+            "required": [
+              "part",
+              "status"
+            ],
+            "additionalProperties": false
+          }
         },
         "feature": {
           "$ref": "#/$defs/__schema7"
@@ -3200,8 +3212,9 @@
         }
       },
       "required": [
+        "number",
         "text",
-        "part",
+        "parts",
         "feature",
         "status",
         "mark",

@@ -125,9 +125,9 @@ export type FeatureRow = z.infer<typeof FeatureRowSchema>;
 export const ContractRowSchema = RefSchema.extend({ provider: RefSchema.nullable(), users: z.array(RefSchema) });
 export type ContractRow = z.infer<typeof ContractRowSchema>;
 
-/** `part` is null for a behaviour of all parts together. */
+/** `number` is the one on its page. `parts` is empty for a behaviour of all parts together. The page of a part lists only what belongs to this part, also in `status`. */
 export const BehaviourRowSchema = z.strictObject({
-  text: LineSchema, part: RefSchema.nullable(), feature: RefSchema, status: FeatureStatusSchema, mark: MarkSchema.nullable(), before: LineSchema.nullable(),
+  number: z.string(), text: LineSchema, parts: z.array(z.strictObject({ part: RefSchema, status: FeatureStatusSchema })), feature: RefSchema, status: FeatureStatusSchema, mark: MarkSchema.nullable(), before: LineSchema.nullable(),
 });
 export type BehaviourRow = z.infer<typeof BehaviourRowSchema>;
 

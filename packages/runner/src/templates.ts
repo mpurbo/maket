@@ -144,7 +144,7 @@ export const INSTRUCTIONS = `1. Write for an engineer who reads English as a sec
 const FIELDS = `- Replace each placeholder between {{ and }}. Leave out a field or a line that the page does not need. \`title\`, \`purpose\`, \`stack\`, \`paths\`, \`tests\`, \`commands\`, \`producer\`, \`consumers\` and \`stability\` are always needed on the pages that have them.
 - \`uses\` on a part holds the ids of the parts whose code it imports, and never a contract. Most parts leave it out.
 - A feature without detail pages has its behaviours on its own page, \`feature.md\`.
-- A behaviour has an id, a part and one sentence that a test can prove. The part is null when only an end-to-end test can prove it.
+- A behaviour has an id, a part and one sentence that a test can prove. The part is null when only an end-to-end test can prove it. When two apps must do the same, write the behaviour once, with all its parts: \`part: [ios, android]\`. Each of them gets its own test.
 - The \`producer\` of a contract is null when an outside system offers it. \`stability\` is internal, deployed or external.
 - Beside each contract page are \`schema.json\`, a JSON Schema, and \`examples/<name>.json\`. Each example matches the schema.
 - \`about\` on a decision holds the ids of the parts, contracts and features that the decision concerns. The agents that build them get the decision.

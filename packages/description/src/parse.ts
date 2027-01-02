@@ -21,12 +21,19 @@ const SystemHeader = z.strictObject({
   end_to_end: z.strictObject({ paths: texts, tests: texts, commands }).nullable().default(null),
 });
 
+const twiceIn = (parts: string[]): string | undefined => parts.find((p, i) => parts.indexOf(p) < i);
+
+/** One part, or several, each with its own test. */
+const partsOfBehaviour = z.union([z.string(), z.array(z.string())], { error: "It must be the id of a part, a list of these ids, or null" }).nullable()
+  .refine((p) => !Array.isArray(p) || p.length > 0, { error: "The list names no part. Write null when all parts are tested together" })
+  .refine((p) => !Array.isArray(p) || twiceIn(p) === undefined, { error: ({ input }) => `The list names ${twiceIn(input as string[])} twice` });
+
 const FeatureHeader = z.strictObject({
   title: z.string(),
   contracts: texts.default([]),
   rules,
   // `part` must be written, also for an end-to-end behaviour, so that a forgotten part is noticed.
-  behaviours: z.array(z.strictObject({ id: z.union([z.int(), z.string()]), part: z.string().nullable(), text: z.string() })).default([]),
+  behaviours: z.array(z.strictObject({ id: z.union([z.int(), z.string()]), part: partsOfBehaviour, text: z.string() })).default([]),
   steps,
 });
 
@@ -96,7 +103,7 @@ const explain = (issue: z.core.$ZodIssue, isHeader = true): string => {
     const keys = issue.keys.map((k) => [...issue.path, k].join(".")).join(", ");
     return `The ${isHeader ? "header" : "file"} has a field that Maket does not know: ${keys}`;
   }
-  return issue.input === undefined && issue.code === "invalid_type"
+  return issue.input === undefined && ["invalid_type", "invalid_union"].includes(issue.code!)
     ? `The field ${field} is missing${inHeader}`
     : `The field ${field}${inHeader} is not valid: ${issue.message}`;
 };
@@ -129,7 +136,7 @@ const feature = (where: string, text: string, folder: string, page: string): Res
     ...header,
     id,
     parent: isTop ? null : folder,
-    behaviours: header.behaviours.map((b) => ({ ...b, id: `${id}/${b.id}` })),
+    behaviours: header.behaviours.map(({ id: number, part: p, text: sentence }) => ({ id: `${id}/${number}`, parts: p === null ? [] : [p].flat(), text: sentence })),
     body,
   }));
 };

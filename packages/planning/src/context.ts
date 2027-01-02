@@ -1,4 +1,4 @@
-import type { Commands, ContractPage, Description, PartPage, Rule, Task } from "@maket/contracts";
+import type { Behaviour, Commands, ContractPage, Description, PartPage, Rule, Task } from "@maket/contracts";
 
 const list = (items: string[]): string => (items.length === 0 ? "None." : items.map((i) => `- ${i}`).join("\n"));
 const json = (value: unknown): string => `\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``;
@@ -38,6 +38,10 @@ const contractText = (c: ContractPage): string => paragraphs(
   ...c.examples.flatMap((e) => [`Example ${e.name}:`, json(e.value)]),
 );
 
+/** An agent must not build the same behaviour in the other parts. */
+const sharedNote = ({ part }: Task, { parts }: Behaviour): string =>
+  (parts.length < 2 ? "" : ` (It belongs to ${parts.join(" and ")}. This task builds and tests it only in ${part}.)`);
+
 /** Everything from the description that a session needs for one task, as Markdown. */
 export const buildContext = (task: Task, d: Description, rules: Rule[]): string => {
   const parts = partsOf(task, d);
@@ -54,7 +58,7 @@ export const buildContext = (task: Task, d: Description, rules: Rule[]): string 
 
   return `${paragraphs(
     section("Task", `${task.title} (${task.id})`, "You may change only these paths:", list(task.paths)),
-    section("Behaviours", list(pages.flatMap((f) => f.behaviours).filter((b) => task.behaviours.includes(b.id)).map((b) => `[${b.id}] ${b.text}`))),
+    section("Behaviours", list(pages.flatMap((f) => f.behaviours).filter((b) => task.behaviours.includes(b.id)).map((b) => `[${b.id}] ${b.text}${sharedNote(task, b)}`))),
     section("Rules", list(rules.map((r) => `${r.id}: ${r.text}`))),
     partSection(task, d, parts[0]),
     section("Contracts", ...(contracts.length === 0 ? ["None."] : contracts.map(contractText))),

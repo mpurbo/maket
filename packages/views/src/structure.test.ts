@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Description, StructuralChange } from "@maket/contracts";
-import { approval, contract, decided, inPhase, notes, part, proposalOf, question, snapshot, waitsFor } from "./fixture.ts";
+import { approval, contract, decided, inPhase, notes, part, proofsIn, proposalOf, question, snapshot, waitsFor } from "./fixture.ts";
 import { structure } from "./structure.ts";
 
-const all = notes.features.flatMap((f) => f.behaviours).map((b) => b.id);
+const all = proofsIn(notes);
 const boxOf = (s: ReturnType<typeof structure>, id: string) => {
   const box = s.boxes.find((b) => b.id === id);
   assert.ok(box !== undefined, `No box ${id} in ${s.boxes.map((b) => b.id).join(", ")}`);
@@ -18,7 +18,7 @@ const proposed: Description = {
   parts: [part("service"), part("docs")],
   contracts: [contract({ consumers: ["docs"], schema: { type: "object" } })],
   features: notes.features.map((f) => ({
-    ...f, behaviours: f.behaviours.filter((b) => b.part !== "cli").map((b) => (b.id === "notes.list/1" ? { ...b, text: "It works better." } : b)),
+    ...f, behaviours: f.behaviours.filter((b) => !b.parts.includes("cli")).map((b) => (b.id === "notes.list/1" ? { ...b, text: "It works better." } : b)),
   })),
 };
 const changes: StructuralChange[] = [
@@ -157,4 +157,10 @@ test("[request.decide/9] the text of a part is formatted, and its links lead to 
   assert.deepEqual(box.text, [{ kind: "paragraph", text: [
     { text: "It uses the ", look: "plain", to: null }, { text: "service", look: "plain", to: "#/part/service" }, { text: " with ", look: "plain", to: null }, { text: "http", look: "code", to: null }, { text: ".", look: "plain", to: null },
   ] }]);
+});
+
+test("a part that gets a behaviour of another one is changed, and the other one is not", () => {
+  const withParts = (...parts: string[]): Description => ({ ...notes, features: notes.features.map((f) => ({ ...f, behaviours: f.behaviours.map((b) => (b.id === "notes.add/1" ? { ...b, parts } : b)) })) });
+  const s = structure({ main: notes, shown: withParts("service", "cli"), required: ["notes.add/1@cli"], snapshot: waitsFor([approval], [], { proven: all }) });
+  assert.deepEqual([boxOf(s, "cli").kind, boxOf(s, "service").kind], ["Changed", "No change"]);
 });

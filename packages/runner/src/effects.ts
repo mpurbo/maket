@@ -155,7 +155,7 @@ const prepareSession = async (s: Shell, e: EffectOf<"run-session">): Promise<Pic
   // A review needs the code of the task, which is not in the change yet.
   const cwd = await workspace.taskDir(e.task);
   if (e.role === "review") return { cwd, prompt: reviewPrompt({ ...input, diff: await workspace.taskDiff(e.task) }) };
-  const others = s.state().tasks.filter((t) => t.id !== e.task).flatMap((t) => t.behaviours);
+  const others = s.state().tasks.filter((t) => t.id !== e.task).flatMap((t) => t.behaviours.map((id) => ({ id, part: t.part })));
   const toolchains = toolchainsOf(commandsFor(input.task, description));
   return { cwd, prompt: buildPrompt({ ...input, standIns: s.state().standIns, others }), ...(toolchains.length === 0 ? {} : { toolchains }) };
 };

@@ -26,6 +26,8 @@ behaviours:
   - { id: 9, part: views, text: "The Build Dashboard shows what each agent does now, which attempt it is, and why the last attempt failed." }
   - { id: 10, part: runner, text: "What an agent reports about its work is only shown, and Maket stores it in no file." }
   - { id: 11, part: runner, text: "If the check command of a part that has files fails after a merge, Maket refuses the merge and names the command." }
+  - { id: 12, part: planning, text: "If a behaviour belongs to several parts, Maket accepts a plan only when each of these parts has its own task for it." }
+  - { id: 13, part: views, text: "A behaviour of several parts has its own status in each of them, and is complete when it is complete in all of them." }
 ---
 
 One agent works on a task, in a folder of its own. Maket accepts the task only when its tests prove the new behaviour, and then merges it into the branch of the request.

@@ -4,6 +4,12 @@ import { ProblemSchema } from "./description.ts";
 /** How often a task, a proposal or a plan is tried. */
 export const MAX_ATTEMPTS = 3;
 
+/** The name of a proof. A behaviour is proven in one part, or end to end. */
+export const proofOf = (id: string, part: string | null): string => (part === null ? id : `${id}@${part}`);
+
+/** Whether one of the names means this proof. The id of a behaviour means its proofs in all parts. */
+export const isNamed = (names: string[], proof: string): boolean => names.some((name) => proof === name || proof.startsWith(`${name}@`));
+
 export const TaskSchema = z.strictObject({
   id: z.string(),
   title: z.string(),
@@ -15,6 +21,7 @@ export const TaskSchema = z.strictObject({
 });
 export type Task = z.infer<typeof TaskSchema>;
 
+/** `behaviours` holds ids as the agent wrote them. In the state, a name from `proofOf` says that the solution is used only in this part. */
 export const StandInSchema = z.strictObject({
   id: z.string(),
   behaviours: z.array(z.string()),

@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import { checkDescription, checkForm, parseDescription } from "@maket/description";
+import { proofOf } from "@maket/contracts";
 import type { Description, Files, Problem, Question, Result, ShapeResult } from "@maket/contracts";
 import { INSTRUCTIONS } from "./templates.ts";
 
@@ -50,10 +51,12 @@ export const checkProposal = (files: Files, proposal: ShapeResult): Result<Descr
   return parsed.ok && problems.length === 0 ? parsed : { ok: false, problems };
 };
 
-/** The ids of the behaviours that are new, or whose text or part changed. */
+/** What must be built: the id of a behaviour that is new or has a new text, and the name of the proof when only a part is new. */
 export const newBehaviours = (before: Description | null, after: Description): string[] => {
   const known = new Map((before?.features ?? []).flatMap((f) => f.behaviours).map((b) => [b.id, b]));
-  return after.features.flatMap((f) => f.behaviours)
-    .filter((b) => known.get(b.id)?.text !== b.text || known.get(b.id)?.part !== b.part)
-    .map((b) => b.id);
+  return after.features.flatMap((f) => f.behaviours).flatMap((b) => {
+    const old = known.get(b.id);
+    if (old?.text !== b.text || (b.parts.length === 0 && old.parts.length > 0)) return [b.id];
+    return b.parts.filter((p) => !old.parts.includes(p)).map((p) => proofOf(b.id, p));
+  });
 };

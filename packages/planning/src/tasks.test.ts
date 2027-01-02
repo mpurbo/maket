@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Task, TaskStatus } from "@maket/contracts";
+import type { Description, Task, TaskStatus } from "@maket/contracts";
 import { checkTasks, outsidePaths, readyTasks } from "@maket/planning";
 import { cliNotes, e2eNotes, notes, plan, required, serviceNotes } from "./fixture.ts";
 
@@ -57,4 +57,35 @@ test("a task in work takes one place of the limit, in every status", () => {
     assert.deepEqual(readyTasks(tasks, 2), ["cli-notes"], status);
   }
   assert.deepEqual(readyTasks(at("building", "building", "waiting"), 1), []);
+});
+
+/** A project with one feature, whose first behaviour belongs to two apps. Its second one needs both of them, and its third one only one. */
+const twoApps: Description = {
+  ...notes, contracts: [], parts: ["android", "ios"].map((id) => ({ ...notes.parts[0]!, id, title: id, paths: [`${id}/**`] })),
+  features: [{ ...notes.features[0]!, id: "x.y", contracts: [], behaviours: [
+    { id: "x.y/1", parts: ["ios", "android"], text: "The app shows the answer." }, { id: "x.y/2", parts: [], text: "Both apps show the same." }, { id: "x.y/3", parts: ["ios"], text: "The app vibrates." },
+  ] }],
+};
+const taskIn = (id: string, part: string | null, behaviours: string[]): Task => ({ id, title: id, part, behaviours, paths: [`${part ?? "e2e"}/**`], needs: [], steps: 3 });
+const problemsIn = (tasks: Task[], wanted: string[]): string[] => checkTasks(tasks, twoApps, wanted).map((p) => p.what);
+
+test("[request.build/12] each part of a behaviour needs its own task", () => {
+  const both = [taskIn("a", "ios", ["x.y/1"]), taskIn("b", "android", ["x.y/1"])];
+  assert.deepEqual(problemsIn(both, ["x.y/1"]), []);
+  assert.deepEqual(problemsIn([both[0]!], ["x.y/1"]), ["No task builds the behaviour x.y/1 for android"]);
+  assert.deepEqual(problemsIn([], ["x.y/1", "x.y/2"]), ["No task builds the behaviour x.y/1 for ios", "No task builds the behaviour x.y/1 for android", "No task builds the behaviour x.y/2"]);
+  assert.deepEqual(problemsIn([...both, taskIn("c", "ios", ["x.y/1"])], ["x.y/1"]), ["The behaviour x.y/1 is in more than one task for ios: a, c"]);
+});
+
+test("only the new part is required", () => {
+  assert.deepEqual(problemsIn([taskIn("b", "android", ["x.y/1"])], ["x.y/1@android"]), []);
+  assert.deepEqual(problemsIn([taskIn("a", "ios", ["x.y/1"])], ["x.y/1@android"]), ["No task builds the behaviour x.y/1 for android"]);
+});
+
+test("a task may name a behaviour only when its own part is one of the parts of the behaviour", () => {
+  const both = [taskIn("a", "ios", ["x.y/1"]), taskIn("b", "android", ["x.y/1"])];
+  assert.deepEqual(problemsIn([...both, taskIn("c", null, ["x.y/1"])], ["x.y/1"]), ["The behaviour x.y/1 belongs to ios and android, but the task belongs to end to end"]);
+  assert.deepEqual(problemsIn([taskIn("b", "android", ["x.y/3"])], []), ["The behaviour x.y/3 belongs to ios, but the task belongs to android"]);
+  // The task of the wrong part does not hide that one of two parts has no task.
+  assert.deepEqual(problemsIn([both[0]!, taskIn("c", null, ["x.y/1"])], ["x.y/1"]), ["No task builds the behaviour x.y/1 for android", "The behaviour x.y/1 belongs to ios and android, but the task belongs to end to end"]);
 });

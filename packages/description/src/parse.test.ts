@@ -21,9 +21,9 @@ test("the pages of the example are read", () => {
   assert.deepEqual(d.parts.map((p) => p.id), ["cli", "service"]);
   assert.deepEqual(d.contracts.map((c) => [c.id, c.producer, c.consumers, c.stability, c.examples.map((e) => e.name)]),
     [["notes-api", "service", ["cli"], "internal", ["add", "add-empty", "list"]]]);
-  assert.deepEqual(d.features.flatMap((f) => f.behaviours).map((b) => [b.id, b.part]), [
-    ["notes.add/1", "service"], ["notes.add/2", "service"], ["notes.add/3", "cli"], ["notes.add/4", null],
-    ["notes.list/1", "service"], ["notes.list/2", "cli"],
+  assert.deepEqual(d.features.flatMap((f) => f.behaviours).map((b) => [b.id, b.parts]), [
+    ["notes.add/1", ["service"]], ["notes.add/2", ["service"]], ["notes.add/3", ["cli"]], ["notes.add/4", []],
+    ["notes.list/1", ["service"]], ["notes.list/2", ["cli"]],
   ]);
   assert.deepEqual(d.features.map((f) => [f.id, f.parent]), [["notes", null], ["notes.add", "notes"], ["notes.list", "notes"]]);
   assert.equal(d.system.purpose, "Save short notes and list them from the terminal.");
@@ -41,7 +41,7 @@ const broken: [string, string, RegExp][] = [
   ["parts/cli/part.md", "---\njust text\n---\n", /header must hold fields/],
   ["parts/cli/part.md", "---\ntitle: Command line\n---\n", /paths/],
   ["features/notes/add.md", "---\ntitle: Add\nbehaviors: []\n---\n", /behaviors/],
-  ["features/notes/add.md", "---\ntitle: Add\nbehaviours:\n  - { id: 1, text: \"No part is named.\" }\n---\n", /behaviours\.0\.part/],
+  ["features/notes/add.md", "---\ntitle: Add\nbehaviours:\n  - { id: 1, text: \"No part is named.\" }\n---\n", /^The field behaviours\.0\.part is missing in the header$/],
   ["contracts/notes-api/contract.md", "---\ntitle: API\nproducer: service\nconsumers: []\nstability: stable\n---\n", /stability/],
   ["contracts/notes-api/schema.json", "{", /JSON/],
   ["contracts/notes-api/examples/add.json", "{", /JSON/],
@@ -49,6 +49,24 @@ const broken: [string, string, RegExp][] = [
 for (const [path, text, what] of broken) test(`${path}: ${what}`, () => {
   const r = parseDescription({ ...notesFiles, [path]: text });
   assert.ok(!r.ok && r.problems.some((p) => p.where === path && what.test(p.what)), JSON.stringify(r));
+});
+
+/** The page of a feature with one behaviour, whose field `part` is written in this way. */
+const withPart = (part: string): Files => ({ ...notesFiles, "features/notes/add.md": `---\ntitle: Add\nbehaviours:\n  - { id: 1, part: ${part}, text: "It works." }\n---\n` });
+
+test("a behaviour belongs to one part, to several, or to all parts together", () => {
+  const partsOf = (part: string) => parsed(withPart(part)).features.find((f) => f.id === "notes.add")!.behaviours;
+  for (const [part, parts] of [["null", []], ["service", ["service"]], ["[service]", ["service"]], ["[service, cli]", ["service", "cli"]]] as const) {
+    assert.deepEqual(partsOf(part), [{ id: "notes.add/1", parts, text: "It works." }], part);
+  }
+});
+
+test("a list of parts that is empty, or that names a part twice, is a problem of the page", () => {
+  const what = (part: string) => problemsOf(withPart(part));
+  const field = "The field behaviours.0.part in the header is not valid: ";
+  assert.deepEqual(what("[]"), [["features/notes/add.md", `${field}The list names no part. Write null when all parts are tested together`]]);
+  assert.deepEqual(what("[cli, service, cli]"), [["features/notes/add.md", `${field}The list names cli twice`]]);
+  assert.deepEqual(what("3"), [["features/notes/add.md", `${field}It must be the id of a part, a list of these ids, or null`]]);
 });
 
 test("a YAML problem names the line in the file", () => {

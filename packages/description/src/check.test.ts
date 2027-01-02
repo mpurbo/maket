@@ -44,6 +44,22 @@ for (const [name, changed, where, what] of wrong) test(`${name} is one problem`,
   assert.match(problems[0]!.what, what);
 });
 
+test("two parts with one test command can't share a behaviour", () => {
+  const shared = edit("features/notes/add.md", "id: 1, part: service", "id: 1, part: [service, cli]");
+  assert.deepEqual(checkDescription(described(shared)), []);
+  const d = described({ ...shared, "parts/cli/part.md": notesFiles["parts/cli/part.md"]!.replaceAll("cli/test/", "service/test/") });
+  assert.equal(new Set(d.parts.map((p) => p.commands.test)).size, 1);
+  assert.deepEqual(checkDescription(d), [{
+    where: "features/notes/add.md",
+    what: "The behaviour notes.add/1 belongs to service and cli, which have the same test command. Maket can't tell their tests apart, so each needs its own",
+  }]);
+});
+
+test("each part of a behaviour must exist", () => {
+  assert.deepEqual(checkDescription(described(edit("features/notes/add.md", "id: 1, part: service", "id: 1, part: [service, phone]"))).map((p) => p.what),
+    ["The behaviour notes.add/1 names the part phone, which does not exist"]);
+});
+
 test("steps can name a part inside another part, and one repository can be named by several parts", () => {
   const inside = { "parts/service/store/part.md": notesFiles["parts/service/part.md"]!.replace("stack:", "repo: one\nstack:") };
   const steps = edit("features/notes/list.md", "behaviours:", "steps: { diagram: sequence, list: [{ id: a, from: service, to: store, text: Read }] }\nbehaviours:");

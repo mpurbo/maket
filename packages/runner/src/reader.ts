@@ -44,7 +44,7 @@ const stepsText = (d: Description, steps: Steps | undefined): string => (steps =
 
 const featureText = (d: Description, f: FeaturePage, details: FeaturePage[]): string => paragraphs(
   `# ${f.title}`, f.body, stepsText(d, f.steps),
-  list("Behaviours", f.behaviours.map((b) => `- ${b.text} (${b.part === null ? "All parts together" : partTitle(d, b.part)})`)),
+  list("Behaviours", f.behaviours.map((b) => `- ${b.text} (${b.parts.length === 0 ? "All parts together" : b.parts.map((id) => partTitle(d, id)).join(" and ")})`)),
   list("Detail pages", details.map((p) => `- ${p.title}`)),
 );
 

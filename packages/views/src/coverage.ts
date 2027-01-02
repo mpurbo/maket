@@ -1,7 +1,7 @@
 import type { Covered, CoverageRow, CoverageView, Dashboard, Description, Ref, Rule } from "@maket/contracts";
 import type { DashboardInput } from "./dashboard.ts";
 import { featureFile, featureRef, partFile, partRef, SYSTEM } from "./refs.ts";
-import { statusOf } from "./status.ts";
+import { proofsOf, statusOf } from "./status.ts";
 import { addressOf } from "./text.ts";
 
 type Input = Pick<DashboardInput, "shown" | "snapshot" | "required">;
@@ -35,6 +35,7 @@ const LEFT_OUT: Record<Exclude<Covered["status"], "included">, CoverageRow["stat
 /** One row for each entry that the latest valid proposal says something about, in the order of the document. */
 const rowsOf = ({ shown, snapshot, required }: Input): CoverageRow[] => {
   const places = placesOf(shown);
+  const proofs = new Map(shown.features.flatMap((f) => f.behaviours).map((b) => [b.id, proofsOf(b)]));
   return (snapshot.source?.entries ?? []).flatMap((entry): CoverageRow[] => {
     const covered = snapshot.coverage?.find((c) => c.entry === entry.number);
     if (covered === undefined) return [];
@@ -42,7 +43,7 @@ const rowsOf = ({ shown, snapshot, required }: Input): CoverageRow[] => {
     const names = [...new Set(covered.where)];
     // The id of a rule stands after the path of its page.
     const behaviours = names.filter((name) => !name.includes("#"));
-    return [{ ...entry, status: behaviours.length === 0 ? "Rule" : statusOf(behaviours, snapshot, required), where: refsOf(names.flatMap((name) => places.get(name) ?? [])), why: null }];
+    return [{ ...entry, status: behaviours.length === 0 ? "Rule" : statusOf(behaviours.flatMap((id) => proofs.get(id) ?? [{ id, part: null }]), snapshot, required), where: refsOf(names.flatMap((name) => places.get(name) ?? [])), why: null }];
   });
 };
 
